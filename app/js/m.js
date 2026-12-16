@@ -469,8 +469,16 @@ const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', 
 /* запрос 2 и сборка: первый экран и регистрация — из фактов кодом; блоки — текст модели; шаблоны — код; укладка — если не влезло */
 const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true;
   const {blocks, meta} = pkPlan(D), miss = pkProblems().filter(x => x[0] === 'err');
-  S.wait = 'Пишу текст страницы'; chat(); let j = null;
-  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, plan: blocks.map(({id, title, shape, from}) => ({id, title, shape, from}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
+  const raw = b => `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? b.from[0].lines : b.from[0].lines.map(l => '- ' + l)).join('\n');
+  /* шаблон до текста: код подбирает шаблон под ответ как есть, модель пишет сразу в его лимиты — укладка и обрезка не нужны */
+  const draft = G.newPage('', 'free', ''); draft.blocks = blocks.map(b => G.newBlock(KROLE[b.k] || 'block', raw(b))); G.autoPick(draft, true);
+  const limits = blocks.map((b, i) => { const bl = draft.blocks[i], t0 = G.tpl(bl.tpl); if (!t0) return null; const t = G.tplFor(bl, t0) || t0, x = G.tplInfo(t0), o = {h2: G.HEAD.max};
+    if (x.n || x.any) Object.assign(o, {items: x.any ? 'сколько в ответах' : t.items.n, item_title: x.iTitle && x.iTitle.max, item_text: x.iText && x.iText.max, item_meta: x.iMeta && x.iMeta.max});
+    else if (x.text[0]) o.text = x.text[0].max;
+    if (b.shape === 'time' && o.items) { o.item_text = x.iTitle && x.iTitle.max; delete o.item_title; } /* «9:00 — Тема»: до тире — время, лимит у темы */
+    return o; });
+  S.wait = 'Пишу текст страницы под шаблоны'; chat(); let j = null;
+  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, plan: blocks.map(({id, title, shape, from}, i) => ({id, title, shape, from, limits: limits[i]}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — текст из ваших ответов как есть.'); } }
   if (PK !== S) return;
   /* факты не выдумываются: время, которого нет в ответах, или лишние пункты у людей и программы — блок берётся из ответов как есть */
@@ -479,7 +487,6 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if ((b.shape === 'people' || b.shape === 'time') && items > n) return false;
     if (/в материалах|не указан|нет данных|уточняется у организатор/i.test(t)) return false; return true; };
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
-  const raw = b => `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? b.from[0].lines : b.from[0].lines.map(l => '- ' + l)).join('\n');
   const act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
   const rec = /запись/i.test(act), metaLine = [rec ? (f.when ? 'Запись от ' + f.when : 'Запись') : f.when || 'Дата скоро', rec ? '' : f.time, ...meta.line, f.format === 'Онлайн' ? 'Онлайн' : f.place, pkPriceText(f.price)].filter(Boolean).join(' · ');
   const hero = [`[h1] ${f.what || 'Мероприятие'}`, metaLine, (j && String(j.subtitle || '').trim()) || meta.who, `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n');
