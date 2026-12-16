@@ -872,3 +872,18 @@ label.row.pimg{cursor:pointer}
 .ch-in textarea{flex:1;border:0;outline:0;resize:none;background:none;font:inherit;padding:11px 0;max-height:200px}
 .ch-in .ib:disabled{opacity:.35}
 .ch-wait .spin{border-color:var(--soft2);border-top-color:var(--ink)}
+.cr{gap:4px}
+.cr-q{margin:4px 0 12px;font-size:17px;line-height:1.4;text-wrap:pretty}
+.cr-text{background:var(--card);margin-bottom:4px}
+.cr-g .lbl{margin:16px 0 6px}
+.cr-g .chips{margin:0}
+.cr-plus{background:transparent;border:1px dashed var(--soft2);color:var(--mute)}
+.cr-plus svg{width:16px;height:16px}
+.cr-add{display:flex;gap:8px;width:100%}.cr-add .in{flex:1;background:var(--card);height:40px;padding:0 14px}.cr-add .pill{height:40px}
+.cr-card{background:var(--card);border-radius:var(--r2);padding:16px;margin-bottom:10px}
+.cr-card .lbl:first-child{margin-top:0}
+.cr-card .in,.cr-card .ta{margin-top:4px}
+.cr-qq{display:block;margin-bottom:10px;font-size:16px}
+.cr-card .chips{margin:0 0 8px}.cr-card .chip{background:var(--bg)}.cr-card .chip.on{background:var(--ink)}
+.cr-mat{padding:10px 0;border-top:1px solid var(--line)}.cr-mat p{margin:4px 0 0;white-space:pre-wrap;color:var(--ink2)}
+.ch-dock .pill{pointer-events:auto}

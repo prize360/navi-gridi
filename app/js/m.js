@@ -331,53 +331,124 @@ const home = async () => {
   requestAnimationFrame(() => $app.querySelectorAll('.tl-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)));
 };
 
-/* 1а. «Создать»: разговор с моделью. За ход — вопрос и кнопки-ответы; в конце — текст страницы.
-   Дальше обычная сборка сценария «Свободный» и сразу превью. Работает только с подключённой моделью */
-const CHAT0 = {say: 'Расскажите, какая страница нужна: о чём она и что должен сделать человек. Можно вставить готовый текст или бриф.', options: ['Страница мероприятия', 'Страница продукта', 'Промо-акция']};
-let CH = null;
-const chatReady = () => { const st = G.llmSettings(); return st.mode === 'api' && !!st.key; };
+/* 1а. «Создать»: гибрид анкеты и модели.
+   Шаг 1 — «Что вам нужно?»: текст и теги по группам (свои теги пополняют набор).
+   Шаг 2 — модель заполняет бриф и задаёт до 3 уточнений виджетами Гриди; обязательные поля добирает код.
+   Шаг 3 — сводка брифа, правится; «Собрать» — только отсюда.
+   Шаг 4 — один запрос: страница сразу блоками с ролями; шаблоны, порядок и правила — код; укладка — если не влезло. Потом превью */
+const TAGS0 = () => ({
+  type: ['Мероприятие', 'Продукт', 'Промо', 'Курс', 'Сервис'],
+  action: ['Зарегистрироваться', 'Оставить заявку', 'Купить', 'Скачать', 'Подписаться'],
+  sections: G.allRoles(G.scenario('free')).filter(r => !['hero', 'cta', 'block', 'unparsed'].includes(r.id)).map(r => r.name),
+  tone: ['Деловой', 'Дружелюбный', 'Яркий']});
+const TAG_G = [['type', 'Тип'], ['action', 'Действие'], ['sections', 'Разделы'], ['tone', 'Тон']];
+const BRIEF_F = [['topic', 'О чём'], ['audience', 'Для кого'], ['action', 'Действие'], ['tone', 'Тон']];
+/* свои теги и частота: часто нажимаемые — выше */
+const tagUse = () => G.ls.get('tags', {own: {}, n: {}});
+const tagList = g => { const u = tagUse(), base = TAGS0()[g], own = (u.own[g] || []).filter(x => !base.includes(x)), n = x => u.n[g + ':' + x] || 0;
+  return [...base, ...own].map((x, i) => [x, i]).sort((a, b) => n(b[0]) - n(a[0]) || a[1] - b[1]).map(x => x[0]); };
+let CR = null;
+const crNew = () => ({step: 'tags', text: '', tags: {type: [], action: [], sections: [], tone: []}, brief: null, ask: [], ans: {}, adding: null});
 const chat = () => {
-  CH = CH || {msgs: [{who: 'bot', ...CHAT0}], wait: false, err: '', ctl: null};
-  const last = CH.msgs[CH.msgs.length - 1], asked = CH.msgs.filter(m => m.who === 'user').length;
-  const bubble = m => `<div class="ch-m ${m.who}"><p>${e(m.say)}</p></div>`;
-  $app.innerHTML = `<header class="hd"><button class="ib round" id="cBack" aria-label="Ко всем страницам">${I.back}</button><div class="ch-t"><b>Новая страница</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>
-    <main class="ch" id="cMain">${CH.msgs.map(bubble).join('')}
-      ${CH.wait ? `<div class="ch-m bot ch-wait"><span class="spin"></span><p>Думаю…</p><button class="pill sm ghost" id="cStop">Отменить</button></div>` : ''}
-      ${!CH.wait && CH.err ? `<div class="ch-m bot ch-err"><p>${e(CH.err)}</p><button class="pill sm pri" id="cRetry">Повторить</button></div>` : ''}
-      ${chatReady() && !CH.wait && !CH.err && last.who === 'bot' && (last.options || []).length ? `<div class="chips ch-opts">${last.options.map((o, i) => `<button class="chip" data-op="${i}">${e(o)}</button>`).join('')}</div>` : ''}
-      ${!CH.wait && !CH.err && asked && last.who === 'bot' ? `<div class="chips ch-opts"><button class="chip ch-go" id="cGo">Собрать сейчас</button></div>` : ''}
-      ${chatReady() ? '' : `<div class="ch-m bot ch-err"><p>Чтобы Гриди мог задавать вопросы и собирать страницу, подключите модель — ключ хранится только в этом браузере.</p><button class="pill sm pri" id="cModel">Подключить модель</button></div>`}</main>
-    <div class="dock ch-dock"><form class="ch-in" id="cForm"><textarea id="cText" rows="1" placeholder="Ответ или текст страницы" ${CH.wait || !chatReady() ? 'disabled' : ''}></textarea><button class="ib round dark" id="cSend" aria-label="Отправить" ${CH.wait || !chatReady() ? 'disabled' : ''}>${I.up}</button></form></div>`;
-  const M = $app.querySelector('#cMain'); M.scrollTop = M.scrollHeight; scrollTo(0, document.body.scrollHeight);
-  $app.querySelector('#cBack').onclick = () => { if (CH.ctl) CH.ctl.abort(); CH = null; go('home'); };
+  CR = CR || crNew();
+  const S = CR, head = t => `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${e(t)}</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
+  let body = '', act = '';
+  if (S.step === 'tags') {
+    body = `<p class="cr-q">Что вам нужно? Отметьте теги или опишите своими словами — можно вставить готовый бриф или текст.</p>
+      <textarea class="ta cr-text" id="crText" rows="4" placeholder="Например: бизнес-завтрак про экспорт для предпринимателей, 12 февраля в Москве">${e(S.text)}</textarea>
+      ${TAG_G.map(([g, n]) => `<div class="cr-g"><span class="lbl">${n}</span><div class="chips">${tagList(g).map(x => `<button class="chip ${S.tags[g].includes(x) ? 'on' : ''}" data-tg="${g}" data-t="${e(x)}" aria-pressed="${S.tags[g].includes(x)}">${e(x)}</button>`).join('')}
+        ${S.adding === g ? `<form class="cr-add" data-ag="${g}"><input class="in" placeholder="Свой тег" maxlength="30" autofocus><button class="pill sm pri">Добавить</button></form>` : `<button class="chip cr-plus" data-add="${g}">${I.plus}Свой</button>`}</div></div>`).join('')}`;
+    act = `<button class="pill grad wide" id="crNext" ${S.text.trim() || Object.values(S.tags).some(x => x.length) ? '' : 'disabled'}>Дальше</button>`;
+  } else if (S.step === 'ask') {
+    body = `<p class="cr-q">Пара уточнений — без них страница не получится.</p>${S.ask.map((q, i) => crWidget(q, i)).join('')}`;
+    act = `<button class="pill grad wide" id="crNext">Дальше</button>`;
+  } else {
+    const b = S.brief, facts = Object.entries(b.facts || {}).filter(([, v]) => String(v).trim()), content = Object.entries(b.content || {}).filter(([, v]) => String(v).trim());
+    body = `<p class="cr-q">Проверьте бриф: по нему соберётся страница. Всё можно поправить.</p>
+      <div class="cr-card">${BRIEF_F.map(([k, n]) => `<label class="lbl" for="bf-${k}">${n}</label><input class="in" id="bf-${k}" data-bf="${k}" value="${e(b[k] || '')}">`).join('')}
+        <label class="lbl" for="bf-facts">Факты — по строке «название: значение»</label><textarea class="ta" id="bf-facts" rows="${Math.max(2, facts.length)}">${e(facts.map(([k, v]) => k + ': ' + v).join('\n'))}</textarea>
+        <label class="lbl" for="bf-sec">Разделы по порядку — по строке</label><textarea class="ta" id="bf-sec" rows="${Math.max(3, (b.sections || []).length)}">${e((b.sections || []).join('\n'))}</textarea>
+        ${content.length ? `<label class="lbl">Материал по разделам</label>${content.map(([k, v]) => `<div class="cr-mat"><b>${e(k)}</b><p>${e(Array.isArray(v) ? v.join('\n') : v)}</p></div>`).join('')}` : ''}</div>`;
+    act = `<button class="pill grad wide" id="crGo">Собрать</button>`;
+  }
+  $app.innerHTML = `${head(S.step === 'sum' ? 'Бриф' : 'Новая страница')}<main class="ch cr">${body}</main><div class="dock ch-dock">${act}</div>`;
   $app.querySelector('#cMenu').onclick = settings;
-  const ta = $app.querySelector('#cText'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; };
-  ta.oninput = grow; ta.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !touch) { ev.preventDefault(); $app.querySelector('#cForm').requestSubmit(); } };
-  $app.querySelector('#cForm').onsubmit = ev => { ev.preventDefault(); const t = ta.value.trim(); if (t) chatSend(t); };
-  $app.querySelectorAll('[data-op]').forEach(b => b.onclick = () => chatSend(last.options[+b.dataset.op]));
-  const go1 = $app.querySelector('#cGo'); if (go1) go1.onclick = () => chatSend('Собери страницу из того, что есть.');
-  const st = $app.querySelector('#cStop'); if (st) st.onclick = () => CH.ctl && CH.ctl.abort();
-  const rt = $app.querySelector('#cRetry'); if (rt) rt.onclick = () => chatAsk();
-  const md0 = $app.querySelector('#cModel'); if (md0) md0.onclick = () => modelSheet(() => chat());
-  if (!CH.wait && chatReady()) setTimeout(() => ta.focus(), 60);
+  $app.querySelector('#cBack').onclick = () => { if (S.step === 'tags') { CR = null; go('home'); return; } crRead(); S.step = S.step === 'sum' && S.ask.length ? 'ask' : 'tags'; chat(); };
+  const ta = $app.querySelector('#crText'); if (ta) ta.oninput = () => { S.text = ta.value; const n = $app.querySelector('#crNext'); if (n) n.disabled = !(S.text.trim() || Object.values(S.tags).some(x => x.length)); };
+  $app.querySelectorAll('[data-tg]').forEach(c => c.onclick = () => { const L = S.tags[c.dataset.tg], t = c.dataset.t; L.includes(t) ? L.splice(L.indexOf(t), 1) : L.push(t); chat(); });
+  $app.querySelectorAll('[data-add]').forEach(c => c.onclick = () => { S.adding = c.dataset.add; chat(); });
+  $app.querySelectorAll('.cr-add').forEach(f => { const inp = f.querySelector('input'); setTimeout(() => inp.focus(), 30);
+    f.onsubmit = ev => { ev.preventDefault(); const g = f.dataset.ag, t = inp.value.trim().replace(/\s+/g, ' '); S.adding = null;
+      if (t) { const u = tagUse(); u.own[g] = [...new Set([...(u.own[g] || []), t])]; G.ls.set('tags', u); if (!S.tags[g].includes(t)) S.tags[g].push(t); } chat(); }; });
+  $app.querySelectorAll('[data-q]').forEach(c => c.onclick = () => { const q = S.ask[+c.dataset.q], v = c.dataset.v;
+    if (q.type === 'many') { const L = S.ans[+c.dataset.q] = S.ans[+c.dataset.q] || []; L.includes(v) ? L.splice(L.indexOf(v), 1) : L.push(v); } else S.ans[+c.dataset.q] = v; crRead(true); chat(); });
+  const nx = $app.querySelector('#crNext'); if (nx) nx.onclick = () => S.step === 'tags' ? crBrief() : (crRead(), crMerge(), S.step = 'sum', chat());
+  const gb = $app.querySelector('#crGo'); if (gb) gb.onclick = () => { crRead(); crCompose(); };
 };
-const chatSend = t => { CH.msgs.push({who: 'user', say: t}); chatAsk(); };
-const chatAsk = async () => {
-  CH.wait = true; CH.err = ''; chat();
-  const log = CH.msgs.map(m => (m.who === 'user' ? 'Автор: ' : 'Гриди: ') + m.say).join('\n');
-  const ctl = CH.ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 240000), me = CH;
-  let j = null;
-  try { const raw = await G.callModel(G.llmSettings(), G.fill(G.prompt('brief').text, {'переписка': log}), {signal: ctl.signal}); j = G.parseJSON(raw);
-    if (!j || !j.say && !j.text) throw new Error('Модель ответила не по формату — повторите.'); }
-  catch (err) { if (CH !== me) return; CH.wait = false; CH.ctl = null; clearTimeout(tm);
-    CH.err = err.name === 'AbortError' ? 'Запрос отменён.' : /Failed to fetch|NetworkError|Load failed/i.test(err.message) ? 'Модель недоступна из браузера.' : err.message; return chat(); }
-  clearTimeout(tm); if (CH !== me) return; CH.wait = false; CH.ctl = null;
-  if (j.done && String(j.text || '').trim()) {
-    const text = String(j.text).replace(/\\n/g, '\n'); CH = null;
-    A.page = G.newPage(String(j.name || '').slice(0, 80) || 'Без названия', 'free', ''); A.view = 'edit'; A.mode = 'note'; A.sel = null; A.after = 'prev';
-    location.hash = '#/p/' + A.page.id; document.body.classList.add('shell'); render(); return build(text); }
-  CH.msgs.push({who: 'bot', say: String(j.say || 'Что ещё важно рассказать?'), options: (Array.isArray(j.options) ? j.options : []).map(String).filter(Boolean).slice(0, 4)}); chat();
-};
+/* виджет уточнения: один/несколько из вариантов, короткое поле, строки, абзац */
+const crWidget = (q, i) => { const v = CR.ans[i], opts = q.options || [];
+  const w = q.type === 'one' || q.type === 'many'
+    ? `<div class="chips">${opts.map(o => { const on = q.type === 'many' ? (v || []).includes(o) : v === o; return `<button class="chip ${on ? 'on' : ''}" data-q="${i}" data-v="${e(o)}" aria-pressed="${on}">${e(o)}</button>`; }).join('')}</div>
+      <input class="in" data-qo="${i}" placeholder="Или свой вариант" value="${e(q.type === 'many' ? '' : opts.includes(v) ? '' : v || '')}">`
+    : q.type === 'list' ? `<textarea class="ta" data-qt="${i}" rows="4" placeholder="По одному на строку">${e(v || '')}</textarea>`
+    : q.type === 'text' ? `<textarea class="ta" data-qt="${i}" rows="3">${e(v || '')}</textarea>`
+    : `<input class="in" data-qt="${i}" value="${e(v || '')}">`;
+  return `<div class="cr-card"><b class="cr-qq">${e(q.q)}</b>${w}</div>`; };
+/* читает поля экрана в состояние */
+const crRead = (soft) => { const S = CR; if (!S) return;
+  $app.querySelectorAll('[data-qt]').forEach(x => S.ans[+x.dataset.qt] = x.value);
+  $app.querySelectorAll('[data-qo]').forEach(x => { const i = +x.dataset.qo, q = S.ask[i]; if (!x.value.trim()) return; if (q.type === 'many') { const L = S.ans[i] = S.ans[i] || []; if (!L.includes(x.value.trim())) L.push(x.value.trim()); if (!soft) x.value = ''; } else S.ans[i] = x.value.trim(); });
+  if (S.step === 'sum' && S.brief) { const b = S.brief;
+    $app.querySelectorAll('[data-bf]').forEach(x => b[x.dataset.bf] = x.value.trim());
+    const f = $app.querySelector('#bf-facts'); if (f) { b.facts = {}; f.value.split('\n').forEach(l => { const m = l.match(/^([^:]+):\s*(.+)$/); if (m) b.facts[m[1].trim()] = m[2].trim(); }); }
+    const sc0 = $app.querySelector('#bf-sec'); if (sc0) b.sections = sc0.value.split('\n').map(x => x.trim()).filter(Boolean); } };
+/* ответы уточнений — в поля брифа по key */
+const crMerge = () => { const S = CR, b = S.brief;
+  S.ask.forEach((q, i) => { let v = S.ans[i]; if (v == null || (Array.isArray(v) ? !v.length : !String(v).trim())) return;
+    const [k, sub] = String(q.key || '').split(/\.(.+)/);
+    if (k === 'facts' && sub) b.facts[sub] = Array.isArray(v) ? v.join(', ') : v;
+    else if (k === 'content' && sub) b.content[sub] = v;
+    else if (k === 'sections') b.sections = [...new Set([...(b.sections || []), ...(Array.isArray(v) ? v : String(v).split(/\n|,/).map(x => x.trim()).filter(Boolean))])];
+    else if (BRIEF_F.some(([x]) => x === k)) b[k] = Array.isArray(v) ? v.join(', ') : v;
+    else b.content[q.q] = v; }); };
+const crInput = () => { const S = CR; return [...TAG_G.filter(([g]) => S.tags[g].length).map(([g, n]) => `${n}: ${S.tags[g].join(', ')}`), S.text.trim() ? 'Текст автора:\n' + S.text.trim() : 'Текста нет — только теги.'].join('\n'); };
+/* шаг 2: бриф и уточнения; обязательное, о чём модель не спросила, спрашивает Гриди */
+const crBrief = async () => { const S = CR; let j;
+  try { j = await G.ask('Бриф страницы', G.fill(G.prompt('brief').text, {'вход': crInput()})); }
+  catch (err) { if (err.message !== 'cancel') toast(err.message); return; }
+  if (CR !== S) return;
+  const b = j && j.brief || {}, str = x => Array.isArray(x) ? x.join(', ') : String(x || '').trim();
+  S.brief = {topic: str(b.topic), audience: str(b.audience), action: str(b.action) || S.tags.action[0] || '', tone: str(b.tone) || S.tags.tone[0] || '',
+    facts: b.facts && typeof b.facts === 'object' && !Array.isArray(b.facts) ? b.facts : {}, sections: Array.isArray(b.sections) ? b.sections.map(String) : [], content: b.content && typeof b.content === 'object' ? b.content : {}};
+  if (!S.brief.sections.length) S.brief.sections = [...S.tags.sections];
+  S.tags.sections.forEach(x => { if (!S.brief.sections.includes(x)) S.brief.sections.push(x); });
+  const TYPES = ['one', 'many', 'field', 'list', 'text'];
+  S.ask = (Array.isArray(j && j.ask) ? j.ask : []).filter(q => q && q.q).slice(0, 3).map(q => ({key: String(q.key || ''), q: String(q.q), type: TYPES.includes(q.type) ? q.type : 'field', options: (Array.isArray(q.options) ? q.options : []).map(String).filter(Boolean).slice(0, 4)}));
+  const asked = k => S.ask.some(q => q.key === k);
+  if (!S.brief.topic && !asked('topic')) S.ask.unshift({key: 'topic', q: 'О чём страница — в одной фразе?', type: 'text', options: []});
+  if (!S.brief.audience && !asked('audience')) S.ask.push({key: 'audience', q: 'Для кого страница?', type: 'field', options: []});
+  if (!S.brief.action && !asked('action')) S.ask.push({key: 'action', q: 'Что должен сделать человек?', type: 'one', options: TAGS0().action.slice(0, 4)});
+  S.ans = {}; S.step = S.ask.length ? 'ask' : 'sum'; chat(); };
+/* шаг 4: страница блоками с ролями — один запрос; дальше код */
+const crCompose = async () => { const S = CR, b = S.brief;
+  if (!b.topic || !b.action) { toast('Заполните «О чём» и «Действие» — без них страница не соберётся.'); return; }
+  const sc0 = G.scenario('free'), roles = G.allRoles(sc0).filter(r => r.id !== 'unparsed').map(r => `- ${r.id} — ${r.name}: ${r.meaning || ''}`).join('\n');
+  const input = 'Бриф:\n' + JSON.stringify(b, null, 1) + (S.text.trim() ? '\n\nТекст автора:\n' + S.text.trim() : '');
+  let j; try { j = await G.ask('Страница по брифу', G.fill(G.prompt('compose').text, {'роли': roles, 'вход': input})); }
+  catch (err) { if (err.message !== 'cancel') toast(err.message); return; }
+  if (CR !== S) return;
+  const ids = new Set(G.allRoles(sc0).map(r => r.id)), fix = t => String(t || '').replace(/\\n/g, '\n').trim();
+  const bl = (Array.isArray(j && j.blocks) ? j.blocks : []).map(x => ({role: ids.has(x && x.role) ? x.role : 'block', text: fix(x && x.text)})).filter(x => x.text);
+  if (bl.length < 2) { toast('Модель не вернула блоки страницы — соберите ещё раз.'); return; }
+  const u = tagUse(); TAG_G.forEach(([g]) => S.tags[g].forEach(t => u.n[g + ':' + t] = (u.n[g + ':' + t] || 0) + 1)); G.ls.set('tags', u);
+  const p = G.newPage(String(j.name || b.topic).slice(0, 80), 'free', bl.map(x => x.text).join('\n\n'));
+  p.blocks = bl.map(x => G.newBlock(x.role, x.text)); p.brief = b;
+  G.fixByCode(p); G.autoPick(p, true);
+  A.page = p; A.view = 'edit'; A.sel = null; CR = null;
+  let note = '';
+  if (report(p).rows.fit.length) { try { await G.runAdapt(p, 'fit'); } catch (err) { note = 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
+  location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
+
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
 const delAsk = p => { if (!p) return;
   const s = sheet(`<div class="sh-h"><h2>Удалить страницу?</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
