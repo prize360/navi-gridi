@@ -98,7 +98,7 @@ const rowsOf = (p, checks, byBlock) => {
   const out = {stop: [], fit: [], page: [], hint: [], rule: []};
   checks.filter(c => c.kind === 'rule').forEach(c => out.rule.push({b: c.block || null, c, text: c.text}));
   for (const b of p.blocks) { const own = checks.filter(c => c.block === b);
-    const stop = own.filter(c => c.kind === 'stop'); if (stop.length) out.stop.push({b, text: [...new Set(stop.map(c => c.label || c.text))].join(' · ')});
+    const stop = own.filter(c => c.kind === 'stop' && !c.guest); if (stop.length) out.stop.push({b, text: [...new Set(stop.map(c => c.label || c.text))].join(' · ')});
     let fit = own.filter(c => c.kind === 'fit' && c.label).map(c => c.label); const extra = (byBlock[b.id] || []).filter(c => c.level === 'design').map(c => c.label);
     fit = [...fit, ...extra]; const hasLen = fit.some(l => /длиннее/.test(l));
     fit = fit.map(l => l === 'tier' ? (hasLen ? '' : 'текст не ложится в поля шаблона') : l).filter(Boolean);
@@ -134,6 +134,7 @@ const report = p => {
   const dis = p.dismissed || [], checks = G.checks(p).filter(c => !dis.includes(c.text) && !/^Нави /.test(c.text));
   p.blocks.forEach(b => { const s0 = G.src(b); s0.cta.forEach((c, k) => { if (!(s0.urls || [])[k]) { const t = `Нет ссылки у кнопки «${c}» — допишите адрес через « | »`; if (!dis.includes(t)) checks.push({level: 'info', text: t, block: b}); } });
     s0.items.forEach(it => { if (it.cta && !it.url) { const t = `Нет ссылки у кнопки «${it.cta}» — допишите адрес через « | »`; if (!dis.includes(t)) checks.push({level: 'info', text: t, block: b}); } }); });
+  guestChecks(p).forEach(c => checks.push(c));
   p.blocks.forEach(b => (b.tips || []).forEach(t => { if (!dis.includes(t)) checks.push({level: 'info', text: t, block: b, tip: true}); }));
   /* «Не разобрано» — служебное сбоку от страницы: на страницу не идёт, поэтому не ошибка, а напоминание */
   p.blocks.filter(b => b.role === 'unparsed').forEach(b => checks.unshift({level: 'warn', text: 'Блок «Не разобрано» на страницу не попадёт: перенесите нужное в блоки (Роль) или удалите его', block: b}));
@@ -141,24 +142,35 @@ const report = p => {
   const missing = G.missing(p), byBlock = {};
   checks.forEach(c => { c.kind = kindOf(c); if (c.label === undefined) c.label = labelOf(c); });
   /* у блока точка — только то, что мешает выгрузке или требует правки под шаблон; подсказки — отдельно */
-  checks.forEach(c => { if (c.block && (c.kind === 'stop' || c.kind === 'fit') && c.label) (byBlock[c.block.id] = byBlock[c.block.id] || []).push(c); });
+  checks.forEach(c => { if (c.block && !c.guest && (c.kind === 'stop' || c.kind === 'fit') && c.label) (byBlock[c.block.id] = byBlock[c.block.id] || []).push(c); });
   missing.forEach(m => { (byBlock[m.b.id] = byBlock[m.b.id] || []).push({level: 'design', kind: 'fit', label: 'нужен шаблон в админке', text: 'Нужен шаблон в админке'}); });
   const rows = rowsOf(p, checks, byBlock);
-  const grade = gradeOf(p, rows);
+  const grade = gradeOf(p, rows), gn = checks.filter(c => c.guest).length; if (gn) { grade.level = 'red'; grade.total += gn; }
   Object.defineProperty(p, '_rep', {value: {key, checks, missing, byBlock, rows, grade, count: grade.total}, configurable: true, writable: true, enumerable: false});
   return p._rep;
 };
+/* что гость не узнает или где застрянет — из ответов страницы, у блока, который из них собран. Блок поправили руками — замечание снимается: автор взял блок на себя */
+const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D || !I0.built) return [];
+  const live = b => b && I0.built[b.id] === b.text, hero = p.blocks.find(b => b.role === 'hero'), out = [];
+  for (const [lvl, text, tag] of pkIssues(I0.D)) { if (lvl !== 'err') continue;
+    const aid = /^a-/.test(tag) ? tag.slice(2) : null, b = aid ? p.blocks.find(x => (x.aids || []).includes(aid)) || hero : hero;
+    if (live(b)) out.push({level: 'error', text, label: text, block: b, guest: 1}); }
+  return out; };
+const guestErr = p => report(p).checks.filter(c => c.guest);
 const sc = () => G.scenario(A.page.scenario);
 const roleName = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
 /* замечание блока — в его названии рядом с номером и ролью; видно, когда блок выделен */
 const blockNote = (b, p, T = A.mode === 'note') => { const R = report(p).rows, pick = l => (l.find(x => x.b === b) || {}).text || '';
   return T ? pick(R.stop) || pick(R.rule) : pick(R.stop) || pick(R.rule) || pick(R.fit); };
 /* подсказки модели и рекомендации по блоку — плашкой прямо под блоком, в обоих режимах: видно без выбора блока */
-const tipPlate = (b, p) => { const H = report(p).rows.hint.filter(x => x.b === b); if (!H.length) return '';
+const tipPlate = (b, p) => { const H = report(p).rows.hint.filter(x => x.b === b), GE = guestErr(p).filter(c => c.block === b);
+  const ge = GE.length ? `<div class="tips" data-tips="${e(b.id)}">${GE.map(c => `<div class="tip err"><span class="tip-t">${e(c.text)}</span><button class="pill sm" data-reopen>Править ответы</button></div>`).join('')}</div>` : '';
+  if (!H.length) return ge; return ge + tipPlate0(b, p, H); };
+const tipPlate0 = (b, p, H) => {
   /* рекомендация по структуре: раздела сценария нет совсем — кнопка «Добавить раздел» ставит пустой блок-маску */
   const addOf = x => { const c = (report(p).checks || []).find(c => c.text === x.text); return c && c.fix && c.fix.addRole; };
   return `<div class="tips" data-tips="${e(b ? b.id : 'page')}">${H.map(x => `<div class="tip"><span class="tip-i">${I.ai}</span><span class="tip-t">${e(x.text)}</span>${addOf(x) ? `<button class="pill sm" data-tipadd="${e(addOf(x))}">Добавить раздел</button>` : ''}<button class="tip-x" data-tipx="${e(x.text)}" aria-label="Скрыть подсказку" title="Скрыть">${I.x}</button></div>`).join('')}</div>`; };
-const bindTips = main => { main.querySelectorAll('[data-tipadd]').forEach(x => x.onclick = ev => { ev.stopPropagation(); addRoleBlock(x.dataset.tipadd); });
+const bindTips = main => { main.querySelectorAll('[data-reopen]').forEach(x => x.onclick = ev => { ev.stopPropagation(); pkReopen(A.page); }); main.querySelectorAll('[data-tipadd]').forEach(x => x.onclick = ev => { ev.stopPropagation(); addRoleBlock(x.dataset.tipadd); });
   main.querySelectorAll('[data-tipx]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const p = A.page; p.dismissed = p.dismissed || []; p.dismissed.push(x.dataset.tipx); save();
   const box = x.closest('.tips'), tip = x.closest('.tip'); tip.remove(); if (box && !box.children.length) box.remove(); toast('Подсказка скрыта'); }); };
 /* раздел сценария — пустым блоком на своё место по порядку сценария */
@@ -364,14 +376,15 @@ const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == nul
   const left = (Array.isArray(j && j.left) ? j.left : []).filter(x => x && str(x.text)).map(x => ({text: str(x.text), reason: x.reason === 'internal' ? 'internal' : 'unclear'}));
   return {facts, answers, asks, left, order: []}; };
 /* что не хватает гостю: пустые факты и противоречия; собрать можно, опубликовать — нет */
-const pkProblems = () => { const D = PK.D, f = D.facts, L = [];
+const pkProblems = () => pkIssues(PK.D);
+const pkIssues = D => { const f = D.facts, L = [];
   ['what', 'when', 'place', 'price', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
   D.answers.filter(a => a.k === 'next' && pkLines(a).length && !pkLines(a).some(l => /https?:\/\/|\|\s*\S/.test(l))).forEach(a => L.push(['err', 'Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку', 'a-' + a.id]));
   if (/трансляц|запись/i.test(f.action) && !f.link) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
   /* факт противоречит ответу: другая дата в ответах */
   const d0 = (f.when.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0];
-  if (d0) D.answers.forEach(a => pkLines(a).forEach(l => { const d = (l.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0]; if (d && d.toLowerCase() !== d0.toLowerCase() && !f.when.toLowerCase().includes(d.toLowerCase())) L.push(['err', `Гость запутается: в «Главном» ${d0}, а в ответе «${a.q.replace(/\?$/, '')}» — ${d}`, 'a-' + a.id]); }));
+  if (d0) D.answers.forEach(a => pkLines(a).filter(l => /пройд|состоит|начал|старт|дата|перенес|встреч|мероприят|событ/i.test(l)).forEach(l => { const d = (l.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0]; if (d && d.toLowerCase() !== d0.toLowerCase() && !f.when.toLowerCase().includes(d.toLowerCase())) L.push(['err', `Гость запутается: в «Главном» ${d0}, а в ответе «${a.q.replace(/\?$/, '')}» — ${d}`, 'a-' + a.id]); }));
   if (D.left.some(x => !x.done && x.reason !== 'internal')) L.push(['rec', 'Часть материала никуда не попала — решите, нужна ли она гостю', 'pkLeft']);
   return L; };
 const chat = () => {
@@ -457,14 +470,14 @@ const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', 
   /* несколько ответов «Мне ли это?» — один: смысл один, повторять его в разных блоках нельзя */
   const whos = D.answers.filter(a => a.k === 'for_whom' && pkLines(a).length), list = whos.length > 1 ? [{...whos[0], lines: whos.flatMap(pkLines)}, ...D.answers.filter(a => a.k !== 'for_whom')] : D.answers;
   list.forEach(a => { const L = pkLines(a); if (!L.length) return; const len = L.join(' ').length;
-    if (a.k === 'next') { meta.banners.push(L); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
+    if (a.k === 'next') { meta.banners.push(Object.assign(L, {aid: a.id})); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
     if (/длится|продолжительн/i.test(a.q) && L.length === 1 && len < 40) { meta.line.push(L[0]); return; }
     if (a.k === 'for_whom' && L.length === 1 && len <= 140) { meta.who = L[0]; return; }
     if (!KOWN.includes(a.k) && (a.k === 'faq' || (L.length === 1 && len <= 140))) { short.push(a); return; }
     const timed = L.filter(l => /^\s*\d{1,2}[:.]\d{2}/.test(l)).length * 2 >= L.length;
     const shape = a.k === 'program' && timed ? 'time' : a.k === 'speakers' ? 'people' : L.length > 1 ? 'cards' : 'text';
-    blocks.push({id: 'b' + blocks.length, k: a.k, title: KSEC[a.k] || a.q.replace(/\?$/, ''), shape, from: [{q: a.q, lines: L}], stage: KSTAGE[a.k] ?? 8}); });
-  if (short.length) blocks.push({id: 'faq', k: 'faq', title: 'Вопросы и ответы', shape: 'faq', from: short.map(a => ({q: a.q, lines: pkLines(a)})), stage: 9});
+    blocks.push({id: 'b' + blocks.length, k: a.k, title: KSEC[a.k] || a.q.replace(/\?$/, ''), shape, from: [{q: a.q, lines: L}], aids: [a.id], stage: KSTAGE[a.k] ?? 8}); });
+  if (short.length) blocks.push({id: 'faq', k: 'faq', title: 'Вопросы и ответы', shape: 'faq', from: short.map(a => ({q: a.q, lines: pkLines(a)})), aids: short.map(a => a.id), stage: 9});
   blocks.sort((x, y) => x.stage - y.stage);
   return {blocks, meta}; };
 /* запрос 2 и сборка: первый экран и регистрация — из фактов кодом; блоки — текст модели; шаблоны — код; укладка — если не влезло */
@@ -497,14 +510,14 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
     if (!btn && L.length > 1 && last.length <= 30 && !/[.!?]$/.test(last)) btn = '[кнопка] ' + last; /* «Перейти в Академию» последней строкой — кнопка */
     const rest = L.filter(l => l !== btn && '[кнопка] ' + l !== btn); return [`[h2] ${rest[0] || 'Что ещё полезного'}`, ...rest.slice(1), btn || ''].filter(Boolean).join('\n'); };
-  const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1}));
-  p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b))), G.newBlock('cta', cta), ...bans];
+  const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
+  p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D};
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? 'Гость застрянет: ' + miss.map(x => x[1].replace(/^Гость /, '').toLowerCase()).join('; ') + '. Перед публикацией дополните ответы.' : '';
   if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit', p.blocks.filter(b => b.role !== 'hero' && b.role !== 'cta' && !bans.includes(b)).map(b => b.id)); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
-  G.autoImages(p); PK = null; G.ls.set('intakeDraft', null);
+  G.autoImages(p); p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b.text])); PK = null; G.ls.set('intakeDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
 /* вернуться к ответам страницы: пересобирает страницу из них (ручные правки текста блоков при пересборке не сохраняются) */
 const pkReopen = p => { PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id}; go('chat'); };
@@ -684,15 +697,15 @@ const bindAdd = main => main.querySelectorAll('[data-add]').forEach(c => c.oncli
   else toText(nb); });
 /* превью: страница в прототипе Нави, три ширины экрана */
 const GOAL = {event: 'event', article: 'info', course: 'course', sale: 'sale', product: 'sale'};
-const naviPayload = p => { const s0 = G.scenario(p.scenario), goal = GOAL[s0.id] || (s0.kind === 'article' ? 'info' : 'event');
+const naviPayload = (p, notes) => { const GE = notes ? guestErr(p) : [], gn = b => GE.filter(c => c.block === b).map(c => `<div class="g-note">${e(c.text)}</div>`).join(''); const s0 = G.scenario(p.scenario), goal = GOAL[s0.id] || (s0.kind === 'article' ? 'info' : 'event');
   const hero = p.blocks.find(b => b.role === 'hero'), hs = hero ? G.src(hero) : {};
-  const blocks = p.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map(b => { const t = G.tpl(b.tpl), s = G.src(b); return {kind: b.role === 'hero' ? 'hero' : G.isCta(b) ? 'cta' : 'grid', navi: false, title: s.level === 'h3' || s.level === 'h1' ? '' : s.title || '', html: `<section class="blk${lookCls(b, p)}" ${lookAttr(b, p)}>${blockHTML(b, p, undefined, true)}</section>`}; });
+  const blocks = p.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map(b => { const t = G.tpl(b.tpl), s = G.src(b); return {kind: b.role === 'hero' ? 'hero' : G.isCta(b) ? 'cta' : 'grid', navi: false, title: s.level === 'h3' || s.level === 'h1' ? '' : s.title || '', html: `${gn(b)}<section class="blk${lookCls(b, p)}" ${lookAttr(b, p)}>${blockHTML(b, p, undefined, true)}</section>`}; });
   const cta = p.blocks.find(b => G.isCta(b)), cs = cta ? G.src(cta) : {};
   return {type: 'gridi:page', cat: {id: 'g-' + p.id, name: hs.title || p.name, goal, lead: hs.lead || '', meta: (hs.meta || [])[0] || ''},
     fill: {overlay: true, name: hs.title || p.name, goal, blocks, program: [], programTitle: '',
       hero: {title: hs.title || '', lead: hs.lead || '', badge: (hs.meta || [])[0] || '', btn: (hs.cta || [])[0] || ''},
       cta: {title: cs.title || '', text: cs.lead || '', btn: (cs.cta || [])[0] || ''}},
-    css: G.WIRE_CSS + '.wf-miss,.wf-item-miss{display:none!important}' + LOOK_CSS}; };
+    css: G.WIRE_CSS + '.wf-miss,.wf-item-miss{display:none!important}.g-note{margin:12px 16px;padding:10px 14px;border-radius:12px;background:#fde8e6;color:#8a1c12;font:500 14px/1.4 system-ui,sans-serif}' + LOOK_CSS}; };
 const naviPayload0 = naviPayload;
 const DEV = [['mob', 375, 'Телефон', '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>'], ['desk', 1440, 'Компьютер', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6"/></svg>']];
 const preview = (p = A.page, shared = null, host = null) => {
@@ -702,7 +715,12 @@ const preview = (p = A.page, shared = null, host = null) => {
   el.innerHTML = host ? `<span class="pvw" id="pvW" aria-live="polite"></span><div class="pvn-stage"><div class="pvn-dev"><iframe title="Прототип Нави" src="navi.html?embed"></iframe></div><button class="pvh" id="pvH" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — во всю ширину"></button></div>` : `<header class="hd">${shared ? '<button class="pill sm pri" id="pvOpen" title="Сохранить страницу себе и открыть в редакторе">Открыть в Гриди</button><span class="grow"></span>' : `<button class="ib round" id="pvX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Превью</b><small>${e(p.name)}</small></div>`}
     <span class="pvw" id="pvW" aria-live="polite"></span></header>
     <div class="pvn-stage"><div class="pvn-dev"><iframe title="Прототип Нави" src="navi.html?embed"></iframe></div><button class="pvh" id="pvH" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — во всю ширину"></button></div>`;
-  if (host) { host.innerHTML = ''; host.appendChild(el); } else { document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140}); }
+  if (host) { host.innerHTML = ''; host.appendChild(el);
+    /* над превью — на чём гость застрянет; клик по строке — к блоку, кнопка — назад к ответам */
+    const GX = guestErr(p); if (GX.length) { const g = document.createElement('div'); g.className = 'pv-guest';
+      g.innerHTML = `<b>Гость застрянет · ${GX.length}</b>${GX.map(c => `<button class="pvg-r" data-go="${e(c.block.id)}">${e(c.text)}<small>блок ${p.blocks.indexOf(c.block) + 1}</small></button>`).join('')}<button class="pill sm pri" data-reopen>Править ответы</button>`;
+      el.prepend(g); g.querySelector('[data-reopen]').onclick = () => pkReopen(p);
+      g.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { A.mode = 'page'; A.sel = x.dataset.go; A.jump = x.dataset.go; A.jumpTop = true; editor(); }); } } else { document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140}); }
   const fr = el.querySelector('iframe'), box = el.querySelector('.pvn-dev'), stage = el.querySelector('.pvn-stage');
   /* iframe — ровно нужной ширины (сайт Нави переключает вёрстку по ширине окна), уменьшаем рамку целиком.
      На телефоне «компьютер» — 1024 и высота с ограничением: огромная картинка 1440 роняла вкладку */
@@ -715,7 +733,7 @@ const preview = (p = A.page, shared = null, host = null) => {
     box.style.width = w + 'px'; box.style.height = h + 'px'; box.style.transform = k < 1 ? `scale(${k})` : '';
     const wl = el.querySelector('#pvW'); if (wl) wl.textContent = w + ' px';
     const hd = el.querySelector('#pvH'); if (hd) { const br = box.getBoundingClientRect(), sr = stage.getBoundingClientRect(); hd.style.left = Math.min(br.right - sr.left + 6, stage.clientWidth - 16) + 'px'; } };
-  const send = () => { strip(); try { fr.contentWindow.postMessage(JSON.parse(JSON.stringify(naviPayload(p)).replace(/@(дата|время|тип|чтение)(?![а-яё])/g, (m, k) => mtVal(k, p).replace(/"/g, '\\"'))), '*'); } catch (err) {} setTimeout(strip, 400); };
+  const send = () => { strip(); try { fr.contentWindow.postMessage(JSON.parse(JSON.stringify(naviPayload(p, !!host)).replace(/@(дата|время|тип|чтение)(?![а-яё])/g, (m, k) => mtVal(k, p).replace(/"/g, '\\"'))), '*'); } catch (err) {} setTimeout(strip, 400); };
   const onMsg = ev => { if (ev.source === fr.contentWindow && ev.data && ev.data.type === 'navi:ready') send(); };
   addEventListener('message', onMsg); fr.addEventListener('load', () => setTimeout(send, 200));
   let rt = null; const onRes = () => { clearTimeout(rt); rt = setTimeout(fit, 150); };
@@ -1553,6 +1571,7 @@ const exportView = () => {
       orange: ['Не хватает данных', 'Ссылки, картинки, иконки или шаблоны — добавьте, и страница готова'],
       recs: ['Остались рекомендации', 'Примените или скройте — тогда страница готова'],
       green: ['Готово к выгрузке', 'Всё закрыто']}[g.level];
+    const GX = guestErr(p);
     const redN = g.red.length + g.lim.length + g.struct.length, orN = g.data.length + g.des.length;
     el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Выгрузка</b><small>${e(sc().name)}</small></div></header>
       <main class="ex-b">
@@ -1563,11 +1582,13 @@ const exportView = () => {
           ${g.struct.map(x => row(x)).join('')}</div>` : ''}
         ${orN ? `<p class="lbl warn">Не хватает данных · ${orN}</p><div class="xrs orange">${g.data.map(x => row(x)).join('')}
           ${g.des.length ? sum('Нужен дизайн блоков', `${G.num(g.des.length, 'блок', 'блока', 'блоков')}: ${nums(g.des)} — шаблона нет в админке, ТЗ в архиве`, g.des[0].b.id) : ''}</div>` : ''}
+        ${GX.length ? `<p class="lbl err">Гость застрянет · ${GX.length}</p><div class="xrs red">${GX.map(c => `<div class="xr"><div class="xr-t"><b>${e(c.text)}</b><small>Блок ${p.blocks.indexOf(c.block) + 1} · ${e(roleName(c.block))}</small></div></div>`).join('')}</div>
+          <div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>` : ''}
         <p class="lbl">Передать</p>
         <div class="list"><button class="row" id="xLink"><b>Ссылка на превью</b><small>Откроется страница как у читателя и кнопка «Открыть в Гриди». Со сценарием, шаблонами и иконками; картинки — только в архиве</small></button>
           <button class="row" id="xShare"><b>Текстом в чат</b><small>Чтобы править текст в чате. Вставка в Гриди собирает ту же страницу; свой сценарий и шаблоны — только по ссылке</small></button>
           <button class="row" id="xPdf"><b>PDF на согласование</b><small>Схема страницы в новой вкладке — сохраните её в PDF через печать</small></button>
-          <button class="row" id="xZip"><b>Архив для вёрстки</b><small>Текст по полям, схема, картинки, ТЗ на картинки с именами слотов</small></button></div>
+          <button class="row${GX.length ? ' off' : ''}" id="xZip" ${GX.length ? 'aria-disabled="true"' : ''}><b>Архив для вёрстки</b><small>${GX.length ? 'Сначала закройте то, на чём гость застрянет. ' : ''}Текст по полям, схема, картинки, ТЗ на картинки с именами слотов</small></button></div>
       </main>
       ${canAll ? `<div class="dock"><div class="fixall"><button class="pill grad wide" id="xFix">Поправить всё</button></div></div>` : ''}`;
     el.querySelector('#xX').onclick = close;
@@ -1582,7 +1603,8 @@ const exportView = () => {
         else toast(`Страница длинная: ссылка ${(u.length / 1000).toFixed(1)} тыс. знаков, в сообщение влезает до 4. Передайте архив`); } catch (err) { toast(err.message); } };
     el.querySelector('#xShare').onclick = async () => { const t = shareText(p); if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) { try { await navigator.share({title: p.name, text: t}); return; } catch (err) { if (err.name === 'AbortError') return; } } await G.copy(t); toast('Текст страницы скопирован — вставьте в чат'); };
     el.querySelector('#xPdf').onclick = () => { G.openWire(p, true); };
-    el.querySelector('#xZip').onclick = async () => { try { await G.doExport(p); } catch (err) { toast(err.message); } };
+    const xa = el.querySelector('#xAns'); if (xa) xa.onclick = () => { shut(); pkReopen(p); };
+    el.querySelector('#xZip').onclick = async () => { if (GX.length) return toast('Архив соберётся, когда гостю хватит данных: ' + GX[0].text.toLowerCase()); try { await G.doExport(p); } catch (err) { toast(err.message); } };
     const fx = el.querySelector('#xFix'); if (fx) fx.onclick = async () => {
       try { const adds = R.page.filter(x => g.pageFix(x.c) === 'add'); adds.forEach(x => p.blocks.push(G.newBlock(x.c.fix.addRole, '')));
         const res = await G.runFix(p); G.autoPick(p); save(); draw();
@@ -1632,5 +1654,5 @@ const openLink = async () => {
 addEventListener('hashchange', () => { if (/^#[szj]=/.test(location.hash)) openLink(); });
 addEventListener('hashchange', route);
 const m0 = location.hash.match(/^#\/p\/(.+)$/); if (/^#[szj]=/.test(location.hash)) openLink(); else if (m0) go('edit', m0[1]); else if (libRoute()) route(); else if (location.hash === '#/new') go('chat'); else render();
-G.m = {A, shareText, fromShare, build, lines, parseLine, imageSheet};
+G.m = {A, shareText, fromShare, build, lines, parseLine, imageSheet, exportView};
 })();
