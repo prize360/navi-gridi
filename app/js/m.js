@@ -381,7 +381,7 @@ const chat = () => {
   const S = PK, st = S.at >= 0 ? STAGES[S.at] : null, pack = pkCur();
   const prog = `<ol class="pk-prog">${STAGES.map((x, i) => `<li class="${i < S.at ? 'done' : i === S.at ? 'on' : ''}"><button ${i < S.at && !S.wait ? '' : 'disabled'} data-go="${i}">${e(x.title)}</button></li>`).join('')}</ol>`;
   let body, act;
-  if (S.wait) { body = `<div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}</p></div>`; act = ''; }
+  if (S.wait) { body = `<div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}<small id="pkSec"></small></p></div>`; act = ''; }
   else if (S.at < 0) {
     body = `<p class="cr-q">Расскажите о мероприятии: вставьте всё, что есть — бриф, письмо, программу, ссылку. Если пока только идея — опишите её парой фраз.</p>
       <textarea class="ta cr-text" id="pkMat" rows="8" placeholder="Например: бизнес-завтрак для малого бизнеса про выход на экспорт, 12 февраля, Москва, бесплатно">${e(S.materials)}</textarea>`;
@@ -396,6 +396,7 @@ const chat = () => {
     <main class="ch cr">${S.at >= 0 ? prog : ''}${body}<p class="hint err" id="pkErr"></p></main><div class="dock ch-dock pk-dock">${act}</div>`;
   $app.querySelector('#cMenu').onclick = settings;
   $app.querySelector('#cBack').onclick = () => { pkRead(); pkSave(); PK = null; go('home'); };
+  const sec = $app.querySelector('#pkSec'); if (sec) { const t0 = S.waitAt = S.waitAt || Date.now(), tm = setInterval(() => { if (!sec.isConnected) return clearInterval(tm); sec.textContent = ' · ' + Math.round((Date.now() - t0) / 1000) + ' с'; }, 1000); } else S.waitAt = 0;
   const mat = $app.querySelector('#pkMat'); if (mat) mat.oninput = () => { S.materials = mat.value; };
   $app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { pkRead(); S.at = +b.dataset.go; pkSave(); chat(); });
   $app.querySelectorAll('[data-pl]').forEach(c => c.onchange = () => { S.plan[+c.dataset.pl].off = !c.checked; pkSave(); });
@@ -456,8 +457,10 @@ const pkNext = async () => { const S = PK; pkRead();
   if (S.packs[n] && !S.packs[n].stale) { S.at = n; pkSave(); return chat(); }
   const st = STAGES[n]; S.wait = n === 0 ? 'Читаю материалы' : 'Готовлю вопросы: ' + st.title.toLowerCase(); chat();
   let j = null;
-  try { j = await G.ask('Пачка: ' + st.title, G.fill(G.prompt('pack').text, {'этап': st.title, 'задача': st.task, 'данные': pkInput()})); }
-  catch (err) { if (err.message === 'cancel') { S.wait = false; return chat(); } toast('Модель не ответила — вопросы по заготовке.'); }
+  const prompt = G.fill(G.prompt('pack').text, {'этап': st.title, 'задача': st.task, 'данные': pkInput()});
+  /* ответ не по формату — один повтор; не ответила — вопросы по заготовке, без ручного режима */
+  for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Пачка: ' + st.title, prompt, {noManual: true}); if (!Array.isArray(j.fields)) j = null; }
+    catch (err) { if (err.message === 'cancel') { S.wait = false; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — вопросы по заготовке.'); } }
   if (PK !== S) return;
   const fields = (j && Array.isArray(j.fields) ? j.fields : []).map(pkField).filter(f => f.key && f.label);
   FALLBACK[st.id].forEach(f0 => { const has = fields.find(f => f.key === f0.key);
@@ -480,7 +483,7 @@ const pkPlan = raw => { const D = PK.data, has = k => !pkEmpty(D['content.' + k]
 const pkBuild = async () => { const S = PK, plan = S.plan.filter(x => !x.off);
   S.wait = 'Собираю страницу'; chat();
   let j = null;
-  try { j = await G.ask('Страница по ответам', G.fill(G.prompt('compose').text, {'вход': 'Ответы:\n' + JSON.stringify(S.data, null, 1) + '\n\nПлан:\n' + JSON.stringify(plan, null, 1) + (S.materials.trim() ? '\n\nМатериалы автора:\n' + S.materials.trim() : '')})); }
+  try { j = await G.ask('Страница по ответам', G.fill(G.prompt('compose').text, {'вход': 'Ответы:\n' + JSON.stringify(S.data, null, 1) + '\n\nПлан:\n' + JSON.stringify(plan, null, 1) + (S.materials.trim() ? '\n\nМатериалы автора:\n' + S.materials.trim() : '')}), {noManual: true}); }
   catch (err) { if (err.message !== 'cancel') toast(err.message); S.wait = false; return chat(); }
   if (PK !== S) return;
   const fix = t => String(t || '').replace(/\\n/g, '\n').trim();

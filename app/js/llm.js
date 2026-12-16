@@ -16,10 +16,16 @@ G.parseJSON = t => {
 G.llmSettings = () => ({mode: 'manual', base: 'https://api.deepseek.com', model: 'deepseek-chat', key: '', ...G.ls.get('llm', {})});
 G.log = [];
 /* один запрос к модели: текст ответа; у части бесплатных моделей ответ лежит в reasoning, а content пустой */
+/* OpenRouter: рассуждения выключены — гибридные модели (DeepSeek V3.1+, V4) иначе думают по умолчанию: ответ в разы дольше и дороже,
+   а при коротком max_tokens рассуждение съедает весь лимит и JSON не приходит. Модель, у которой рассуждение обязательно, отклонит
+   выключение — тогда тот же запрос уходит без него */
+const OR_RX = /openrouter\.ai/i;
 G.callModel = async (st, prompt, {signal, max_tokens} = {}) => {
   const body = {model: st.model, messages: [{role: 'user', content: prompt}], temperature: 0.2}; if (max_tokens) body.max_tokens = max_tokens;
-  const r = await fetch(st.base.replace(/\/$/, '') + '/chat/completions', {method: 'POST', signal, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + st.key}, body: JSON.stringify(body)});
-  const t = await r.text();
+  if (OR_RX.test(st.base) && !G._reasonMust?.[st.model]) body.reasoning = {enabled: false};
+  const send = () => fetch(st.base.replace(/\/$/, '') + '/chat/completions', {method: 'POST', signal, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + st.key}, body: JSON.stringify(body)});
+  let r = await send(), t = await r.text();
+  if (!r.ok && r.status === 400 && body.reasoning && /reason/i.test(t)) { (G._reasonMust = G._reasonMust || {})[st.model] = 1; delete body.reasoning; r = await send(); t = await r.text(); }
   if (!r.ok) { let m = ''; try { m = JSON.parse(t).error.message; } catch (e) {} const err = new Error(G.httpReason(r.status) + (m ? ` (${m.slice(0, 120)})` : '')); err.status = r.status; throw err; }
   let msg = {}; try { msg = JSON.parse(t).choices[0].message || {}; } catch (e) { throw new Error('Сервис ответил не в формате OpenAI API.'); }
   return String(msg.content || msg.reasoning_content || msg.reasoning || '').trim();
@@ -29,14 +35,14 @@ G.httpReason = c => c === 401 ? 'Ключ не подходит' : c === 402 ? '
 G.modelReady = async () => {
   const st = G.llmSettings(); if (st.mode !== 'api' || !st.key) return false;
   if (G._modelOkAt && Date.now() - G._modelOkAt < 600000) return true;
-  const busy = G.ui.busy('Проверяю, что модель отвечает', {limit: 45});
-  try { const a = await G.callModel(st, 'Верни только JSON без пояснений: {"ok": true}', {signal: busy.signal, max_tokens: 400}); const j = G.parseJSON(a);
+  const busy = G.ui.busy('Проверяю, что модель отвечает', {limit: 90});
+  try { const a = await G.callModel(st, 'Верни только JSON без пояснений: {"ok": true}', {signal: busy.signal, max_tokens: 2000}); const j = G.parseJSON(a);
     if (!j) throw new Error('модель отвечает, но не возвращает JSON — для адаптации она не подойдёт');
     G._modelOkAt = Date.now(); return true;
-  } catch (e) { G.ui.toast(`Модель не готова: ${busy.timedOut ? 'не ответила за 45 секунд' : e.name === 'AbortError' ? 'проверка отменена' : e.message}. Этот запрос — вручную.`); return false; }
+  } catch (e) { G.ui.toast(`Модель не готова: ${busy.timedOut ? 'не ответила за 90 секунд' : e.name === 'AbortError' ? 'проверка отменена' : e.message}. Этот запрос — вручную.`); return false; }
   finally { busy.done(); }
 };
-G.ask = async (label, prompt) => {
+G.ask = async (label, prompt, {noManual = false} = {}) => {
   /* прошлый запрос считается идущим, только пока на экране его окно: шторка с промтом, экран разбора или полоска «модель думает».
      Окно закрыли переходом или перерисовкой — запрос брошен, новый не блокируется */
   if (G._asking && !(G._askEl && G._askEl.isConnected)) G._asking = false;
@@ -45,16 +51,18 @@ G.ask = async (label, prompt) => {
   G.log.unshift(rec); G.log = G.log.slice(0, 30);
   G._asking = true;
   try {
-    if (s.mode === 'api' && s.key && await G.modelReady()) {
+    if (s.mode === 'api' && s.key && (noManual || await G.modelReady())) {
       const busy = G.ui.busy(label, {limit: 240, slow: 'Бесплатные модели бывают медленными: ответ может идти 1–3 минуты.'});
       try { rec.raw = await G.callModel(s, prompt, {signal: busy.signal}); if (!rec.raw) throw new Error('Модель вернула пустой ответ'); }
       catch (e) {
         rec.err = e.message; G._modelOkAt = 0;
         if (e.name === 'AbortError' && !busy.timedOut) throw new Error('cancel');
-        G.ui.toast((busy.timedOut ? 'Модель не ответила за 4 минуты' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'Модель недоступна из браузера' : e.message) + '. Переключаюсь на ручной режим для этого запроса.');
+        const why = busy.timedOut ? 'Модель не ответила за 4 минуты' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'Модель недоступна из браузера' : e.message; rec.err = why;
+        if (!noManual) G.ui.toast(why + '. Переключаюсь на ручной режим для этого запроса.');
         rec.raw = '';
       } finally { busy.done(); }
     }
+    if (!rec.raw && noManual && s.mode === 'api' && s.key) throw new Error(rec.err || 'Модель не ответила');
     if (!rec.raw) rec.raw = await G.ui.manualAsk(label, prompt);
   } finally { G._asking = false; }
   const json = G.parseJSON(rec.raw); rec.ok = !!json;
