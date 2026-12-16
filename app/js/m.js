@@ -363,6 +363,7 @@ const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == nul
 const pkProblems = () => { const D = PK.D, f = D.facts, L = [];
   ['what', 'when', 'place', 'price', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
+  if (/трансляц/i.test(f.action) && !f.link && !/^https?:/i.test(f.place)) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
   /* факт противоречит ответу: другая дата в ответах */
   const d0 = (f.when.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0];
   if (d0) D.answers.forEach(a => pkLines(a).forEach(l => { const d = (l.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0]; if (d && d.toLowerCase() !== d0.toLowerCase() && !f.when.toLowerCase().includes(d.toLowerCase())) L.push(['err', `Гость запутается: в «Главном» ${d0}, а в ответе «${a.q.replace(/\?$/, '')}» — ${d}`, 'a-' + a.id]); }));
@@ -447,11 +448,13 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
 };
 /* план страницы — код: ответы по весу и по пути гостя; модель пишет только текст блоков */
 const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: ''};
-  D.answers.forEach(a => { const L = pkLines(a); if (!L.length) return; const len = L.join(' ').length;
+  let who = 0;
+  D.answers.forEach(a0 => { const L = pkLines(a0); if (!L.length) return; const len = L.join(' ').length, a = a0.k === 'for_whom' && who++ ? {...a0, k: 'own'} : a0;
     if (/длится|продолжительн/i.test(a.q) && L.length === 1 && len < 40) { meta.line.push(L[0]); return; }
     if (a.k === 'for_whom' && L.length === 1 && len <= 140) { meta.who = L[0]; return; }
     if (!KOWN.includes(a.k) && (a.k === 'faq' || (L.length === 1 && len <= 140))) { short.push(a); return; }
-    const shape = a.k === 'program' ? 'time' : a.k === 'speakers' ? 'people' : L.length > 1 ? 'cards' : 'text';
+    const timed = L.filter(l => /^\s*\d{1,2}[:.]\d{2}/.test(l)).length * 2 >= L.length;
+    const shape = a.k === 'program' && timed ? 'time' : a.k === 'speakers' ? 'people' : L.length > 1 ? 'cards' : 'text';
     blocks.push({id: 'b' + blocks.length, k: a.k, title: KSEC[a.k] || a.q.replace(/\?$/, ''), shape, from: [{q: a.q, lines: L}], stage: KSTAGE[a.k] ?? 8}); });
   if (short.length) blocks.push({id: 'faq', k: 'faq', title: 'Вопросы и ответы', shape: 'faq', from: short.map(a => ({q: a.q, lines: pkLines(a)})), stage: 9});
   blocks.sort((x, y) => x.stage - y.stage);
@@ -463,19 +466,23 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: f, plan: blocks.map(({id, title, shape, from}) => ({id, title, shape, from}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — текст из ваших ответов как есть.'); } }
   if (PK !== S) return;
-  const got = id => { const x = j && j.blocks.find(b => b && b.id === id); return x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; };
+  /* факты не выдумываются: время, которого нет в ответах, или лишние пункты у людей и программы — блок берётся из ответов как есть */
+  const honest = (b, t) => { const src = b.from.map(a => a.lines.join(' ')).join(' ') + ' ' + JSON.stringify(f), items = t.split('\n').filter(l => /^\s*-\s/.test(l)).length, n = b.from.reduce((x, a) => x + a.lines.length, 0);
+    if ((t.match(/\b\d{1,2}[:.]\d{2}\b/g) || []).some(x => !src.includes(x) && !src.includes(x.replace('.', ':')))) return false;
+    if ((b.shape === 'people' || b.shape === 'time') && items > n) return false; return true; };
+  const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
   const raw = b => `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? b.from[0].lines : b.from[0].lines.map(l => '- ' + l)).join('\n');
   const act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
   const metaLine = [f.when || 'Дата скоро', f.time, ...meta.line, f.format === 'Онлайн' ? 'Онлайн' : f.place, f.price].filter(Boolean).join(' · ');
   const hero = [`[h1] ${f.what || 'Мероприятие'}`, metaLine, (j && String(j.subtitle || '').trim()) || meta.who, `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n');
-  const cta = [`[h2] ${(j && String(j.cta_title || '').trim()) || (act === 'Узнать первым' ? 'Узнайте первым о дате' : 'Ждём вас')}`, `[кнопка] ${act}${f.link ? ' | ' + f.link : ''}`].join('\n');
+  const ct = j && String(j.cta_title || '').trim(), cta = [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : 'Ждём вас'}`, `[кнопка] ${act}${f.link ? ' | ' + f.link : ''}`].join('\n');
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
   p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b))), G.newBlock('cta', cta)];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D};
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? 'Гость застрянет: ' + miss.map(x => x[1].replace(/^Гость /, '').toLowerCase()).join('; ') + '. Перед публикацией дополните ответы.' : '';
-  if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit'); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
+  if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit', p.blocks.filter(b => b.role !== 'hero' && b.role !== 'cta').map(b => b.id)); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
   PK = null; G.ls.set('intakeDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
 /* вернуться к ответам страницы: пересобирает страницу из них (ручные правки текста блоков при пересборке не сохраняются) */
