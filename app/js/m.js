@@ -351,8 +351,11 @@ const pkUid = () => Math.random().toString(36).slice(2, 9);
 const pkSave = () => { if (PK) G.ls.set('intakeDraft', {...PK, wait: ''}); };
 const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 /* ответ модели → к схеме; неизвестный вид — свой вопрос */
+/* цена — число рублей строкой: 0 — бесплатно; пусто — не знаем */
+const pkPrice = x => { const t = String(x == null ? '' : x).trim(); if (!t) return ''; if (/бесплат|free|^0$/i.test(t)) return '0'; const d = t.replace(/[^\d]/g, ''); return d ? String(+d) : ''; };
+const pkPriceText = v => v === '' ? '' : +v ? (+v).toLocaleString('ru-RU') + ' ₽' : 'Бесплатно';
 const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == null ? '' : x).trim(), K = Object.keys(KSTAGE).concat('faq');
-  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: str(f.place), price: str(f.price), action: str(f.action), link: str(f.link)};
+  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : '')};
   const lines = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(str).filter(Boolean);
   let answers = (Array.isArray(j && j.answers) ? j.answers : []).filter(a => a && (a.q || a.k)).map(a => ({k: K.includes(a.k) ? a.k : 'own', q: str(a.q) || QOF[a.k] || 'Что ещё важно знать?', lines: lines(a.lines), from: a.from === 'draft' ? 'draft' : 'materials', id: pkUid()}));
   if (!answers.some(a => a.k === 'for_whom')) answers.unshift({k: 'for_whom', q: QOF.for_whom, lines: [], from: 'user', id: pkUid()});
@@ -363,7 +366,7 @@ const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == nul
 const pkProblems = () => { const D = PK.D, f = D.facts, L = [];
   ['what', 'when', 'place', 'price', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
-  if (/трансляц/i.test(f.action) && !f.link && !/^https?:/i.test(f.place)) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
+  if (/трансляц/i.test(f.action) && !f.link) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
   /* факт противоречит ответу: другая дата в ответах */
   const d0 = (f.when.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0];
   if (d0) D.answers.forEach(a => pkLines(a).forEach(l => { const d = (l.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0]; if (d && d.toLowerCase() !== d0.toLowerCase() && !f.when.toLowerCase().includes(d.toLowerCase())) L.push(['err', `Гость запутается: в «Главном» ${d0}, а в ответе «${a.q.replace(/\?$/, '')}» — ${d}`, 'a-' + a.id]); }));
@@ -393,7 +396,7 @@ const pkIntake = async () => { const S = PK; if (!S.text.trim()) { $app.querySel
   if (!S.D.facts.action) S.D.facts.action = S.D.facts.when ? 'Зарегистрироваться' : 'Узнать первым';
   S.wait = ''; pkSave(); chat(); scrollTo(0, 0); };
 /* чипы — вопросы гостя без ответа, по важности для решения прийти; удалил карточку — чип вернулся */
-const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowerCase() === q.toLowerCase()), fit = k => !(k === 'place_how' && D.facts.format === 'Онлайн') && !(k === 'price_includes' && !/\d/.test(D.facts.price));
+const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowerCase() === q.toLowerCase()), fit = k => !(k === 'place_how' && D.facts.format === 'Онлайн') && !(k === 'price_includes' && !(+D.facts.price > 0));
   const base = Object.entries(QOF).filter(([k]) => k !== 'faq' && (k === 'next' || !D.answers.some(a => a.k === k))).map(([k, q]) => ({q, k}));
   const L = [...base, ...D.asks].filter((a, i, A) => fit(a.k) && (a.k === 'next' || !has(a.q)) && A.findIndex(x => x.q === a.q) === i);
   return L.sort((x, y) => (KSTAGE[x.k] ?? 8) - (KSTAGE[y.k] ?? 8)); };
@@ -404,9 +407,10 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     <div class="cr-card"><b class="cr-qq">Главное</b><div class="pk-facts">
       ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
       <label>Формат<span class="chips">${['Офлайн', 'Онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
-      ${F('place', f.format === 'Онлайн' ? 'Ссылка на трансляцию' : 'Где', f.format === 'Онлайн' ? 'пришлём после регистрации' : 'Москва, ул. Тверская, 1')}${F('price', 'Цена', 'Бесплатно')}
+      ${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
       <label class="wide" id="f-action">Что должен сделать гость<span class="chips">${[...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])].map(x => `<button class="chip ${f.action === x ? 'on' : ''}" data-act="${e(x)}">${e(x)}</button>`).join('')}</span></label>
-      ${F('link', 'Ссылка, если регистрация или продажа на другом сайте', 'https://…', 1)}</div></div>
+      ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}
+      <label class="${S.tried && P.some(x => x[2] === 'f-price') ? 'bad' : ''}" id="f-price">Цена, ₽<span class="pk-price"><input class="in" type="number" inputmode="numeric" min="0" step="100" data-fk="price" value="${e(f.price)}" placeholder="0"><small>${f.price === '0' ? 'Бесплатно' : '0 — бесплатно'}</small></span></label></div></div>
     <p class="pk-sub">Ответы на вопросы гостя — как разложить их по странице, решит сборка</p>
     ${D.answers.map((a, i) => `<div class="cr-card pk-ans" id="a-${a.id}"><div class="pk-ah"><input class="pk-q" data-q="${i}" value="${e(a.q)}" aria-label="Вопрос гостя"><button class="ib pk-ai" data-ai="${i}" aria-label="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}" title="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}">${sd('Ai', I.ai)}</button><button class="ib" data-del="${i}" aria-label="Удалить">${I.x}</button></div>
       <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="${a.k === 'next' ? 'Текст баннера. Последней строкой — [кнопка] Подпись | ссылка' : 'Ответ. Если пунктов несколько — по строке на пункт'}">${e(a.lines.join('\n'))}</textarea>
@@ -421,7 +425,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelector('#cMenu').onclick = settings;
   $app.querySelector('#cBack').onclick = () => { pkSave(); PK = null; go('home'); };
   $app.querySelector('#pkBack').onclick = () => { S.D = null; S.tried = false; redraw(); };
-  $app.querySelectorAll('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.value.trim(); x.parentElement.classList.remove('bad'); pkSave(); });
+  $app.querySelectorAll('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.dataset.fk === 'price' ? pkPrice(x.value) : x.value.trim(); x.closest('label').classList.remove('bad'); const hint = x.dataset.fk === 'price' && x.parentElement.querySelector('small'); if (hint) hint.textContent = f.price === '0' ? 'Бесплатно' : '0 — бесплатно'; pkSave(); });
   $app.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => { f.format = b.dataset.fmt; redraw(); });
   $app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { f.action = b.dataset.act; redraw(); });
   $app.querySelectorAll('[data-q]').forEach(x => x.oninput = () => { D.answers[+x.dataset.q].q = x.value; pkSave(); });
@@ -432,7 +436,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push({k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
   $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = () => { D.left[+b.dataset.lout].done = true; redraw(); });
   $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById(b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
-  const ctx = () => JSON.stringify({facts: f, answers: D.answers.map(a => ({q: a.q, lines: pkLines(a)}))}, null, 1);
+  const ctx = () => JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, answers: D.answers.map(a => ({q: a.q, lines: pkLines(a)}))}, null, 1);
   $app.querySelectorAll('[data-ai]').forEach(b => b.onclick = async () => { const a = D.answers[+b.dataset.ai], had = pkLines(a).length; b.disabled = true; b.classList.add('busy-ai');
     try { const j = await G.ask(had ? 'Дописать ответ' : 'Предложить ответ', G.fill(G.prompt('answer').text, {'задача': had ? 'Дополни и улучши ответ автора на вопрос гостя, не теряя его фактов.' : 'Предложи ответ на вопрос гостя по фактам и другим ответам автора.', 'данные': ctx() + '\n\nВопрос гостя: ' + a.q + '\nТекущий ответ:\n' + (pkLines(a).join('\n') || '(пусто)')}), {noManual: true});
       const L = (Array.isArray(j && j.lines) ? j.lines : []).map(x => String(x).trim()).filter(Boolean); if (L.length) { a.lines = L; a.from = 'draft'; } }
@@ -464,7 +468,7 @@ const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', 
 const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true;
   const {blocks, meta} = pkPlan(D), miss = pkProblems().filter(x => x[0] === 'err');
   S.wait = 'Пишу текст страницы'; chat(); let j = null;
-  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: f, plan: blocks.map(({id, title, shape, from}) => ({id, title, shape, from}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
+  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, plan: blocks.map(({id, title, shape, from}) => ({id, title, shape, from}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — текст из ваших ответов как есть.'); } }
   if (PK !== S) return;
   /* факты не выдумываются: время, которого нет в ответах, или лишние пункты у людей и программы — блок берётся из ответов как есть */
@@ -474,7 +478,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
   const raw = b => `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? b.from[0].lines : b.from[0].lines.map(l => '- ' + l)).join('\n');
   const act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
-  const metaLine = [f.when || 'Дата скоро', f.time, ...meta.line, f.format === 'Онлайн' ? 'Онлайн' : f.place, f.price].filter(Boolean).join(' · ');
+  const metaLine = [f.when || 'Дата скоро', f.time, ...meta.line, f.format === 'Онлайн' ? 'Онлайн' : f.place, pkPriceText(f.price)].filter(Boolean).join(' · ');
   const hero = [`[h1] ${f.what || 'Мероприятие'}`, metaLine, (j && String(j.subtitle || '').trim()) || meta.who, `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n');
   const ct = j && String(j.cta_title || '').trim(), cta = [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : 'Ждём вас'}`, `[кнопка] ${act}${f.link ? ' | ' + f.link : ''}`].join('\n');
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;

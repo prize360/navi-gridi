@@ -929,3 +929,4 @@ label.row.pimg{cursor:pointer}
 .pk-add{width:100%;height:48px;border:2px dashed var(--soft2);border-radius:var(--r2);background:none;color:var(--mute);font:600 15px var(--ui);margin-bottom:10px}
 .pk-left .pk-ah b{flex:1;font-size:13px;color:var(--mute)}.pk-left p{margin:0 0 8px}
 .morech{background:transparent!important;border:1.5px dashed var(--soft2)!important;color:var(--mute)}
+.pk-price{display:flex;align-items:center;gap:10px}.pk-price .in{width:140px;flex:none}.pk-price small{color:var(--mute);font-size:13px}
