@@ -336,11 +336,11 @@ const home = async () => {
 /* 1а. «Создать» (документ «Гриди «Создать»: анализ опыта»): материалы → разбор (запрос 1) → «Что узнает гость» → сборка (запрос 2) → превью.
    Ответы на вопросы гостя — исходник страницы, а не её текст. Структуру решает код: факты — в первый экран, длинные ответы — свои блоки,
    короткие — в «Вопросы и ответы», порядок — по пути гостя. Модель разбирает материалы, предлагает вопросы и ответы, пишет текст блоков. */
-const QOF = {for_whom: 'Мне ли это?', value: 'Что я получу?', program: 'Что там будет?', speakers: 'Кто будет выступать?', price_includes: 'Что входит в цену?', place_how: 'Как добраться?', partners: 'Кто это делает вместе с вами?', faq: 'А если у меня вопрос?'};
+const QOF = {next: 'Что ещё полезного?', for_whom: 'Мне ли это?', value: 'Что я получу?', program: 'Что там будет?', speakers: 'Кто будет выступать?', price_includes: 'Что входит в цену?', place_how: 'Как добраться?', partners: 'Кто это делает вместе с вами?', faq: 'А если у меня вопрос?'};
 const KSEC = {for_whom: 'Кому подойдёт', value: 'Что вы получите', program: 'Программа', speakers: 'Спикеры', price_includes: 'Что входит в цену', place_how: 'Как добраться', partners: 'Партнёры', proof: 'Отзывы'};
 const KROLE = {for_whom: 'audience', value: 'benefits', program: 'program', speakers: 'speakers', price_includes: 'pricing', place_how: 'location', faq: 'faq', proof: 'proof'};
 /* путь гостя: сначала то, без чего он не решится прийти */
-const KSTAGE = {for_whom: 1, value: 2, program: 3, speakers: 4, proof: 5, price_includes: 6, partners: 7, place_how: 8, own: 8, faq: 9, after: 10};
+const KSTAGE = {for_whom: 1, value: 2, program: 3, speakers: 4, proof: 5, price_includes: 6, partners: 7, place_how: 8, own: 8, faq: 9, after: 10, next: 11};
 const KOWN = ['for_whom', 'value', 'program', 'speakers', 'partners', 'proof'];
 const ACTIONS = ['Зарегистрироваться', 'Купить билет', 'Оставить заявку', 'Узнать первым', 'Смотреть трансляцию', 'Добавить в календарь'];
 const FSTORY = {what: 'Гость не поймёт, что это за событие', when: 'Гость не поймёт, когда событие, и не сможет его запланировать', place: 'Гость не узнает, куда прийти',
@@ -394,8 +394,8 @@ const pkIntake = async () => { const S = PK; if (!S.text.trim()) { $app.querySel
   S.wait = ''; pkSave(); chat(); scrollTo(0, 0); };
 /* чипы — вопросы гостя без ответа, по важности для решения прийти; удалил карточку — чип вернулся */
 const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowerCase() === q.toLowerCase()), fit = k => !(k === 'place_how' && D.facts.format === 'Онлайн') && !(k === 'price_includes' && !/\d/.test(D.facts.price));
-  const base = Object.entries(QOF).filter(([k]) => k !== 'faq' && !D.answers.some(a => a.k === k)).map(([k, q]) => ({q, k}));
-  const L = [...base, ...D.asks].filter((a, i, A) => fit(a.k) && !has(a.q) && A.findIndex(x => x.q === a.q) === i);
+  const base = Object.entries(QOF).filter(([k]) => k !== 'faq' && (k === 'next' || !D.answers.some(a => a.k === k))).map(([k, q]) => ({q, k}));
+  const L = [...base, ...D.asks].filter((a, i, A) => fit(a.k) && (a.k === 'next' || !has(a.q)) && A.findIndex(x => x.q === a.q) === i);
   return L.sort((x, y) => (KSTAGE[x.k] ?? 8) - (KSTAGE[y.k] ?? 8)); };
 const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkProblems() : pkProblems().filter(x => x[0] === 'rec' || /запутается/.test(x[1])), asks = pkAsks();
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''} ${S.tried && P.some(x => x[2] === 'f-' + k) ? 'bad' : ''}" id="f-${k}">${label}<input class="in" data-fk="${k}" value="${e(f[k])}" placeholder="Например: ${ph}"></label>`;
@@ -409,7 +409,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
       ${F('link', 'Ссылка, если регистрация или продажа на другом сайте', 'https://…', 1)}</div></div>
     <p class="pk-sub">Ответы на вопросы гостя — как разложить их по странице, решит сборка</p>
     ${D.answers.map((a, i) => `<div class="cr-card pk-ans" id="a-${a.id}"><div class="pk-ah"><input class="pk-q" data-q="${i}" value="${e(a.q)}" aria-label="Вопрос гостя"><button class="ib pk-ai" data-ai="${i}" aria-label="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}" title="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}">${sd('Ai', I.ai)}</button><button class="ib" data-del="${i}" aria-label="Удалить">${I.x}</button></div>
-      <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="Ответ. Если пунктов несколько — по строке на пункт">${e(a.lines.join('\n'))}</textarea>
+      <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="${a.k === 'next' ? 'Текст баннера. Последней строкой — [кнопка] Подпись | ссылка' : 'Ответ. Если пунктов несколько — по строке на пункт'}">${e(a.lines.join('\n'))}</textarea>
       <small class="pk-src">${a.from === 'draft' ? 'Черновик модели' : a.from === 'materials' ? 'Из ваших материалов' : 'Добавлено вами'}</small></div>`).join('')}
     <div class="cr-card"><b class="cr-qq">Что ещё спросит гость?</b><p class="hint">Нажмите — добавим вопрос, останется ответить</p>
       <div class="chips">${asks.map((a, i) => `<button class="chip" data-ask="${i}">${e(a.q)}</button>`).join('')}<button class="chip morech" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '+ Ещё вопросы'}</button></div></div>
@@ -447,9 +447,10 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelector('#pkBuild').onclick = pkBuild;
 };
 /* план страницы — код: ответы по весу и по пути гостя; модель пишет только текст блоков */
-const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: ''};
+const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', banners: []};
   let who = 0;
   D.answers.forEach(a0 => { const L = pkLines(a0); if (!L.length) return; const len = L.join(' ').length, a = a0.k === 'for_whom' && who++ ? {...a0, k: 'own'} : a0;
+    if (a.k === 'next') { meta.banners.push(L); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
     if (/длится|продолжительн/i.test(a.q) && L.length === 1 && len < 40) { meta.line.push(L[0]); return; }
     if (a.k === 'for_whom' && L.length === 1 && len <= 140) { meta.who = L[0]; return; }
     if (!KOWN.includes(a.k) && (a.k === 'faq' || (L.length === 1 && len <= 140))) { short.push(a); return; }
@@ -477,7 +478,9 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const hero = [`[h1] ${f.what || 'Мероприятие'}`, metaLine, (j && String(j.subtitle || '').trim()) || meta.who, `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n');
   const ct = j && String(j.cta_title || '').trim(), cta = [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : 'Ждём вас'}`, `[кнопка] ${act}${f.link ? ' | ' + f.link : ''}`].join('\n');
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
-  p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b))), G.newBlock('cta', cta)];
+  /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
+  const banner = L => { const btn = L.find(l => /^\s*\[кнопка\]/i.test(l)), rest = L.filter(l => l !== btn); return [`[h2] ${rest[0] || 'Что ещё полезного'}`, ...rest.slice(1), btn || ''].filter(Boolean).join('\n'); };
+  p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b))), G.newBlock('cta', cta), ...meta.banners.map(L => G.newBlock('block', banner(L)))];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D};
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
