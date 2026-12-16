@@ -420,7 +420,7 @@ G.checks = page0 => {
       if (G.stale(b)) add('info', `Текст блока «${name}» правили после адаптации — при желании адаптируйте ещё раз.`, b, {adapt: true});
       const v = G.values(b, page);
       if (v) (t.fields || []).filter(f => f.role === 'btn').map(f => v.top[f.k]).filter(Boolean).forEach(x => { if (BAD_CTA.test(x.trim())) add('warn', `Кнопка «${x}» не говорит, что будет. Нужен глагол и результат.`, b); });
-      if (t.media && !t.media.per && !(b.images.main && b.images.main.data) && !(t.media.kind === 'icon' && G.iconFor(b, 'main'))) add('info', `«${name}»: ${t.media.kind === 'icon' ? 'нет иконки' : t.media.kind === 'photo' ? 'нет фото' : 'нет картинки' + (t.media.ratio ? ' ' + t.media.ratio : '')}.`, b);
+      if (t.media && !t.media.per && !(b.images.main && (b.images.main.data || b.images.main.lib)) && !(t.media.kind === 'icon' && G.iconFor(b, 'main'))) add('info', `«${name}»: ${t.media.kind === 'icon' ? 'нет иконки' : t.media.kind === 'photo' ? 'нет фото' : 'нет картинки' + (t.media.ratio ? ' ' + t.media.ratio : '')}.`, b);
     }
     if (/\[нужно от автора/i.test(b.text)) add('warn', `«${name}»: есть пометка «нужно от автора» — не хватает фактов.`, b);
     if (URGENT.test(b.text)) add('warn', `«${name}»: ложная срочность в тексте.`, b);

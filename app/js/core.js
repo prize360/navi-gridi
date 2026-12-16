@@ -29,7 +29,7 @@ G.ls = {
 };
 
 /* ---------- библиотека: встроенные файлы + локальные правки ---------- */
-const BUILT = {templates: [], scenarios: [], prompts: [], icons: []};
+const BUILT = {templates: [], scenarios: [], prompts: [], icons: [], images: []};
 let BUILT_SETTINGS = {version: '—', krea: []};
 G.library = {
   add(kind, arr) { (BUILT[kind] = BUILT[kind] || []).push(...arr.map(o => ({...o}))); if (G.lib) G.lib.bump(); },
@@ -282,6 +282,29 @@ G.iconMatch = (text, n = 12) => {
 G.iconText = (b, key) => { const s = G.src(b); if (key && key[0] === 'i') { const it = s.items[+key.slice(1)] || {}; return [it.title, it.text].join(' '); } return [s.title, s.lead].join(' '); };
 /* выбранная иконка или подобранная автоматически */
 G.iconFor = (b, key) => { const im = (b.images || {})[key] || {}; if (im.icon) { const ic = G.icons().find(x => x.id === im.icon); if (ic) return {ic, auto: false}; } const m = G.iconMatch(G.iconText(b, key), 1)[0]; return m ? {ic: m, auto: true} : null; };
+/* ---------- картинки-заглушки: библиотека ссылок Unsplash с тегами, подбор по словам слота и страницы ---------- */
+G.images = () => BUILT.images || [];
+const IMG_W = {L: 1600, M: 1000, S: 700}, IMG_STOP = new Set(['бизне', 'компа', 'проек', 'серви', 'новые', 'новых', 'больш']);
+G.imgUrl = (id, ratio = '16:9', size = '', kind = 'img') => { const [rw, rh] = String(ratio || '16:9').split(':').map(Number), w = kind === 'photo' ? 400 : IMG_W[size] || 1200, h = Math.round(w * (rh || 1) / (rw || 1));
+  return `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&crop=entropy&auto=format&q=70`; };
+G.imgOf = id => G.images().find(x => x.id === id) || null;
+/* слова слота весят вдвое больше слов страницы; фон — для фонового первого экрана и когда фото не нашлось */
+G.imgMatch = (text, ctx = '', {type = 'фото', exclude = new Set(), n = 12} = {}) => {
+  const q = new Set(words(text).filter(w => !IMG_STOP.has(w))), c = new Set(words(ctx).filter(w => !IMG_STOP.has(w)));
+  return G.images().filter(x => !exclude.has(x.id)).map(x => { const tw = [...new Set(words(x.tags + ' ' + x.alt))]; let sc = 0; tw.forEach(w => { if (q.has(w)) sc += 2; else if (c.has(w)) sc += 0.6; }); if (c.has('офлай') && tw.includes('онлай')) sc -= 1.5; return {x, sc: sc + (x.type === type ? 0.3 : 0)}; })
+    .filter(o => o.sc >= 0.9).sort((a, b) => b.sc - a.sc).slice(0, n).map(o => o.x);
+};
+G.imgCtx = page => { const h = page.blocks.find(b => b.role === 'hero'), f = page.intake && page.intake.D && page.intake.D.facts || {}; return [page.name, h && G.src(h).lead, f.format === 'Онлайн' ? 'онлайн вебинар' : f.format ? 'офлайн' : '', f.what].filter(Boolean).join(' '); };
+G.imgKeys = (b, t) => t.media.per && t.items ? Array.from({length: Math.max(G.src(b).items.length, t.items.any ? 0 : t.items.n || 0)}, (_, i) => 'i' + i) : ['main'];
+G.imgSlotType = t => t.layout === 'bg' ? 'фон' : 'фото';
+/* пустые слоты картинок (не иконки, не фото людей) получают картинку из библиотеки; на странице картинки не повторяются; убранная вручную не возвращается */
+G.autoImages = page => { const used = new Set(), ctx = G.imgCtx(page), ch = new Set();
+  page.blocks.forEach(b => Object.values(b.images || {}).forEach(v => v && v.lib && used.add(v.lib)));
+  for (const b of page.blocks) { const t = G.tpl(b.tpl); if (!t || !t.media || t.media.kind !== 'img' || b.role === 'unparsed') continue;
+    for (const k of G.imgKeys(b, t)) { const im = (b.images || {})[k]; if (im && (im.data || im.lib || im.off)) continue;
+      const type = G.imgSlotType(t), pick = G.imgMatch(G.iconText(b, k), ctx, {type, exclude: used})[0] || G.images().find(x => x.type === 'фон' && !used.has(x.id));
+      if (!pick) continue; b.images = b.images || {}; b.images[k] = {lib: pick.id, auto: 1}; used.add(pick.id); ch.add(b); } }
+  return [...ch]; };
 /* вставка из Google Docs и Word: заголовки, списки, картинки, таблицы → разметка */
 G.htmlToMarkup = html => {
   const d = new DOMParser().parseFromString(html, 'text/html'), out = [];

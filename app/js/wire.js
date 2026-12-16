@@ -72,7 +72,8 @@ const itemsHTML = (t, v, imgs, cls = '') => t.items ? `<div class="wf-items ${cl
 
 /* картинки блока для схемы; у иконок — выбранная или подобранная по словам */
 G.wireImgs = (b, t) => {
-  if (!t || !t.media || t.media.kind !== 'icon') return b.images || {};
+  if (!t || !t.media) return b.images || {};
+  if (t.media.kind !== 'icon') { const out = {}; Object.entries(b.images || {}).forEach(([k, v]) => { out[k] = v && v.lib && !v.data ? {...v, data: G.imgUrl(v.lib, t.media.ratio, t.media.size, t.media.kind), alt: v.alt || (G.imgOf(v.lib) || {}).alt || ''} : v; }); return out; }
   const out = {...(b.images || {})}, keys = t.media.per && t.items ? Array.from({length: Math.max(t.items.n || 0, G.src(b).items.length)}, (_, i) => 'i' + i) : ['main'];
   keys.forEach(k => { const r = G.iconFor(b, k); if (r) out[k] = {...(out[k] || {}), svg: r.ic.svg, name: r.ic.name, auto: r.auto}; });
   return out;

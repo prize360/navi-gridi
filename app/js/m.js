@@ -129,7 +129,7 @@ const gradeOf = (p, R) => {
 /* ---------- страница ---------- */
 /* замечания считаются один раз на состояние страницы: бейдж, точки и экран выгрузки берут одно и то же */
 const report = p => {
-  const key = p.scenario + '|' + p.blocks.map(b => b.id + ':' + b.tpl + ':' + b.role + ':' + b.text.length + ':' + G.len(b.text.slice(0, 40)) + ':' + Object.entries(b.images || {}).map(([k, v]) => k + (v && v.data ? 'd' : '') + (v && v.icon || '')).join(',')).join('|') + '|' + (p.dismissed || []).length;
+  const key = p.scenario + '|' + p.blocks.map(b => b.id + ':' + b.tpl + ':' + b.role + ':' + b.text.length + ':' + G.len(b.text.slice(0, 40)) + ':' + Object.entries(b.images || {}).map(([k, v]) => k + (v && v.data ? 'd' : '') + (v && v.icon || '') + (v && v.lib || '')).join(',')).join('|') + '|' + (p.dismissed || []).length;
   if (p._rep && p._rep.key === key) return p._rep;
   const dis = p.dismissed || [], checks = G.checks(p).filter(c => !dis.includes(c.text) && !/^Нави /.test(c.text));
   p.blocks.forEach(b => { const s0 = G.src(b); s0.cta.forEach((c, k) => { if (!(s0.urls || [])[k]) { const t = `Нет ссылки у кнопки «${c}» — допишите адрес через « | »`; if (!dis.includes(t)) checks.push({level: 'info', text: t, block: b}); } });
@@ -187,12 +187,12 @@ const histGo = d => { const from = d < 0 ? H.past : H.fut, to = d < 0 ? H.fut : 
 addEventListener('keydown', ev => { if (A.view !== 'edit' || !(ev.metaKey || ev.ctrlKey) || ev.key.toLowerCase() !== 'z') return;
   const t = ev.target; if (t && (t.isContentEditable || /INPUT|TEXTAREA/.test(t.tagName))) { setTimeout(histMark, 0); return; }
   ev.preventDefault(); histGo(ev.shiftKey ? 1 : -1); });
-const save = () => { histMark(); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
+const save = () => { const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); histMark(); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
 
 /* текст страницы для чата: блоки через границы с ролью; вставка такого текста восстанавливает страницу */
 /* в строке блока — роль, выбранный шаблон и иконки: «--- Роль · шаблон: id · иконки: i0=id, i1=id». Картинки в чат не идут — только в архив */
-const shareMeta = b => { const t = b.tpl ? ' · шаблон: ' + b.tpl : '', ic = Object.entries(b.images || {}).filter(([, v]) => v && v.icon).map(([k, v]) => k + '=' + v.icon).join(', ');
-  return t + (ic ? ' · иконки: ' + ic : ''); };
+const shareMeta = b => { const t = b.tpl ? ' · шаблон: ' + b.tpl : '', ic = Object.entries(b.images || {}).filter(([, v]) => v && v.icon).map(([k, v]) => k + '=' + v.icon).join(', '), im = Object.entries(b.images || {}).filter(([, v]) => v && v.lib && !v.data).map(([k, v]) => k + '=' + v.lib).join(', ');
+  return t + (ic ? ' · иконки: ' + ic : '') + (im ? ' · картинки: ' + im : ''); };
 const shareText = p => [`=== ${p.name} · ${G.scenario(p.scenario).name}`, ...p.blocks.map(b => `--- ${G.roleOf(G.scenario(p.scenario), b.role).name}${shareMeta(b)}\n${b.text}`)].join('\n');
 const isShare = t => /^---\s+\S/m.test(t);
 /* названия ролей до общего набора (2026-10-26) — чтобы старый текст из «Поделиться» собирался так же */
@@ -205,7 +205,8 @@ const fromShare = (p, text) => {
   for (const raw of text.split('\n')) {
     const m = raw.match(/^---\s+(.+)$/);
     if (m) { const [role, ...meta] = m[1].split(' · '); cur = G.newBlock(find(role), ''); blocks.push(cur);
-      meta.forEach(x => { const t = x.match(/^шаблон:\s*(.+)$/), ic = x.match(/^иконки:\s*(.+)$/);
+      meta.forEach(x => { const t = x.match(/^шаблон:\s*(.+)$/), ic = x.match(/^иконки:\s*(.+)$/), pi = x.match(/^картинки:\s*(.+)$/);
+        if (pi) pi[1].split(/,\s*/).forEach(kv => { const [k, v] = kv.split('='); if (k && v) cur.images[k.trim()] = {lib: v.trim()}; });
         if (t && G.tpl(t[1].trim())) { cur.tpl = t[1].trim(); cur.tplLock = true; }
         if (ic) ic[1].split(/,\s*/).forEach(kv => { const [k, v] = kv.split('='); if (k && v) { cur.images[k.trim()] = {icon: v.trim()}; } }); });
       continue; }
@@ -503,7 +504,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? 'Гость застрянет: ' + miss.map(x => x[1].replace(/^Гость /, '').toLowerCase()).join('; ') + '. Перед публикацией дополните ответы.' : '';
   if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit', p.blocks.filter(b => b.role !== 'hero' && b.role !== 'cta' && !bans.includes(b)).map(b => b.id)); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
-  PK = null; G.ls.set('intakeDraft', null);
+  G.autoImages(p); PK = null; G.ls.set('intakeDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
 /* вернуться к ответам страницы: пересобирает страницу из них (ручные правки текста блоков при пересборке не сохраняются) */
 const pkReopen = p => { PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id}; go('chat'); };
@@ -1483,13 +1484,20 @@ const pickIcon = (b, key, done) => {
   bind();
 };
 const imageSheet = b => {
-  const p = A.page, slots = G.imageSlots(b, p), kApi = G.kreaSettings().mode === 'api', ka = o => G.parseKrea(o.krea && o.krea.url);
+  const p = A.page, slots = G.imageSlots(b, p), t0 = G.tpl(b.tpl), kApi = G.kreaSettings().mode === 'api', ka = o => G.parseKrea(o.krea && o.krea.url);
   if (!slots.length && iconSlots(b).length) return iconSheet(b);
+  /* картинки по теме слота: сначала подходящие по словам, затем остальные того же типа; занятые другими блоками — в конце */
+  const busy = new Set(p.blocks.filter(x => x !== b).flatMap(x => Object.values(x.images || {}).map(v => v && v.lib).filter(Boolean)));
+  const libFor = o => { const type = t0 ? G.imgSlotType(t0) : 'фото', m = G.imgMatch(G.iconText(b, o.key), G.imgCtx(p), {type, n: 12}), rest = G.images().filter(x => x.type === type && !m.includes(x)); return [...m, ...rest].sort((a, c) => busy.has(a.id) - busy.has(c.id)).slice(0, 12); };
   if (!slots.length) { const s0 = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div><div class="sh-b">${empty('В этом шаблоне нет картинок', 'Выберите шаблон с картинкой — она появится здесь.', [['tpl', 'Шаблоны', true]])}</div>`); s0.$('[data-es]').onclick = () => { s0.close(true); catalog(); }; return; }
   const s = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="imgs">${slots.map(o => `<div class="im"><div class="im-pv" style="aspect-ratio:${o.ratio.replace(':', '/')}">${o.data ? `<img src="${o.data}" alt="">` : `<span class="mono">${e(o.ratio)}${o.size ? ' · ' + e(o.size) : ''}</span>`}</div>
       <div class="im-b"><b>${o.n ? 'Элемент ' + o.n : 'Основная'}</b><small>${e(o.alt || '')}</small>
-      <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label>${kApi && ka(o) && ka(o).api ? `<button class="chip pri" data-gen="${e(o.key)}">${I.ai} Сгенерировать</button>` : ''}<button class="chip" data-krea="${e(o.key)}">Текст для Krea</button>${ka(o) && ka(o).url ? `<a class="chip" href="${e(ka(o).url)}" target="_blank" rel="noopener">Krea</a>` : ''}${o.data ? `<button class="chip" data-rm="${e(o.key)}">Убрать</button>` : ''}</div></div></div>`).join('')}</div></div>`);
+      <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label>${kApi && ka(o) && ka(o).api ? `<button class="chip pri" data-gen="${e(o.key)}">${I.ai} Сгенерировать</button>` : ''}<button class="chip" data-krea="${e(o.key)}">Текст для Krea</button>${ka(o) && ka(o).url ? `<a class="chip" href="${e(ka(o).url)}" target="_blank" rel="noopener">Krea</a>` : ''}${o.data ? `<button class="chip" data-rm="${e(o.key)}">Убрать</button>` : ''}${o.kind === 'img' ? `<button class="chip" data-next="${e(o.key)}">Другая картинка</button>` : ''}</div>
+      ${o.kind === 'img' ? `<div class="im-lib">${libFor(o).map(x => `<button class="im-th${x.id === o.lib ? ' on' : ''}" data-lib="${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}</div></div>`).join('')}</div></div>`);
+  const setLib = (key, id) => { b.images = b.images || {}; b.images[key] = {lib: id}; save(); redrawBlock(b); s.close(true); imageSheet(b); };
+  s.$$('[data-lib]').forEach(x => x.onclick = () => { const [k, id] = x.dataset.lib.split('|'); setLib(k, id); });
+  s.$$('[data-next]').forEach(x => x.onclick = () => { const o = slots.find(y => y.key === x.dataset.next), L = libFor(o); if (!L.length) return toast('Других картинок по теме нет — загрузите свою.'); const i = L.findIndex(y => y.id === o.lib); setLib(o.key, L[(i + 1) % L.length].id); });
   s.$$('[data-up]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
     const o = slots.find(y => y.key === x.dataset.up);
     try { const r = await webImage(f, o.ratio, o.size, o.kind); b.images = b.images || {}; b.images[x.dataset.up] = {...(b.images[x.dataset.up] || {}), data: r.data};
@@ -1504,7 +1512,7 @@ const imageSheet = b => {
       b.images = b.images || {}; b.images[o.key] = {...(b.images[o.key] || {}), data: r.data, krea: url}; save(); redrawBlock(b); s.close(true); imageSheet(b); toast(`Картинка из Krea: ${r.w}×${r.h}${r.cropped ? ', обрезана под ' + o.ratio : ''}`);
     } catch (err) { x.disabled = false; x.innerHTML = lab; toast(err.message); if (err.url) window.open(err.url, '_blank', 'noopener'); } });
   s.$$('[data-krea]').forEach(x => x.onclick = async () => { const o = slots.find(y => y.key === x.dataset.krea); await G.copy(o.text || o.alt || ''); toast('Текст для Krea скопирован'); });
-  s.$$('[data-rm]').forEach(x => x.onclick = () => { delete (b.images || {})[x.dataset.rm]; save(); redrawBlock(b); s.close(true); imageSheet(b); });
+  s.$$('[data-rm]').forEach(x => x.onclick = () => { b.images = b.images || {}; b.images[x.dataset.rm] = {off: 1}; save(); redrawBlock(b); s.close(true); imageSheet(b); });
 };
 
 /* картинка под веб: обрезка по центру под соотношение слота, ширина по размеру слота (S/M/L, аватар), webp; браузер без webp — jpeg */
@@ -1624,5 +1632,5 @@ const openLink = async () => {
 addEventListener('hashchange', () => { if (/^#[szj]=/.test(location.hash)) openLink(); });
 addEventListener('hashchange', route);
 const m0 = location.hash.match(/^#\/p\/(.+)$/); if (/^#[szj]=/.test(location.hash)) openLink(); else if (m0) go('edit', m0[1]); else if (libRoute()) route(); else if (location.hash === '#/new') go('chat'); else render();
-G.m = {A, shareText, fromShare, build, lines, parseLine};
+G.m = {A, shareText, fromShare, build, lines, parseLine, imageSheet};
 })();

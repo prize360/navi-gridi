@@ -18,7 +18,7 @@ G.imageSlots = (b, page) => {
   const size = t.media.size || '';
   if (t.media.per && t.items) (v.items || []).forEach((it, i) => out.push({key: 'i' + i, n: i + 1, ratio: t.media.ratio || '1:1', kind: t.media.kind, size, text: textOf(it) || s.images[i] || '', alt: titleOf(it) || s.images[i] || titleOf(v.top) || ''}));
   else out.push({key: 'main', n: 0, ratio: t.media.ratio || '1:1', kind: t.media.kind, size, text: textOf(v.top) || s.lead.slice(0, 300), alt: s.images[0] || titleOf(v.top) || s.title || ''});
-  out.forEach(o => { const im = b.images[o.key] || {}; o.data = im.data || ''; o.alt = im.alt || o.alt; o.krea = t.krea && t.krea.url ? {name: 'Krea app шаблона', size: o.size, url: t.krea.url} : (G.lib.settings().krea || []).find(k => k.size === o.size) || null; if (t.krea && t.krea.prompt) o.text = t.krea.prompt + (o.text ? '\n\n' + o.text : ''); });
+  out.forEach(o => { const im = b.images[o.key] || {}; o.data = im.data || (im.lib ? G.imgUrl(im.lib, o.ratio, o.size, o.kind) : ''); o.lib = im.lib || ''; o.alt = im.alt || o.alt; o.krea = t.krea && t.krea.url ? {name: 'Krea app шаблона', size: o.size, url: t.krea.url} : (G.lib.settings().krea || []).find(k => k.size === o.size) || null; if (t.krea && t.krea.prompt) o.text = t.krea.prompt + (o.text ? '\n\n' + o.text : ''); });
   return out;
 };
 
@@ -30,7 +30,7 @@ const blockRows = (page) => page.blocks.filter(b => b.role !== 'unparsed' && !G.
 
 G.exportParts = page => {
   const sc = G.scenario(page.scenario), rows = blockRows(page), name = slug(page.name), ver = G.lib.version();
-  const fileOf = (r, im) => im.data ? `graphics/${String(r.i).padStart(2, '0')}-${im.key}.${ext(im.data)}` : '';
+  const fileOf = (r, im) => /^https?:/.test(im.data || '') ? im.data : im.data ? `graphics/${String(r.i).padStart(2, '0')}-${im.key}.${ext(im.data)}` : '';
   const parts = {};
 
   /* текст для верстальщика */
@@ -99,7 +99,7 @@ G.exportParts = page => {
   parts.project = () => JSON.stringify(G.pagePack(page, {full: true}), null, 1);
   parts.projectOld = () => JSON.stringify({gridi: 1, library: ver, templates: [...new Set(page.blocks.map(b => b.tpl).filter(Boolean))].map(id => G.tpl(id)).filter(t => t && !t.component).map(t => { const c = {...t}; delete c._local; delete c._base; return c; }), page: {...page, blocks: page.blocks.map(b => { const c = {...b}; delete c._src; delete c._srcFor; return c; })}}, null, 1);
   parts.name = name;
-  parts.images = () => rows.flatMap(r => r.imgs.filter(im => im.data).map(im => ({path: fileOf(r, im), blob: dataBlob(im.data)})));
+  parts.images = () => rows.flatMap(r => r.imgs.filter(im => im.data && !/^https?:/.test(im.data)).map(im => ({path: fileOf(r, im), blob: dataBlob(im.data)})));
   return parts;
 };
 
@@ -161,7 +161,7 @@ G.pagePack = (page, {full = false} = {}) => {
   const sc = G.lib.get('scenarios', page.scenario), ids = [...new Set(page.blocks.map(b => b.tpl).filter(Boolean))];
   const tpls = ids.map(id => G.tpl(id)).filter(t => t && !t.component && (full || t._local || t.imported)).map(clean);
   const blocks = page.blocks.filter(b => !G.isEmpty(b)).map(b => { const o = {role: b.role, text: b.text}; if (b.tpl) o.tpl = b.tpl; if (b.tplLock) o.lock = 1;
-    const ic = {}; Object.entries(b.images || {}).forEach(([k, v]) => { if (v && v.icon) ic[k] = {icon: v.icon}; if (full && v && v.data) ic[k] = {...(ic[k] || {}), data: v.data, alt: v.alt}; }); if (Object.keys(ic).length) o.images = ic; return o; });
+    const ic = {}; Object.entries(b.images || {}).forEach(([k, v]) => { if (v && v.icon) ic[k] = {icon: v.icon}; if (v && (v.lib || v.off) && !v.data) ic[k] = {...(ic[k] || {}), ...(v.lib ? {lib: v.lib} : {off: 1})}; if (full && v && v.data) ic[k] = {...(ic[k] || {}), data: v.data, alt: v.alt}; }); if (Object.keys(ic).length) o.images = ic; return o; });
   return {gridi: 2, library: G.lib.version(), scenario: sc && (full || sc._local) ? clean(sc) : null, templates: tpls, page: {name: page.name, scenario: page.scenario, blocks}};
 };
 /* пакет → страница у получателя. Шаблон автора, которого нет или он другой, — «импортированный», только для этой страницы;
