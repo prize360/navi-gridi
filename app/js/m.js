@@ -455,10 +455,8 @@ const pkNotes = () => { const S = PK, pack = pkCur(), st = STAGES[S.at].id, L = 
   pack.fields.filter(f => (S.errs || []).includes(f.key)).forEach(f => L.push(['err', STORY[f.key] || `Без ответа на «${f.label.replace(/\?$/, '')}» гость застрянет`, f.key]));
   const bars = Array.isArray(S.data['guest.barriers']) ? S.data['guest.barriers'] : [];
   if (st === 'content' || st === 'check') bars.forEach(b => { const k = barSec(b), name = SEC_NAME[k] || k, f = pack.fields.find(x => x.key === 'content.' + k);
-    if (secDone(k)) { if (st === 'check') L.push(['ok', `Сомнение «${b}» снимает раздел «${(S.plan && (S.plan.find(x => x.section === k) || {}).title) || name}»`, '']); }
-    else L.push(['rec', `Гость подумает: «${b}». Ответьте в разделе «${name}»`, f ? f.key : '@2:' + k]); });
-  ['materials', 'model'].forEach(src => { const fs = pack.fields.filter(f => { const v = S.data[f.key]; return f.from === src && !S.touched[f.key] && !pkEmpty(v) && !(v && v.skip); });
-    if (fs.length) L.push(['chk', (src === 'materials' ? 'Это взято из ваших материалов — проверьте: ' : 'Это мы предположили за вас — проверьте: ') + fs.map(f => `«${f.label.replace(/\?$/, '')}»`).join(', '), fs[0].key]); });
+    if (!secDone(k)) L.push(['rec', `Гость подумает: «${b}». Ответьте в разделе «${name}»`, f ? f.key : '@2:' + k]); });
+  /* сообщения — только когда чего-то не хватает: «проверьте» и «хорошо» не показываем */
   if (st === 'check') Object.entries(S.data).filter(([k, v]) => v && v.skip === 'dontknow' && !k.startsWith('guest.')).forEach(([k]) => { const f = S.packs.flatMap(p => p ? p.fields : []).find(x => x.key === k); if (f) L.push(['rec', `Без ответа на «${f.label.replace(/\?$/, '')}» гостю будет сложнее решиться`, '']); });
   const ord = {err: 0, rec: 1, chk: 2, ok: 3}; L.sort((x, y) => ord[x[0]] - ord[y[0]]);
   return L.length ? `<div class="pk-notes">${L.map(([lv, t, k]) => `<button class="pk-note ${lv}" ${k ? `data-to="${e(k)}"` : 'disabled'}><b>${({err: 'Гость застрянет', rec: 'Гость засомневается', chk: 'Проверьте', ok: 'Хорошо'})[lv]}</b>${e(t)}</button>`).join('')}</div>` : ''; };
