@@ -316,7 +316,7 @@ const home = async () => {
   for (const x of raw) if (!x.blocks.length && !String(x.text || '').trim()) await G.store.del(x.id); /* пустые страницы без текста — их создали и бросили */
   const pages = raw.filter(x => x.blocks.length && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
   $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Настройки">${I.menu}</button></header>
-    <main class="home">${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${e(p.name)}</span></button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
+    <main class="home">${(d => d && d.at >= 0 ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.data || {})['event.what'] || 'новая страница').slice(0, 60))}</b><small>Продолжить с шага «${e(STAGES[d.at].title)}»</small></button>` : '')(G.ls.get('packDraft', null))}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${e(p.name)}</span></button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
       : empty('Здесь пока нет страниц', 'Расскажите, какая страница нужна, — Гриди задаст пару вопросов и соберёт её.', [['new', 'Создать', true]])}</main>
     <div class="dock"><button class="pill grad wide" id="hNew">Создать</button></div>`;
   $app.querySelectorAll('.tl').forEach(c => { let t = null;
@@ -325,128 +325,174 @@ const home = async () => {
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => clearTimeout(t)));
     c.addEventListener('contextmenu', ev => { ev.preventDefault(); c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }); });
   $app.querySelectorAll('[data-del]').forEach(x => x.onclick = ev => { ev.stopPropagation(); delAsk(pages.find(p => p.id === x.dataset.del)); });
-  const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = () => go('chat');
-  $app.querySelector('#hNew').onclick = () => go('chat');
+  const fresh = () => { G.ls.set('packDraft', null); PK = null; go('chat'); };
+  const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = fresh;
+  $app.querySelector('#hNew').onclick = fresh;
+  const dr = $app.querySelector('#hDraft'); if (dr) dr.onclick = () => { PK = null; go('chat'); };
   $app.querySelector('#hMenu').onclick = settings;
   requestAnimationFrame(() => $app.querySelectorAll('.tl-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)));
 };
 
-/* 1а. «Создать»: гибрид анкеты и модели.
-   Шаг 1 — «Что вам нужно?»: текст и теги по группам (свои теги пополняют набор).
-   Шаг 2 — модель заполняет бриф и задаёт до 3 уточнений виджетами Гриди; обязательные поля добирает код.
-   Шаг 3 — сводка брифа, правится; «Собрать» — только отсюда.
-   Шаг 4 — один запрос: страница сразу блоками с ролями; шаблоны, порядок и правила — код; укладка — если не влезло. Потом превью */
-const TAGS0 = () => ({
-  type: ['Мероприятие', 'Продукт', 'Промо', 'Курс', 'Сервис'],
-  action: ['Зарегистрироваться', 'Оставить заявку', 'Купить', 'Скачать', 'Подписаться'],
-  sections: G.allRoles(G.scenario('free')).filter(r => !['hero', 'cta', 'block', 'unparsed'].includes(r.id)).map(r => r.name),
-  tone: ['Деловой', 'Дружелюбный', 'Яркий']});
-const TAG_G = [['type', 'Тип'], ['action', 'Действие'], ['sections', 'Разделы'], ['tone', 'Тон']];
-const BRIEF_F = [['topic', 'О чём'], ['audience', 'Для кого'], ['action', 'Действие'], ['tone', 'Тон']];
-/* свои теги и частота: часто нажимаемые — выше */
-const tagUse = () => G.ls.get('tags', {own: {}, n: {}});
-const tagList = g => { const u = tagUse(), base = TAGS0()[g], own = (u.own[g] || []).filter(x => !base.includes(x)), n = x => u.n[g + ':' + x] || 0;
-  return [...base, ...own].map((x, i) => [x, i]).sort((a, b) => n(b[0]) - n(a[0]) || a[1] - b[1]).map(x => x[0]); };
-let CR = null;
-const crNew = () => ({step: 'tags', text: '', tags: {type: [], action: [], sections: [], tone: []}, brief: null, ask: [], ans: {}, adding: null});
+/* 1а. «Создать»: пачки вопросов (документ «Пачки вопросов: формат для навыка и чата»).
+   Материалы → 4 пачки (бриф, гость, содержание, проверка) → сборка. Один запрос к модели на пачку и один на сборку.
+   Модель формулирует и заполняет; обязательные поля, порядок, пропуски и черновик держит код. */
+const STAGES = [
+  {id: 'brief', title: 'Бриф', task: 'Бриф. Поля: event.what (text, required — что за событие); event.goal (text — зачем оно бизнесу); event.when (date, multi, required, skip ["later"]); event.place (place, required); event.price (price, required); event.action (link, required, skip ["later"] — как гость попадёт); guest.who (choice, multi, other, required — 2–4 варианта аудитории под это событие, черновик в value, from "model").'},
+  {id: 'guest', title: 'Гость', task: 'Гость. Поля: guest.source (choice, multi, other — откуда придут гости); guest.barriers (choice, multi, other — что может остановить именно эту аудиторию, 3–5 вариантов, самые вероятные — в value, from "model"); guest.convince (choice, multi, other — что их убедит). Варианты — конкретные под это событие и аудиторию. skip у всех: ["dontknow"].'},
+  {id: 'content', title: 'Содержание', task: 'Содержание. Спроси материал только для разделов, которые снимают отмеченные барьеры или уже есть в материалах. Ключи: content.for_whom (text, long — кому подходит и почему); content.value (list, columns ["Что получите"]); content.program (list, columns ["Время", "Тема"]); content.speakers (list, columns ["Имя", "Должность"]); content.price_includes (text — что входит в цену); content.faq (list, columns ["Вопрос", "Ответ"]). Найденное в материалах — в value. Черновик from "model" — только для for_whom и value. Последним всегда content.own (list, columns ["Заголовок", "Текст"], hint «Свой раздел — если нужен»). skip у всех: ["dontknow", "none"].'},
+  {id: 'check', title: 'Проверка', task: 'Проверка. Верни plan — разделы страницы по порядку: [{"section":"hero"}, {"section":"for_whom","title":"Кому подойдёт","closes":"Не понимаю, мне ли это"}, …, {"section":"cta"}]. section — hero, cta или ключ раздела из content без «content.» (for_whom, value, program, speakers, price_includes, faq, own). Только разделы, у которых есть ответ. Поля — 0–3, только на дыры (у программы нет времени, у спикеров нет должностей).'}];
+const SEC_ROLE = {hero: 'hero', cta: 'cta', for_whom: 'audience', value: 'benefits', program: 'program', speakers: 'speakers', price_includes: 'pricing', faq: 'faq', own: 'block'};
+const SEC_NAME = {for_whom: 'Для кого', value: 'Что получите', program: 'Программа', speakers: 'Спикеры', price_includes: 'Что входит в цену', faq: 'Вопросы', own: 'Свой раздел'};
+const FTYPES = ['choice', 'text', 'date', 'place', 'price', 'link', 'list'];
+/* заготовки обязательного: если модель не прислала поле или недоступна — код добавит его сам */
+const FALLBACK = {
+  brief: [
+    {key: 'event.what', type: 'text', label: 'Что за событие?', hint: 'Например: бизнес-завтрак про выход на экспорт', required: true},
+    {key: 'event.goal', type: 'text', label: 'Зачем оно бизнесу?', hint: 'Новые клиенты, лояльность, продажи продукта'},
+    {key: 'event.when', type: 'date', label: 'Когда?', multi: true, required: true, skip: ['later']},
+    {key: 'event.place', type: 'place', label: 'Где и в каком формате?', required: true},
+    {key: 'event.price', type: 'price', label: 'Сколько стоит участие?', required: true},
+    {key: 'event.action', type: 'link', label: 'Как гость попадёт на событие?', required: true, skip: ['later']},
+    {key: 'guest.who', type: 'choice', label: 'Для кого событие?', multi: true, other: true, options: ['Малый бизнес', 'Средний бизнес', 'Предприниматели', 'Финансовые директора'], required: true}],
+  guest: [
+    {key: 'guest.source', type: 'choice', label: 'Откуда придут гости?', multi: true, other: true, options: ['Рассылка клиентам', 'Соцсети', 'Личное приглашение', 'Поиск'], skip: ['dontknow']},
+    {key: 'guest.barriers', type: 'choice', label: 'Что может их остановить?', multi: true, other: true, options: ['Не понимаю, мне ли это', 'Не знаю спикеров', 'Нет времени', 'Далеко ехать', 'Дорого'], skip: ['dontknow']},
+    {key: 'guest.convince', type: 'choice', label: 'Что их убедит прийти?', multi: true, other: true, options: ['Спикеры-практики', 'Польза для бизнеса', 'Знакомства', 'Бесплатно'], skip: ['dontknow']}],
+  content: [
+    {key: 'content.for_whom', type: 'text', long: true, label: 'Кому подойдёт и почему?', skip: ['dontknow', 'none']},
+    {key: 'content.value', type: 'list', columns: ['Что получите'], label: 'Что гость унесёт с собой?', skip: ['dontknow', 'none']},
+    {key: 'content.program', type: 'list', columns: ['Время', 'Тема'], label: 'Программа', skip: ['dontknow', 'none']},
+    {key: 'content.speakers', type: 'list', columns: ['Имя', 'Должность'], label: 'Кто выступает?', skip: ['dontknow', 'none']},
+    {key: 'content.own', type: 'list', columns: ['Заголовок', 'Текст'], label: 'Свой раздел', hint: 'Если нужен', skip: ['none']}],
+  check: []};
+const SKIP_L = {dontknow: 'Не знаю', later: 'Позже', none: 'Не нужно'};
+let PK = null;
+const pkNew = () => ({at: -1, materials: '', packs: [], data: {}, touched: {}, plan: null, wait: false});
+const pkSave = () => { if (PK) G.ls.set('packDraft', {...PK, wait: false}); };
+const pkEmpty = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !v.skip && !Object.values(v).some(x => x != null && x !== '' && x !== false));
+/* поле, которое прислала модель, — к схеме: неизвестный тип → строка, лишнее — прочь */
+const pkField = f => { const t = FTYPES.includes(f.type) ? f.type : 'text';
+  return {key: String(f.key || ''), type: t, label: String(f.label || f.key || '').slice(0, 120), hint: f.hint ? String(f.hint) : '', required: !!f.required, value: f.value == null ? null : f.value, from: ['materials', 'model'].includes(f.from) ? f.from : '',
+    skip: (Array.isArray(f.skip) ? f.skip : []).filter(x => SKIP_L[x]), options: (Array.isArray(f.options) ? f.options : []).map(String).filter(Boolean).slice(0, 6), multi: !!f.multi, other: f.other !== false, long: !!f.long,
+    columns: (Array.isArray(f.columns) && f.columns.length ? f.columns : ['Текст']).map(String).slice(0, 3)}; };
+const pkCur = () => PK.packs[PK.at];
 const chat = () => {
-  CR = CR || crNew();
-  const S = CR, head = t => `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${e(t)}</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
-  let body = '', act = '';
-  if (S.step === 'tags') {
-    body = `<p class="cr-q">Что вам нужно? Отметьте теги или опишите своими словами — можно вставить готовый бриф или текст.</p>
-      <textarea class="ta cr-text" id="crText" rows="4" placeholder="Например: бизнес-завтрак про экспорт для предпринимателей, 12 февраля в Москве">${e(S.text)}</textarea>
-      ${TAG_G.map(([g, n]) => `<div class="cr-g"><span class="lbl">${n}</span><div class="chips">${tagList(g).map(x => `<button class="chip ${S.tags[g].includes(x) ? 'on' : ''}" data-tg="${g}" data-t="${e(x)}" aria-pressed="${S.tags[g].includes(x)}">${e(x)}</button>`).join('')}
-        ${S.adding === g ? `<form class="cr-add" data-ag="${g}"><input class="in" placeholder="Свой тег" maxlength="30" autofocus><button class="pill sm pri">Добавить</button></form>` : `<button class="chip cr-plus" data-add="${g}">${I.plus}Свой</button>`}</div></div>`).join('')}`;
-    act = `<button class="pill grad wide" id="crNext" ${S.text.trim() || Object.values(S.tags).some(x => x.length) ? '' : 'disabled'}>Дальше</button>`;
-  } else if (S.step === 'ask') {
-    body = `<p class="cr-q">Пара уточнений — без них страница не получится.</p>${S.ask.map((q, i) => crWidget(q, i)).join('')}`;
-    act = `<button class="pill grad wide" id="crNext">Дальше</button>`;
+  if (!PK) { const d = G.ls.get('packDraft', null); PK = d && d.at >= 0 ? d : pkNew(); }
+  const S = PK, st = S.at >= 0 ? STAGES[S.at] : null, pack = pkCur();
+  const prog = `<ol class="pk-prog">${STAGES.map((x, i) => `<li class="${i < S.at ? 'done' : i === S.at ? 'on' : ''}"><button ${i < S.at && !S.wait ? '' : 'disabled'} data-go="${i}">${e(x.title)}</button></li>`).join('')}</ol>`;
+  let body, act;
+  if (S.wait) { body = `<div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}</p></div>`; act = ''; }
+  else if (S.at < 0) {
+    body = `<p class="cr-q">Расскажите о мероприятии: вставьте всё, что есть — бриф, письмо, программу, ссылку. Если пока только идея — опишите её парой фраз.</p>
+      <textarea class="ta cr-text" id="pkMat" rows="8" placeholder="Например: бизнес-завтрак для малого бизнеса про выход на экспорт, 12 февраля, Москва, бесплатно">${e(S.materials)}</textarea>`;
+    act = `<button class="pill grad wide" id="pkNext">Дальше</button>`;
   } else {
-    const b = S.brief, facts = Object.entries(b.facts || {}).filter(([, v]) => String(v).trim()), content = Object.entries(b.content || {}).filter(([, v]) => String(v).trim());
-    body = `<p class="cr-q">Проверьте бриф: по нему соберётся страница. Всё можно поправить.</p>
-      <div class="cr-card">${BRIEF_F.map(([k, n]) => `<label class="lbl" for="bf-${k}">${n}</label><input class="in" id="bf-${k}" data-bf="${k}" value="${e(b[k] || '')}">`).join('')}
-        <label class="lbl" for="bf-facts">Факты — по строке «название: значение»</label><textarea class="ta" id="bf-facts" rows="${Math.max(2, facts.length)}">${e(facts.map(([k, v]) => k + ': ' + v).join('\n'))}</textarea>
-        <label class="lbl" for="bf-sec">Разделы по порядку — по строке</label><textarea class="ta" id="bf-sec" rows="${Math.max(3, (b.sections || []).length)}">${e((b.sections || []).join('\n'))}</textarea>
-        ${content.length ? `<label class="lbl">Материал по разделам</label>${content.map(([k, v]) => `<div class="cr-mat"><b>${e(k)}</b><p>${e(Array.isArray(v) ? v.join('\n') : v)}</p></div>`).join('')}` : ''}</div>`;
-    act = `<button class="pill grad wide" id="crGo">Собрать</button>`;
+    body = `${S.at > 0 && pack.stale ? '<p class="pk-stale">Вы поменяли ответы раньше — проверьте эту пачку.</p>' : ''}<p class="cr-q">${e(pack.say || '')}</p>
+      ${st.id === 'check' && S.plan ? `<div class="cr-card"><b class="cr-qq">План страницы</b><ol class="pk-plan">${S.plan.map((x, i) => `<li class="${x.off ? 'off' : ''}"><label><input type="checkbox" data-pl="${i}" ${x.off || x.section === 'hero' || x.section === 'cta' ? '' : 'checked'} ${x.section === 'hero' || x.section === 'cta' ? 'checked disabled' : ''}> <b>${e(x.title || SEC_NAME[x.section] || (x.section === 'hero' ? 'Первый экран' : x.section === 'cta' ? 'Регистрация' : x.section))}</b>${x.closes ? `<small>снимает: ${e(x.closes)}</small>` : ''}</label></li>`).join('')}</ol></div>` : ''}
+      ${pack.fields.map((f, i) => pkWidget(f, i)).join('')}`;
+    act = `<button class="pill ghost" id="pkBack">Назад</button><button class="pill grad" id="pkNext">${st.id === 'check' ? 'Собрать страницу' : 'Дальше'}</button>`;
   }
-  $app.innerHTML = `${head(S.step === 'sum' ? 'Бриф' : 'Новая страница')}<main class="ch cr">${body}</main><div class="dock ch-dock">${act}</div>`;
+  $app.innerHTML = `<header class="hd"><button class="ib round" id="cBack" aria-label="Ко всем страницам">${I.back}</button><div class="ch-t"><b>Новая страница</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>
+    <main class="ch cr">${S.at >= 0 ? prog : ''}${body}<p class="hint err" id="pkErr"></p></main><div class="dock ch-dock pk-dock">${act}</div>`;
   $app.querySelector('#cMenu').onclick = settings;
-  $app.querySelector('#cBack').onclick = () => { if (S.step === 'tags') { CR = null; go('home'); return; } crRead(); S.step = S.step === 'sum' && S.ask.length ? 'ask' : 'tags'; chat(); };
-  const ta = $app.querySelector('#crText'); if (ta) ta.oninput = () => { S.text = ta.value; const n = $app.querySelector('#crNext'); if (n) n.disabled = !(S.text.trim() || Object.values(S.tags).some(x => x.length)); };
-  $app.querySelectorAll('[data-tg]').forEach(c => c.onclick = () => { const L = S.tags[c.dataset.tg], t = c.dataset.t; L.includes(t) ? L.splice(L.indexOf(t), 1) : L.push(t); chat(); });
-  $app.querySelectorAll('[data-add]').forEach(c => c.onclick = () => { S.adding = c.dataset.add; chat(); });
-  $app.querySelectorAll('.cr-add').forEach(f => { const inp = f.querySelector('input'); setTimeout(() => inp.focus(), 30);
-    f.onsubmit = ev => { ev.preventDefault(); const g = f.dataset.ag, t = inp.value.trim().replace(/\s+/g, ' '); S.adding = null;
-      if (t) { const u = tagUse(); u.own[g] = [...new Set([...(u.own[g] || []), t])]; G.ls.set('tags', u); if (!S.tags[g].includes(t)) S.tags[g].push(t); } chat(); }; });
-  $app.querySelectorAll('[data-q]').forEach(c => c.onclick = () => { const q = S.ask[+c.dataset.q], v = c.dataset.v;
-    if (q.type === 'many') { const L = S.ans[+c.dataset.q] = S.ans[+c.dataset.q] || []; L.includes(v) ? L.splice(L.indexOf(v), 1) : L.push(v); } else S.ans[+c.dataset.q] = v; crRead(true); chat(); });
-  const nx = $app.querySelector('#crNext'); if (nx) nx.onclick = () => S.step === 'tags' ? crBrief() : (crRead(), crMerge(), S.step = 'sum', chat());
-  const gb = $app.querySelector('#crGo'); if (gb) gb.onclick = () => { crRead(); crCompose(); };
+  $app.querySelector('#cBack').onclick = () => { pkRead(); pkSave(); PK = null; go('home'); };
+  const mat = $app.querySelector('#pkMat'); if (mat) mat.oninput = () => { S.materials = mat.value; };
+  $app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { pkRead(); S.at = +b.dataset.go; pkSave(); chat(); });
+  $app.querySelectorAll('[data-pl]').forEach(c => c.onchange = () => { S.plan[+c.dataset.pl].off = !c.checked; pkSave(); });
+  pkBind();
+  const bk = $app.querySelector('#pkBack'); if (bk) bk.onclick = () => { pkRead(); S.at--; pkSave(); chat(); };
+  const nx = $app.querySelector('#pkNext'); if (nx) nx.onclick = pkNext;
 };
-/* виджет уточнения: один/несколько из вариантов, короткое поле, строки, абзац */
-const crWidget = (q, i) => { const v = CR.ans[i], opts = q.options || [];
-  const w = q.type === 'one' || q.type === 'many'
-    ? `<div class="chips">${opts.map(o => { const on = q.type === 'many' ? (v || []).includes(o) : v === o; return `<button class="chip ${on ? 'on' : ''}" data-q="${i}" data-v="${e(o)}" aria-pressed="${on}">${e(o)}</button>`; }).join('')}</div>
-      <input class="in" data-qo="${i}" placeholder="Или свой вариант" value="${e(q.type === 'many' ? '' : opts.includes(v) ? '' : v || '')}">`
-    : q.type === 'list' ? `<textarea class="ta" data-qt="${i}" rows="4" placeholder="По одному на строку">${e(v || '')}</textarea>`
-    : q.type === 'text' ? `<textarea class="ta" data-qt="${i}" rows="3">${e(v || '')}</textarea>`
-    : `<input class="in" data-qt="${i}" value="${e(v || '')}">`;
-  return `<div class="cr-card"><b class="cr-qq">${e(q.q)}</b>${w}</div>`; };
-/* читает поля экрана в состояние */
-const crRead = (soft) => { const S = CR; if (!S) return;
-  $app.querySelectorAll('[data-qt]').forEach(x => S.ans[+x.dataset.qt] = x.value);
-  $app.querySelectorAll('[data-qo]').forEach(x => { const i = +x.dataset.qo, q = S.ask[i]; if (!x.value.trim()) return; if (q.type === 'many') { const L = S.ans[i] = S.ans[i] || []; if (!L.includes(x.value.trim())) L.push(x.value.trim()); if (!soft) x.value = ''; } else S.ans[i] = x.value.trim(); });
-  if (S.step === 'sum' && S.brief) { const b = S.brief;
-    $app.querySelectorAll('[data-bf]').forEach(x => b[x.dataset.bf] = x.value.trim());
-    const f = $app.querySelector('#bf-facts'); if (f) { b.facts = {}; f.value.split('\n').forEach(l => { const m = l.match(/^([^:]+):\s*(.+)$/); if (m) b.facts[m[1].trim()] = m[2].trim(); }); }
-    const sc0 = $app.querySelector('#bf-sec'); if (sc0) b.sections = sc0.value.split('\n').map(x => x.trim()).filter(Boolean); } };
-/* ответы уточнений — в поля брифа по key */
-const crMerge = () => { const S = CR, b = S.brief;
-  S.ask.forEach((q, i) => { let v = S.ans[i]; if (v == null || (Array.isArray(v) ? !v.length : !String(v).trim())) return;
-    const [k, sub] = String(q.key || '').split(/\.(.+)/);
-    if (k === 'facts' && sub) b.facts[sub] = Array.isArray(v) ? v.join(', ') : v;
-    else if (k === 'content' && sub) b.content[sub] = v;
-    else if (k === 'sections') b.sections = [...new Set([...(b.sections || []), ...(Array.isArray(v) ? v : String(v).split(/\n|,/).map(x => x.trim()).filter(Boolean))])];
-    else if (BRIEF_F.some(([x]) => x === k)) b[k] = Array.isArray(v) ? v.join(', ') : v;
-    else b.content[q.q] = v; }); };
-const crInput = () => { const S = CR; return [...TAG_G.filter(([g]) => S.tags[g].length).map(([g, n]) => `${n}: ${S.tags[g].join(', ')}`), S.text.trim() ? 'Текст автора:\n' + S.text.trim() : 'Текста нет — только теги.'].join('\n'); };
-/* шаг 2: бриф и уточнения; обязательное, о чём модель не спросила, спрашивает Гриди */
-const crBrief = async () => { const S = CR; let j;
-  try { j = await G.ask('Бриф страницы', G.fill(G.prompt('brief').text, {'вход': crInput()})); }
-  catch (err) { if (err.message !== 'cancel') toast(err.message); return; }
-  if (CR !== S) return;
-  const b = j && j.brief || {}, str = x => Array.isArray(x) ? x.join(', ') : String(x || '').trim();
-  S.brief = {topic: str(b.topic), audience: str(b.audience), action: str(b.action) || S.tags.action[0] || '', tone: str(b.tone) || S.tags.tone[0] || '',
-    facts: b.facts && typeof b.facts === 'object' && !Array.isArray(b.facts) ? b.facts : {}, sections: Array.isArray(b.sections) ? b.sections.map(String) : [], content: b.content && typeof b.content === 'object' ? b.content : {}};
-  if (!S.brief.sections.length) S.brief.sections = [...S.tags.sections];
-  S.tags.sections.forEach(x => { if (!S.brief.sections.includes(x)) S.brief.sections.push(x); });
-  const TYPES = ['one', 'many', 'field', 'list', 'text'];
-  S.ask = (Array.isArray(j && j.ask) ? j.ask : []).filter(q => q && q.q).slice(0, 3).map(q => ({key: String(q.key || ''), q: String(q.q), type: TYPES.includes(q.type) ? q.type : 'field', options: (Array.isArray(q.options) ? q.options : []).map(String).filter(Boolean).slice(0, 4)}));
-  const asked = k => S.ask.some(q => q.key === k);
-  if (!S.brief.topic && !asked('topic')) S.ask.unshift({key: 'topic', q: 'О чём страница — в одной фразе?', type: 'text', options: []});
-  if (!S.brief.audience && !asked('audience')) S.ask.push({key: 'audience', q: 'Для кого страница?', type: 'field', options: []});
-  if (!S.brief.action && !asked('action')) S.ask.push({key: 'action', q: 'Что должен сделать человек?', type: 'one', options: TAGS0().action.slice(0, 4)});
-  S.ans = {}; S.step = S.ask.length ? 'ask' : 'sum'; chat(); };
-/* шаг 4: страница блоками с ролями — один запрос; дальше код */
-const crCompose = async () => { const S = CR, b = S.brief;
-  if (!b.topic || !b.action) { toast('Заполните «О чём» и «Действие» — без них страница не соберётся.'); return; }
-  const sc0 = G.scenario('free'), roles = G.allRoles(sc0).filter(r => r.id !== 'unparsed').map(r => `- ${r.id} — ${r.name}: ${r.meaning || ''}`).join('\n');
-  const input = 'Бриф:\n' + JSON.stringify(b, null, 1) + (S.text.trim() ? '\n\nТекст автора:\n' + S.text.trim() : '');
-  let j; try { j = await G.ask('Страница по брифу', G.fill(G.prompt('compose').text, {'роли': roles, 'вход': input})); }
-  catch (err) { if (err.message !== 'cancel') toast(err.message); return; }
-  if (CR !== S) return;
-  const ids = new Set(G.allRoles(sc0).map(r => r.id)), fix = t => String(t || '').replace(/\\n/g, '\n').trim();
-  const bl = (Array.isArray(j && j.blocks) ? j.blocks : []).map(x => ({role: ids.has(x && x.role) ? x.role : 'block', text: fix(x && x.text)})).filter(x => x.text);
-  if (bl.length < 2) { toast('Модель не вернула блоки страницы — соберите ещё раз.'); return; }
-  const u = tagUse(); TAG_G.forEach(([g]) => S.tags[g].forEach(t => u.n[g + ':' + t] = (u.n[g + ':' + t] || 0) + 1)); G.ls.set('tags', u);
-  const p = G.newPage(String(j.name || b.topic).slice(0, 80), 'free', bl.map(x => x.text).join('\n\n'));
-  p.blocks = bl.map(x => G.newBlock(x.role, x.text)); p.brief = b;
+/* виджеты полей: подсветка «проверьте», если значение от модели или из материалов и человек его не трогал */
+const pkWidget = (f, i) => { const S = PK, v = S.data[f.key], sk = v && v.skip, chk = f.from && !S.touched[f.key] && !pkEmpty(v) && !sk;
+  const id = `pf${i}`, val = sk ? null : v;
+  let w = '';
+  if (f.type === 'choice') { const sel = f.multi ? (Array.isArray(val) ? val : val ? [val] : []) : val, opts = [...new Set([...f.options, ...(f.multi ? sel : sel ? [sel] : []).filter(x => x)])];
+    w = `<div class="chips">${opts.map(o => { const on = f.multi ? sel.includes(o) : sel === o; return `<button class="chip ${on ? 'on' : ''}" data-ch="${i}" data-v="${e(o)}" aria-pressed="${on}">${e(o)}</button>`; }).join('')}</div>${f.other ? `<input class="in" data-oth="${i}" placeholder="Свой вариант — Enter, чтобы добавить">` : ''}`; }
+  else if (f.type === 'text') w = f.long ? `<textarea class="ta" id="${id}" data-tx="${i}" rows="3">${e(val || '')}</textarea>` : `<input class="in" id="${id}" data-tx="${i}" value="${e(val || '')}">`;
+  else if (f.type === 'date') { const rows = Array.isArray(val) && val.length ? val : [{}];
+    w = rows.map((r, j) => `<div class="pk-row" data-dt="${i}"><input class="in" type="date" value="${e(r.date || '')}" aria-label="Дата"><input class="in" type="time" value="${e(r.time || '')}" aria-label="Время">${j ? `<button class="ib" data-rm="${i}:${j}" aria-label="Убрать дату">${I.x}</button>` : ''}</div>`).join('') + (f.multi ? `<button class="chip cr-plus" data-addr="${i}">${I.plus}Ещё дата</button>` : ''); }
+  else if (f.type === 'place') { const p = val || {}; w = `<div class="chips">${[['offline', 'Офлайн'], ['online', 'Онлайн'], ['hybrid', 'Офлайн и онлайн']].map(([k, n]) => `<button class="chip ${p.format === k ? 'on' : ''}" data-pf="${i}" data-v="${k}">${n}</button>`).join('')}</div><input class="in" data-pa="${i}" placeholder="${p.format === 'online' ? 'Ссылка на трансляцию или «пришлём позже»' : 'Город, адрес'}" value="${e(p.address || '')}">`; }
+  else if (f.type === 'price') { const p = val || {}; w = `<div class="chips"><button class="chip ${p.free ? 'on' : ''}" data-pr="${i}" data-v="1">Бесплатно</button><button class="chip ${p.free === false ? 'on' : ''}" data-pr="${i}" data-v="0">Платно</button></div>${p.free === false ? `<input class="in" data-pt="${i}" placeholder="Например: от 5 000 ₽" value="${e(p.text || '')}">` : ''}`; }
+  else if (f.type === 'link') { const p = val || {}; w = `<div class="chips">${[['form', 'Форма на странице'], ['external', 'Ссылка на другой сайт'], ['come', 'Просто приходите']].map(([k, n]) => `<button class="chip ${p.kind === k ? 'on' : ''}" data-lk="${i}" data-v="${k}">${n}</button>`).join('')}</div>${p.kind === 'external' ? `<input class="in" data-lu="${i}" placeholder="https://…" value="${e(p.url || '')}">` : ''}${p.kind && p.kind !== 'come' ? `<input class="in" data-ll="${i}" placeholder="Подпись кнопки: Зарегистрироваться" value="${e(p.label || '')}">` : ''}`; }
+  else if (f.type === 'list') { const rows = Array.isArray(val) && val.length ? val : [[]];
+    w = `<div class="pk-cols">${f.columns.map(c => `<small>${e(c)}</small>`).join('')}</div>` + rows.map((r, j) => `<div class="pk-row" data-ls="${i}">${f.columns.map((c, k) => `<input class="in" value="${e((Array.isArray(r) ? r[k] : k ? '' : r) || '')}" aria-label="${e(c)}">`).join('')}${j ? `<button class="ib" data-rm="${i}:${j}" aria-label="Убрать строку">${I.x}</button>` : ''}</div>`).join('') + `<button class="chip cr-plus" data-addr="${i}">${I.plus}Ещё строка</button>`; }
+  return `<div class="cr-card ${chk ? 'pk-chk' : ''} ${sk ? 'pk-skipped' : ''}" data-f="${i}"><b class="cr-qq">${e(f.label)}${f.required ? ' <i class="pk-req">обязательно</i>' : ''}</b>${f.hint ? `<p class="hint">${e(f.hint)}</p>` : ''}${chk ? `<p class="pk-from">${f.from === 'materials' ? 'Из ваших материалов' : 'Черновик'} — проверьте</p>` : ''}
+    ${sk ? `<p class="hint">${e(SKIP_L[sk])}</p>` : w}${f.skip.length ? `<div class="pk-skip">${f.skip.map(k => `<button class="pill sm ghost ${sk === k ? 'on' : ''}" data-sk="${i}" data-v="${k}">${SKIP_L[k]}</button>`).join('')}</div>` : ''}</div>`; };
+/* значения формы → PK.data */
+const pkRead = () => { const S = PK; if (!S || S.at < 0 || S.wait) return; const pack = pkCur(); if (!pack) return;
+  pack.fields.forEach((f, i) => { const v = S.data[f.key]; if (v && v.skip) return; const q = s0 => [...$app.querySelectorAll(`[${s0}="${i}"]`)];
+    if (f.type === 'text') { const x = q('data-tx')[0]; if (x) S.data[f.key] = x.value.trim(); }
+    else if (f.type === 'date') S.data[f.key] = q('data-dt').map(r => { const [d, t] = r.querySelectorAll('input'); return {date: d.value, time: t.value}; }).filter(r => r.date || r.time);
+    else if (f.type === 'list') S.data[f.key] = q('data-ls').map(r => [...r.querySelectorAll('input')].map(x => x.value.trim())).filter(r => r.some(Boolean));
+    else if (f.type === 'place') { const a = q('data-pa')[0]; if (a) S.data[f.key] = {...(v || {}), address: a.value.trim()}; }
+    else if (f.type === 'price') { const t = q('data-pt')[0]; if (t) S.data[f.key] = {...(v || {}), text: t.value.trim()}; }
+    else if (f.type === 'link') { const u = q('data-lu')[0], l = q('data-ll')[0]; if (u || l) S.data[f.key] = {...(v || {}), ...(u ? {url: u.value.trim()} : {}), ...(l ? {label: l.value.trim()} : {})}; }
+    else if (f.type === 'choice') { const o = q('data-oth')[0]; if (o && o.value.trim()) { const t = o.value.trim(); S.data[f.key] = f.multi ? [...new Set([...(Array.isArray(v) ? v : []), t])] : t; o.value = ''; } } }); };
+const pkBind = () => { const S = PK, pack = pkCur(); if (!pack) return; const F = i => pack.fields[+i], set = (f, v) => { S.data[f.key] = v; S.touched[f.key] = 1; }, redraw = () => { pkSave(); chat(); };
+  $app.querySelectorAll('input,textarea').forEach(x => x.addEventListener('input', () => { const c = x.closest('[data-f]'); if (c) { S.touched[F(c.dataset.f).key] = 1; c.classList.remove('pk-chk'); const m = c.querySelector('.pk-from'); if (m) m.remove(); } }));
+  $app.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.ch), v = b.dataset.v, cur = S.data[f.key];
+    if (f.multi) { const L = Array.isArray(cur) ? [...cur] : []; L.includes(v) ? L.splice(L.indexOf(v), 1) : L.push(v); set(f, L); } else set(f, cur === v ? '' : v); redraw(); });
+  $app.querySelectorAll('[data-oth]').forEach(x => x.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); pkRead(); S.touched[F(x.dataset.oth).key] = 1; redraw(); } });
+  $app.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.pf); set(f, {...(S.data[f.key] || {}), format: b.dataset.v}); redraw(); });
+  $app.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.pr); set(f, {...(S.data[f.key] || {}), free: b.dataset.v === '1'}); redraw(); });
+  $app.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.lk); set(f, {...(S.data[f.key] || {}), kind: b.dataset.v}); redraw(); });
+  $app.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.sk), cur = S.data[f.key]; set(f, cur && cur.skip === b.dataset.v ? null : {skip: b.dataset.v}); redraw(); });
+  $app.querySelectorAll('[data-addr]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.addr), L = Array.isArray(S.data[f.key]) ? S.data[f.key] : []; set(f, [...(L.length ? L : [f.type === 'date' ? {} : []]), f.type === 'date' ? {} : []]); redraw(); });
+  $app.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { pkRead(); const [i, j] = b.dataset.rm.split(':').map(Number), f = F(i), L = [...(S.data[f.key] || [])]; L.splice(j, 1); set(f, L); redraw(); }); };
+/* обязательное заполнено? «Позже» засчитывается, где разрешено */
+const pkMissing = () => { const S = PK, pack = pkCur(); return pack.fields.filter(f => { if (!f.required) return false; const v = S.data[f.key];
+  if (v && v.skip) return false;
+  if (f.type === 'place') return !v || !v.format || (v.format !== 'online' && !v.address);
+  if (f.type === 'price') return !v || (v.free !== true && !(v.free === false && v.text));
+  if (f.type === 'link') return !v || !v.kind || (v.kind === 'external' && !v.url);
+  return pkEmpty(v); }); };
+const pkInput = () => JSON.stringify({materials: PK.materials.trim() || '(нет — только идея)', answers: PK.data}, null, 1);
+/* следующая пачка: из модели; ответ к схеме; обязательное, которого нет, — из заготовки */
+const pkNext = async () => { const S = PK; pkRead();
+  if (S.at >= 0) { const miss = pkMissing(); if (miss.length) { $app.querySelector('#pkErr').textContent = 'Заполните: ' + miss.map(f => f.label).join(', '); $app.querySelector(`[data-f="${pkCur().fields.indexOf(miss[0])}"]`).scrollIntoView({block: 'center', behavior: 'smooth'}); return; } }
+  if (S.at === STAGES.length - 1) return pkBuild();
+  const n = S.at + 1;
+  if (S.packs[n] && !S.packs[n].stale) { S.at = n; pkSave(); return chat(); }
+  const st = STAGES[n]; S.wait = n === 0 ? 'Читаю материалы' : 'Готовлю вопросы: ' + st.title.toLowerCase(); chat();
+  let j = null;
+  try { j = await G.ask('Пачка: ' + st.title, G.fill(G.prompt('pack').text, {'этап': st.title, 'задача': st.task, 'данные': pkInput()})); }
+  catch (err) { if (err.message === 'cancel') { S.wait = false; return chat(); } toast('Модель не ответила — вопросы по заготовке.'); }
+  if (PK !== S) return;
+  const fields = (j && Array.isArray(j.fields) ? j.fields : []).map(pkField).filter(f => f.key && f.label);
+  FALLBACK[st.id].forEach(f0 => { const has = fields.find(f => f.key === f0.key);
+    if (has) { if (f0.required) has.required = true; if (f0.skip) has.skip = [...new Set([...has.skip, ...f0.skip])]; }
+    else if (f0.required || !j) { const s0 = S.data[f0.key]; if (!(f0.required && !pkEmpty(s0) && !(s0 && s0.skip))) fields.push(pkField(f0)); } });
+  /* пропущенное «не знаю / не нужно» не спрашиваем снова; лимит 8: сначала обязательное */
+  const out = fields.filter(f => { const v = S.data[f.key]; return !(v && v.skip && v.skip !== 'later'); }).sort((a, b) => b.required - a.required).slice(0, 8);
+  out.forEach(f => { if (f.value != null && pkEmpty(S.data[f.key])) S.data[f.key] = f.value; });
+  if (st.id === 'check') S.plan = pkPlan(j && j.plan);
+  S.packs[n] = {say: String(j && j.say || (st.id === 'check' ? 'Вот план страницы. Уберите лишнее и соберите.' : 'Проверьте и дополните.')).slice(0, 240), fields: out};
+  S.packs.slice(n + 1).forEach(p => p && (p.stale = true));
+  S.at = n; S.wait = false; pkSave(); chat(); scrollTo(0, 0); };
+/* план: от модели; нет — по разделам, у которых есть ответ */
+const pkPlan = raw => { const D = PK.data, has = k => !pkEmpty(D['content.' + k]) && !(D['content.' + k] || {}).skip;
+  let L = (Array.isArray(raw) ? raw : []).filter(x => x && SEC_ROLE[x.section]).map(x => ({section: x.section, title: String(x.title || ''), closes: String(x.closes || '')}));
+  if (!L.some(x => x.section !== 'hero' && x.section !== 'cta')) L = Object.keys(SEC_NAME).filter(has).map(k => ({section: k, title: SEC_NAME[k], closes: ''}));
+  L = L.filter(x => x.section !== 'hero' && x.section !== 'cta');
+  return [{section: 'hero'}, ...L, {section: 'cta'}]; };
+/* сборка: один запрос; роли — по разделу; шаблоны и правила — код; укладка — если не влезло; потом превью */
+const pkBuild = async () => { const S = PK, plan = S.plan.filter(x => !x.off);
+  S.wait = 'Собираю страницу'; chat();
+  let j = null;
+  try { j = await G.ask('Страница по ответам', G.fill(G.prompt('compose').text, {'вход': 'Ответы:\n' + JSON.stringify(S.data, null, 1) + '\n\nПлан:\n' + JSON.stringify(plan, null, 1) + (S.materials.trim() ? '\n\nМатериалы автора:\n' + S.materials.trim() : '')})); }
+  catch (err) { if (err.message !== 'cancel') toast(err.message); S.wait = false; return chat(); }
+  if (PK !== S) return;
+  const fix = t => String(t || '').replace(/\\n/g, '\n').trim();
+  const bl = (Array.isArray(j && j.blocks) ? j.blocks : []).map(x => ({role: SEC_ROLE[x && x.section] || 'block', text: fix(x && x.text)})).filter(x => x.text);
+  if (bl.length < 2) { S.wait = false; chat(); $app.querySelector('#pkErr').textContent = 'Модель не вернула страницу — нажмите «Собрать страницу» ещё раз или смените модель в настройках.'; return; }
+  const what = S.data['event.what'], p = G.newPage(String(j.name || what || 'Мероприятие').slice(0, 80), 'free', bl.map(x => x.text).join('\n\n'));
+  p.blocks = bl.map(x => G.newBlock(x.role, x.text)); p.answers = S.data; p.plan = plan;
   G.fixByCode(p); G.autoPick(p, true);
-  A.page = p; A.view = 'edit'; A.sel = null; CR = null;
+  A.page = p; A.view = 'edit'; A.sel = null;
   let note = '';
-  if (report(p).rows.fit.length) { try { await G.runAdapt(p, 'fit'); } catch (err) { note = 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
+  if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit'); } catch (err) { note = 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
+  PK = null; G.ls.set('packDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
 
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
