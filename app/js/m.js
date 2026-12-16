@@ -291,16 +291,15 @@ const empty = (title, text, acts = []) => `<div class="es"><b>${e(title)}</b>${t
 /* смена экрана — короткое проявление, без снимков страницы (они тормозили на длинных страницах) */
 const morph = fn => fn();
 const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $app.animate([{opacity: .4}, {opacity: 1}], {duration: 140, easing: 'ease-out'}); };
-const render = () => { A.view === 'home' ? home() : A.view === 'lib' ? libView() : editor(); };
+const render = () => { A.view === 'home' ? home() : A.view === 'chat' ? chat() : A.view === 'lib' ? libView() : editor(); };
 const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
   if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = A.page.blocks.length ? 'page' : 'note'; } }
-  location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : '#/';
+  location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
   document.body.classList.toggle('shell', A.view === 'edit'); render(); appear(); scrollTo(0, 0);
 };
 
-/* 1. Главная: вкладки сценариев, страницы — сеткой обложек */
-const TABS = [['article', 'Статьи'], ['course', 'Курсы'], ['event', 'События'], ['sale', 'Продукты'], ['promo', 'Промо']];
+/* 1. Главная: прошлые страницы сеткой обложек и одна кнопка «Создать» — разговор с моделью, сценарий «Свободный» */
 const cover = p => { const b = p.blocks.find(x => x.role === 'hero') || p.blocks[0];
   if (!b) return `<div class="tl-empty">${e((p.text || p.name).slice(0, 60))}</div>`;
   return `<div class="tl-pv">${blockHTML(b, p, undefined, true)}</div>`; };
@@ -312,37 +311,72 @@ const seed = async () => {
     G.autoPick(p, true); await G.store.put(p); }
 };
 const home = async () => {
-  await seed();
   const raw = await G.store.list();
-  for (const x of raw) if (x.guide) await G.store.del(x.id); /* старая инструкция-страница: теперь она открывается превью */
+  for (const x of raw) if (x.guide) await G.store.del(x.id); /* старая инструкция-страница */
   for (const x of raw) if (!x.blocks.length && !String(x.text || '').trim()) await G.store.del(x.id); /* пустые страницы без текста — их создали и бросили */
-  const all = raw.filter(x => x.blocks.length && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  /* табы — сценарии: сначала основные, потом созданные в библиотеке */
-  const tabs = [...TABS.filter(([id]) => G.lib.get('scenarios', id)), ...G.lib.all('scenarios').filter(x => !TABS.some(([id]) => id === x.id)).map(x => [x.id, x.name])];
-  A.tab = A.tab || G.ls.get('tab', 'article'); if (!tabs.some(([id]) => id === A.tab)) A.tab = (tabs[0] || ['article'])[0];
-  const list = all.filter(p => p.scenario === A.tab), other = all.filter(p => !tabs.some(([id]) => id === p.scenario) && A.tab === tabs[0][0]);
-  const pages = [...list, ...other], slots = Math.max(0, 9 - pages.length);
-  const cnt = id => all.filter(p => p.scenario === id).length;
-  $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Меню">${I.menu}</button></header>
-    <nav class="tabs" role="tablist">${tabs.map(([id, n]) => `<button role="tab" class="${id === A.tab ? 'on' : ''}" data-tab="${id}">${n}${cnt(id) ? `<i>${cnt(id)}</i>` : ''}</button>`).join('')}</nav>
-    <main class="home">${G.ls.get('guideSeen', 0) ? '' : `<div class="hello"><button class="hello-b" id="hGuide"><b>Впервые в Гриди?</b><small>Посмотрите, как он работает — пара минут</small></button><button class="ib round" id="hGuideX" aria-label="Закрыть">${I.x}</button></div>`}${pages.length ? '' : '<!--'}<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${e(p.name)}</span></button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>${pages.length ? '' : '-->'}
-      ${!pages.length ? empty(`Здесь пока нет ${({article: 'статей', course: 'курсов', event: 'событий', sale: 'продуктов', promo: 'промо-страниц'})[A.tab] || 'страниц «' + ((tabs.find(([id]) => id === A.tab) || [, ''])[1]) + '»'}`, 'Вставьте текст — Гриди разложит его по блокам и подберёт шаблоны.', [['new', 'Создать', true]]) : ''}</main>
-    <div class="dock"><button class="pill grad wide" id="hNew">Новая страница</button></div>`;
-  $app.querySelectorAll('[data-tab]').forEach(c => c.onclick = () => { A.tab = c.dataset.tab; G.ls.set('tab', A.tab); home().then(appear); });
+  const pages = raw.filter(x => x.blocks.length && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
+  $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Настройки">${I.menu}</button></header>
+    <main class="home">${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${e(p.name)}</span></button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
+      : empty('Здесь пока нет страниц', 'Расскажите, какая страница нужна, — Гриди задаст пару вопросов и соберёт её.', [['new', 'Создать', true]])}</main>
+    <div class="dock"><button class="pill grad wide" id="hNew">Создать</button></div>`;
   $app.querySelectorAll('.tl').forEach(c => { let t = null;
     c.onclick = () => { if (c.dataset.held) { delete c.dataset.held; return; } go('edit', c.dataset.id); };
-    c.addEventListener('pointerdown', () => { t = setTimeout(() => { c.dataset.held = 1; pageMenu(all.find(x => x.id === c.dataset.id)); }, 480); });
+    c.addEventListener('pointerdown', () => { t = setTimeout(() => { c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }, 480); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => clearTimeout(t)));
-    c.addEventListener('contextmenu', ev => { ev.preventDefault(); c.dataset.held = 1; pageMenu(all.find(x => x.id === c.dataset.id)); }); });
-  $app.querySelectorAll('[data-del]').forEach(x => x.onclick = ev => { ev.stopPropagation(); delAsk(all.find(p => p.id === x.dataset.del)); });
-  const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = () => $app.querySelector('#hNew').click();
-  /* новая страница живёт только на экране, пока её не собрали: пустые в список не попадают */
-  /* новая страница — сразу редактор: блоки сценария пустыми, с примером, что писать; вставка документа делит текст по заголовкам */
-  $app.querySelector('#hNew').onclick = () => { A.page = G.newPage('Без названия', A.tab, ''); A.page.blocks = (G.scenario(A.tab).roles || []).map(r => G.newBlock(r.id, '')); G.autoPick(A.page); A.view = 'edit'; A.mode = 'note'; A.sel = null;
-    location.hash = '#/p/' + A.page.id; document.body.classList.add('shell'); render(); appear(); };
+    c.addEventListener('contextmenu', ev => { ev.preventDefault(); c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }); });
+  $app.querySelectorAll('[data-del]').forEach(x => x.onclick = ev => { ev.stopPropagation(); delAsk(pages.find(p => p.id === x.dataset.del)); });
+  const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = () => go('chat');
+  $app.querySelector('#hNew').onclick = () => go('chat');
   $app.querySelector('#hMenu').onclick = settings;
-  const hg = $app.querySelector('#hGuide'); if (hg) { hg.onclick = openGuide; $app.querySelector('#hGuideX').onclick = () => { G.ls.set('guideSeen', 1); $app.querySelector('.hello').remove(); }; }
   requestAnimationFrame(() => $app.querySelectorAll('.tl-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)));
+};
+
+/* 1а. «Создать»: разговор с моделью. За ход — вопрос и кнопки-ответы; в конце — текст страницы.
+   Дальше обычная сборка сценария «Свободный» и сразу превью. Работает только с подключённой моделью */
+const CHAT0 = {say: 'Расскажите, какая страница нужна: о чём она и что должен сделать человек. Можно вставить готовый текст или бриф.', options: ['Страница мероприятия', 'Страница продукта', 'Промо-акция']};
+let CH = null;
+const chatReady = () => { const st = G.llmSettings(); return st.mode === 'api' && !!st.key; };
+const chat = () => {
+  CH = CH || {msgs: [{who: 'bot', ...CHAT0}], wait: false, err: '', ctl: null};
+  const last = CH.msgs[CH.msgs.length - 1], asked = CH.msgs.filter(m => m.who === 'user').length;
+  const bubble = m => `<div class="ch-m ${m.who}"><p>${e(m.say)}</p></div>`;
+  $app.innerHTML = `<header class="hd"><button class="ib round" id="cBack" aria-label="Ко всем страницам">${I.back}</button><div class="ch-t"><b>Новая страница</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>
+    <main class="ch" id="cMain">${CH.msgs.map(bubble).join('')}
+      ${CH.wait ? `<div class="ch-m bot ch-wait"><span class="spin"></span><p>Думаю…</p><button class="pill sm ghost" id="cStop">Отменить</button></div>` : ''}
+      ${!CH.wait && CH.err ? `<div class="ch-m bot ch-err"><p>${e(CH.err)}</p><button class="pill sm pri" id="cRetry">Повторить</button></div>` : ''}
+      ${chatReady() && !CH.wait && !CH.err && last.who === 'bot' && (last.options || []).length ? `<div class="chips ch-opts">${last.options.map((o, i) => `<button class="chip" data-op="${i}">${e(o)}</button>`).join('')}</div>` : ''}
+      ${!CH.wait && !CH.err && asked && last.who === 'bot' ? `<div class="chips ch-opts"><button class="chip ch-go" id="cGo">Собрать сейчас</button></div>` : ''}
+      ${chatReady() ? '' : `<div class="ch-m bot ch-err"><p>Чтобы Гриди мог задавать вопросы и собирать страницу, подключите модель — ключ хранится только в этом браузере.</p><button class="pill sm pri" id="cModel">Подключить модель</button></div>`}</main>
+    <div class="dock ch-dock"><form class="ch-in" id="cForm"><textarea id="cText" rows="1" placeholder="Ответ или текст страницы" ${CH.wait || !chatReady() ? 'disabled' : ''}></textarea><button class="ib round dark" id="cSend" aria-label="Отправить" ${CH.wait || !chatReady() ? 'disabled' : ''}>${I.up}</button></form></div>`;
+  const M = $app.querySelector('#cMain'); M.scrollTop = M.scrollHeight; scrollTo(0, document.body.scrollHeight);
+  $app.querySelector('#cBack').onclick = () => { if (CH.ctl) CH.ctl.abort(); CH = null; go('home'); };
+  $app.querySelector('#cMenu').onclick = settings;
+  const ta = $app.querySelector('#cText'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; };
+  ta.oninput = grow; ta.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !touch) { ev.preventDefault(); $app.querySelector('#cForm').requestSubmit(); } };
+  $app.querySelector('#cForm').onsubmit = ev => { ev.preventDefault(); const t = ta.value.trim(); if (t) chatSend(t); };
+  $app.querySelectorAll('[data-op]').forEach(b => b.onclick = () => chatSend(last.options[+b.dataset.op]));
+  const go1 = $app.querySelector('#cGo'); if (go1) go1.onclick = () => chatSend('Собери страницу из того, что есть.');
+  const st = $app.querySelector('#cStop'); if (st) st.onclick = () => CH.ctl && CH.ctl.abort();
+  const rt = $app.querySelector('#cRetry'); if (rt) rt.onclick = () => chatAsk();
+  const md0 = $app.querySelector('#cModel'); if (md0) md0.onclick = () => modelSheet(() => chat());
+  if (!CH.wait && chatReady()) setTimeout(() => ta.focus(), 60);
+};
+const chatSend = t => { CH.msgs.push({who: 'user', say: t}); chatAsk(); };
+const chatAsk = async () => {
+  CH.wait = true; CH.err = ''; chat();
+  const log = CH.msgs.map(m => (m.who === 'user' ? 'Автор: ' : 'Гриди: ') + m.say).join('\n');
+  const ctl = CH.ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 240000), me = CH;
+  let j = null;
+  try { const raw = await G.callModel(G.llmSettings(), G.fill(G.prompt('brief').text, {'переписка': log}), {signal: ctl.signal}); j = G.parseJSON(raw);
+    if (!j || !j.say && !j.text) throw new Error('Модель ответила не по формату — повторите.'); }
+  catch (err) { if (CH !== me) return; CH.wait = false; CH.ctl = null; clearTimeout(tm);
+    CH.err = err.name === 'AbortError' ? 'Запрос отменён.' : /Failed to fetch|NetworkError|Load failed/i.test(err.message) ? 'Модель недоступна из браузера.' : err.message; return chat(); }
+  clearTimeout(tm); if (CH !== me) return; CH.wait = false; CH.ctl = null;
+  if (j.done && String(j.text || '').trim()) {
+    const text = String(j.text).replace(/\\n/g, '\n'); CH = null;
+    A.page = G.newPage(String(j.name || '').slice(0, 80) || 'Без названия', 'free', ''); A.view = 'edit'; A.mode = 'note'; A.sel = null; A.after = 'prev';
+    location.hash = '#/p/' + A.page.id; document.body.classList.add('shell'); render(); return build(text); }
+  CH.msgs.push({who: 'bot', say: String(j.say || 'Что ещё важно рассказать?'), options: (Array.isArray(j.options) ? j.options : []).map(String).filter(Boolean).slice(0, 4)}); chat();
 };
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
 const delAsk = p => { if (!p) return;
@@ -406,24 +440,16 @@ const settings = () => {
     <div class="sh-b"><div class="list">
         <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Вручную — промт копируется в свою модель'}</small></span></button>
         <button class="row ic" id="sKreaR">${I.img}<span><b>Картинки — Krea</b><small>${ks.mode === 'api' && ks.key ? 'Свой ключ' : 'Вручную'} · ${kn ? G.num(kn, 'app задан', 'app задано', 'app задано') : 'app не заданы'}</small></span></button>
-        <a class="row ic" href="#/lib/templates">${I.grid}<span><b>Библиотека</b><small>Шаблоны, сценарии, промты и иконки</small></span></a>
-        <label class="row ic file">${I.plus}<span><b>Страница от коллеги</b><small>Архив или page.json. Текст из чата — просто вставьте в новую страницу</small></span><input type="file" id="sImp" accept=".zip,.json,application/zip,application/json"></label>
-        <button class="row ic" id="sPilot">${I.out}<span><b>Итоги пилота</b><small>Архив для меня: правки библиотеки, недостающие шаблоны, запуски модели — без текстов страниц</small></span></button>
-        <button class="row ic" id="sGuide">${I.note}<span><b>Как работает Гриди</b><small>Коротко обо всём</small></span></button>
-        <button class="row ic" id="sMemo">${I.note}<span><b>Как писать текст</b><small>Заголовки, пункты, кнопки — минута</small></span></button>
-        <a class="row ic" href="navi.html" target="_blank" rel="noopener">${I.eye}<span><b>Нави ↗</b><small>Гайд и прототип навигации — в новой вкладке</small></span></a>
+        <label class="row ic file">${I.plus}<span><b>Страница от коллеги</b><small>Архив или page.json</small></span><input type="file" id="sImp" accept=".zip,.json,application/zip,application/json"></label>
         <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы, ключи, правки библиотеки — всё, что Гриди хранит здесь</small></span></button>
       </div></div>`, {cls: 'tall'});
   s.$('#sModelR').onclick = () => { s.close(true); modelSheet(); };
   s.$('#sKreaR').onclick = () => { s.close(true); kreaSheet(); };
-  s.$('#sPilot').onclick = async () => { try { await G.pilotExport(false); toast('Архив итогов скачан'); } catch (err) { toast(err.message); } };
-  s.$('#sGuide').onclick = () => { s.close(true); openGuide(); };
-  s.$('#sMemo').onclick = () => { s.close(true); memo(); };
   s.$('#sReset').onclick = () => { s.close(true); resetSheet(); };
   s.$('#sImp').onchange = async ev => { try { await G.importProject(ev.target.files[0]); s.close(); toast('Страница добавлена'); home(); } catch (err) { toast(err.message); } };
 };
 const back2set = s => { s.close(true); settings(); };
-const modelSheet = () => { const st = G.llmSettings(); let mode = st.mode === 'api' ? 'api' : 'manual';
+const modelSheet = (after) => { const st = G.llmSettings(); let mode = st.mode === 'api' ? 'api' : 'manual';
   const s = sheet(`<div class="sh-h"><div><h2>Модель текста</h2><p class="sub">Разбор, укладка и свои запросы</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="seg wide" id="sMode"><button data-v="manual" class="${mode !== 'api' ? 'on' : ''}">Вручную</button><button data-v="api" class="${mode === 'api' ? 'on' : ''}">Свой ключ</button></div>
       <p class="hint">Вручную — Гриди даст промт, вы отправите его в свою модель и вставите ответ.</p>
@@ -433,7 +459,7 @@ const modelSheet = () => { const st = G.llmSettings(); let mode = st.mode === 'a
         <label class="lbl" for="sKey">Ключ — хранится только в этом браузере</label><input class="in" id="sKey" type="password" value="${e(st.key)}" autocomplete="off"></div></div>
     <div class="sh-f"><button class="pill pri wide" id="sOk">Сохранить</button></div>`, {cls: 'tall'});
   s.$$('#sMode button').forEach(b => b.onclick = () => { mode = b.dataset.v; s.$$('#sMode button').forEach(x => x.classList.toggle('on', x === b)); s.$('#sApi').hidden = mode !== 'api'; });
-  s.$('#sOk').onclick = () => { G.ls.set('llm', {mode, base: s.$('#sBase').value.trim(), model: s.$('#sModel').value.trim(), key: s.$('#sKey').value.trim()}); G._modelOkAt = 0; toast('Сохранено'); back2set(s); }; };
+  s.$('#sOk').onclick = () => { G.ls.set('llm', {mode, base: s.$('#sBase').value.trim(), model: s.$('#sModel').value.trim(), key: s.$('#sKey').value.trim()}); G._modelOkAt = 0; toast('Сохранено'); if (after) { s.close(true); after(); } else { back2set(s); if (A.view === 'chat') chat(); } }; };
 const kreaSheet = () => { const ks = G.kreaSettings(); let kmode = ks.mode;
   const s = sheet(`<div class="sh-h"><div><h2>Картинки — Krea</h2><p class="sub">Вручную — Гриди скопирует текст для картинки и откроет app. Свой ключ — сам запустит app и положит картинку в блок</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="seg wide" id="sKMode"><button data-v="manual" class="${kmode !== 'api' ? 'on' : ''}">Вручную</button><button data-v="api" class="${kmode === 'api' ? 'on' : ''}">Свой ключ</button></div>
@@ -653,7 +679,7 @@ const build = async text => {
 };
 const done = async (p, note) => {
   if (p.name === 'Без названия') { const h = p.blocks.find(b => b.role === 'hero'); const t = h && G.src(h).title; if (t) p.name = t.slice(0, 80); }
-  A.mode = 'page'; await G.store.put(p); editor();
+  A.mode = A.after || 'page'; A.after = null; await G.store.put(p); editor();
   const R = report(p).rows, fixN = R.stop.length + R.fit.length; toast(note || `Готово: ${G.num(p.blocks.length, 'блок', 'блока', 'блоков')}${fixN ? ' · ' + G.num(fixN, 'блок', 'блока', 'блоков') + ' поправить' : ''}${R.hint.length ? ' · ' + G.num(R.hint.length, 'подсказка', 'подсказки', 'подсказок') : ''}`);
 };
 
@@ -1451,6 +1477,7 @@ const route = () => {
   /* смена экрана закрывает открытые шторки (настройки → библиотека) */
   document.querySelectorAll('.sh-wrap').forEach(x => x._sheet ? x._sheet.close() : x.remove()); document.body.classList.remove('noscroll');
   if (/^#[szj]=/.test(location.hash)) return;
+  if (location.hash === '#/new') { if (A.view !== 'chat') go('chat'); return; }
   const m = location.hash.match(/^#\/p\/(.+)$/), l = libRoute();
   if (l) { if (A.view === 'edit') save(); A.view = 'lib'; A.page = null; document.body.classList.remove('shell', 'picking'); libView(); return; }
   if (m && (!A.page || A.page.id !== m[1])) go('edit', m[1]); else if (!m && A.view !== 'home') go('home'); };
@@ -1465,6 +1492,6 @@ const openLink = async () => {
   } catch (err) { toast('Ссылка повреждена или обрезана: ' + err.message); history.replaceState(null, '', '#/'); return false; } };
 addEventListener('hashchange', () => { if (/^#[szj]=/.test(location.hash)) openLink(); });
 addEventListener('hashchange', route);
-const m0 = location.hash.match(/^#\/p\/(.+)$/); if (/^#[szj]=/.test(location.hash)) openLink(); else if (m0) go('edit', m0[1]); else if (libRoute()) route(); else render();
+const m0 = location.hash.match(/^#\/p\/(.+)$/); if (/^#[szj]=/.test(location.hash)) openLink(); else if (m0) go('edit', m0[1]); else if (libRoute()) route(); else if (location.hash === '#/new') go('chat'); else render();
 G.m = {A, shareText, fromShare, build, lines, parseLine};
 })();
