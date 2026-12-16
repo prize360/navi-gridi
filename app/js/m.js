@@ -339,8 +339,8 @@ const home = async () => {
 const STAGES = [
   {id: 'brief', title: 'Бриф', task: 'Бриф. Поля: event.what (text, required — что за событие); event.goal (text — зачем оно бизнесу); event.when (date, multi, required, skip ["later"]); event.place (place, required); event.price (price, required); event.action (link, required, skip ["later"] — как гость попадёт); guest.who (choice, multi, other, required — 2–4 варианта аудитории под это событие, черновик в value, from "model").'},
   {id: 'guest', title: 'Гость', task: 'Гость. Поля: guest.source (choice, multi, other — откуда придут гости); guest.barriers (choice, multi, other — что может остановить именно эту аудиторию, 3–5 вариантов, самые вероятные — в value, from "model"); guest.convince (choice, multi, other — что их убедит). Варианты — конкретные под это событие и аудиторию. skip у всех: ["dontknow"].'},
-  {id: 'content', title: 'Содержание', task: 'Содержание. Спроси материал только для разделов, которые снимают отмеченные барьеры или уже есть в материалах. Ключи: content.for_whom (text, long — кому подходит и почему); content.value (list, columns ["Что получите"]); content.program (list, columns ["Время", "Тема"]); content.speakers (list, columns ["Имя", "Должность"]); content.price_includes (text — что входит в цену); content.faq (list, columns ["Вопрос", "Ответ"]). Найденное в материалах — в value. Черновик from "model" — только для for_whom и value. Последним всегда content.own (list, columns ["Заголовок", "Текст"], hint «Свой раздел — если нужен»). skip у всех: ["dontknow", "none"].'},
-  {id: 'check', title: 'Проверка', task: 'Проверка. Верни plan — разделы страницы по порядку: [{"section":"hero"}, {"section":"for_whom","title":"Кому подойдёт","closes":"Не понимаю, мне ли это"}, …, {"section":"cta"}]. section — hero, cta или ключ раздела из content без «content.» (for_whom, value, program, speakers, price_includes, faq, own). Только разделы, у которых есть ответ. Поля — 0–3, только на дыры (у программы нет времени, у спикеров нет должностей).'}];
+  {id: 'content', title: 'Содержание', task: 'Содержание. Спроси материал для разделов, которые снимают отмеченные барьеры, которые есть в материалах автора и которые нужны именно этому событию по смыслу — предложи их сам. Ключи: content.for_whom (text, long — кому подходит и почему); content.value (list, columns ["Что получите"]); content.program (list, columns ["Время", "Тема"]); content.speakers (list, columns ["Имя", "Должность"]); content.price_includes (text — что входит в цену); content.faq (list, columns ["Вопрос", "Ответ"]). Найденное в материалах — в value. Черновик from "model" — только для for_whom и value. Свои разделы, если событию нужно то, чего нет в списке (партнёры, как добраться, формат, кейсы, об организаторе, что взять с собой), — ключ content.<слово латиницей>, type text (long) или list, label — вопрос. Найденное в материалах — в value. Последним всегда content.own (list, columns ["Заголовок", "Текст"], hint «Свой раздел — если нужен»). skip у всех: ["dontknow", "none"].'},
+  {id: 'check', title: 'Проверка', task: 'Проверка. Верни plan — разделы страницы по порядку: [{"section":"hero"}, {"section":"for_whom","title":"Кому подойдёт","closes":"Не понимаю, мне ли это"}, …, {"section":"cta"}]. section — hero, cta или ключ раздела из content без «content.» (for_whom, value, program, speakers, price_includes, faq, own или свой). У каждого раздела — title, как он будет называться на странице. Только разделы, у которых есть ответ или материал в материалах автора; весь материал автора должен попасть в какой-то раздел. Порядок — как гость читает: кто и зачем → что будет → кто выступает → условия → вопросы. Поля — 0–3, только на дыры (у программы нет времени, у спикеров нет должностей).'}];
 const SEC_ROLE = {hero: 'hero', cta: 'cta', for_whom: 'audience', value: 'benefits', program: 'program', speakers: 'speakers', price_includes: 'pricing', faq: 'faq', own: 'block'};
 const SEC_NAME = {for_whom: 'Для кого', value: 'Что получите', program: 'Программа', speakers: 'Спикеры', price_includes: 'Что входит в цену', faq: 'Вопросы', own: 'Свой раздел'};
 const FTYPES = ['choice', 'text', 'date', 'place', 'price', 'link', 'list'];
@@ -393,7 +393,7 @@ const chat = () => {
     act = `<button class="pill grad wide" id="pkNext">Дальше</button>`;
   } else {
     body = `<p class="cr-q">${e(pack.say || '')}</p>${pkNotes()}
-      ${st.id === 'check' && S.plan ? `<div class="cr-card"><b class="cr-qq">План страницы</b><ol class="pk-plan">${S.plan.map((x, i) => `<li class="${x.off ? 'off' : ''}"><label><input type="checkbox" data-pl="${i}" ${x.off || x.section === 'hero' || x.section === 'cta' ? '' : 'checked'} ${x.section === 'hero' || x.section === 'cta' ? 'checked disabled' : ''}> <b>${e(x.title || SEC_NAME[x.section] || (x.section === 'hero' ? 'Первый экран' : x.section === 'cta' ? 'Регистрация' : x.section))}</b></label></li>`).join('')}</ol></div>` : ''}
+      ${st.id === 'check' && S.plan ? `<div class="cr-card"><b class="cr-qq">План страницы</b><ol class="pk-plan">${S.plan.map((x, i) => `<li class="${x.off ? 'off' : ''}"><label><input type="checkbox" data-pl="${i}" ${x.off || x.section === 'hero' || x.section === 'cta' ? '' : 'checked'} ${x.section === 'hero' || x.section === 'cta' ? 'checked disabled' : ''}> <b>${e(x.section === 'hero' ? 'Первый экран' : x.section === 'cta' ? 'Регистрация' : x.title || secTitle(x.section))}</b></label></li>`).join('')}</ol></div>` : ''}
       ${pack.fields.map((f, i) => pkWidget(f, i)).join('')}`;
     act = `<button class="pill ghost" id="pkBack">Назад</button><button class="pill grad" id="pkNext">${st.id === 'check' ? 'Собрать страницу' : 'Дальше'}</button>`;
   }
@@ -435,7 +435,8 @@ const STORY = {'event.what': 'Гость не поймёт, что это за �
 const BAR_SEC = [[/мне ли|для кого|подойд|не для меня/i, 'for_whom'], [/спикер|выступ|эксперт/i, 'speakers'], [/дорог|цен|стоим|платн/i, 'price_includes'],
   [/времен|занят|долго|программ/i, 'program'], [/польз|зачем|что получ|смысл/i, 'value'], [/далеко|добира|где/i, 'faq']];
 const barSec = b => { const pl = (PK.plan || []).find(x => x.closes && x.closes.toLowerCase() === b.toLowerCase()); if (pl) return pl.section; const m = BAR_SEC.find(([rx]) => rx.test(b)); return m ? m[1] : 'faq'; };
-const secDone = k => { const v = PK.data['content.' + k]; return !pkEmpty(v) && !(v && v.skip) && !(PK.plan && STAGES[PK.at].id === 'check' && (PK.plan.find(x => x.section === k) || {}).off); };
+const secDone = k => { const v = PK.data['content.' + k], pl = PK.plan && STAGES[PK.at].id === 'check' && PK.plan.find(x => x.section === k);
+  if (pl) return !pl.off && !(v && v.skip); return !pkEmpty(v) && !(v && v.skip); };
 /* раздела, который снимает барьер, нет в шаге «Содержание» — добавить поле; в плане он появится сам */
 const SEC_FIELD = {for_whom: {type: 'text', long: true, label: 'Кому подойдёт и почему?'}, value: {type: 'list', columns: ['Что получите'], label: 'Что гость унесёт с собой?'},
   program: {type: 'list', columns: ['Время', 'Тема'], label: 'Программа'}, speakers: {type: 'list', columns: ['Имя', 'Должность'], label: 'Кто выступает?'},
@@ -443,7 +444,10 @@ const SEC_FIELD = {for_whom: {type: 'text', long: true, label: 'Кому под�
 const pkAddSec = (n, k) => { const p = PK.packs[n]; if (!p || !k || !SEC_FIELD[k] || p.fields.some(f => f.key === 'content.' + k)) return; const own = p.fields.findIndex(f => f.key === 'content.own');
   p.fields.splice(own < 0 ? p.fields.length : own, 0, pkField({key: 'content.' + k, skip: ['dontknow', 'none'], ...SEC_FIELD[k]})); };
 /* план на шаге «Проверка»: разделы, на которые ответили позже, добавляются перед регистрацией */
-const pkPlanSync = () => { const S = PK; if (!S.plan) return; Object.keys(SEC_NAME).forEach(k => { if (secDone(k) && !S.plan.some(x => x.section === k)) S.plan.splice(S.plan.length - 1, 0, {section: k, title: SEC_NAME[k], closes: ''}); }); };
+/* разделы — любые ключи content.* из ответов: и стандартные, и предложенные моделью */
+const secKeys = () => Object.keys(PK.data).filter(k => k.startsWith('content.')).map(k => k.slice(8));
+const secTitle = k => SEC_NAME[k] && k !== 'own' ? SEC_NAME[k] : ((PK.packs.flatMap(p => p ? p.fields : []).find(f => f.key === 'content.' + k) || {}).label || k).replace(/\?$/, '');
+const pkPlanSync = () => { const S = PK; if (!S.plan) return; secKeys().forEach(k => { if (secDone(k) && !S.plan.some(x => x.section === k)) S.plan.splice(S.plan.length - 1, 0, {section: k, title: secTitle(k), closes: ''}); }); };
 /* сообщения над формой — путь гостя, а не состояние полей: ошибка — гость застрянет; рекомендация — засомневается; хорошо — сомнение снято.
    Порядок — по пути гостя: узнал → понял, ему ли → выбрал → зарегистрировался. Тап — к полю или к шагу */
 const pkNotes = () => { const S = PK, pack = pkCur(), st = STAGES[S.at].id, L = [];
@@ -514,8 +518,9 @@ const pkNext = async () => { const S = PK; pkRead();
   S.at = n; S.wait = false; pkSave(); chat(); scrollTo(0, 0); };
 /* план: от модели; нет — по разделам, у которых есть ответ */
 const pkPlan = raw => { const D = PK.data, has = k => !pkEmpty(D['content.' + k]) && !(D['content.' + k] || {}).skip;
-  let L = (Array.isArray(raw) ? raw : []).filter(x => x && SEC_ROLE[x.section]).map(x => ({section: x.section, title: String(x.title || ''), closes: String(x.closes || '')}));
-  if (!L.some(x => x.section !== 'hero' && x.section !== 'cta')) L = Object.keys(SEC_NAME).filter(has).map(k => ({section: k, title: SEC_NAME[k], closes: ''}));
+  /* план модели — любые разделы, в том числе свои; без title свой раздел не показать */
+  let L = (Array.isArray(raw) ? raw : []).filter(x => x && typeof x.section === 'string' && x.section.trim()).map(x => ({section: x.section.replace(/^content\./, '').trim(), title: String(x.title || SEC_NAME[x.section] || ''), closes: String(x.closes || '')})).filter(x => x.title || x.section === 'hero' || x.section === 'cta');
+  if (!L.some(x => x.section !== 'hero' && x.section !== 'cta')) L = secKeys().filter(has).map(k => ({section: k, title: secTitle(k), closes: ''}));
   L = L.filter(x => x.section !== 'hero' && x.section !== 'cta');
   return [{section: 'hero'}, ...L, {section: 'cta'}]; };
 /* сборка: один запрос; роли — по разделу; шаблоны и правила — код; укладка — если не влезло; потом превью */
