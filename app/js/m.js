@@ -157,13 +157,31 @@ const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D || !I0.built) r
     if (live(b)) out.push({level: 'error', text, label: text, block: b, guest: 1}); }
   return out; };
 const guestErr = p => report(p).checks.filter(c => c.guest);
+/* шкала готовности: блокеры (гость застрянет) и вопросы гостя по весу для решения прийти. Конверсию не обещает — только сколько барьеров страница снимает */
+const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, price_includes: 1, place_how: 1};
+const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, что получит', program: 'Гость не знает, что будет', speakers: 'Гость не знает, кто выступает', price_includes: 'Гость не поймёт, за что платит', place_how: 'Гость не знает, как добраться'};
+const RLV = {stuck: 'Гость застрянет', doubt: 'Гость сомневается', ready: 'Гость готов записаться'};
+const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
+  const blk = p && p.intake && p.intake.built ? guestChecks(p).map(c => ({text: c.text, block: c.block})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2]}));
+  const has = k => D.answers.some(a => a.k === k && pkLines(a).length);
+  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && f.format === 'Онлайн') && !(k === 'price_includes' && !(+f.price > 0)));
+  const tot = ks.reduce((s, k) => s + RQ[k], 0), got = ks.filter(has).reduce((s, k) => s + RQ[k], 0);
+  const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
+  const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
+  return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
+const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
+/* виджет в шапке: шкала и подпись; на странице — это кнопка «Поделиться» */
+const syncScore = () => { const o = document.getElementById('eOut'); if (!o || !A.page) return; o.outerHTML = scoreBtn(ready(A.page.intake && A.page.intake.D, A.page), 'eOut'); document.getElementById('eOut').onclick = exportView; };
+const scoreBtn = (r, id, label = 'Поделиться') => r ? `<button class="nv-share sc sc-${r.lv}" id="${id}" title="${e(r.tip)}">${scoreBar(r)}<span class="sc-t">${RLV[r.lv]}</span>${label ? `<b>${label}</b>` : ''}</button>` : `<button class="nv-share" id="${id}">${label || 'Поделиться'}</button>`;
 const sc = () => G.scenario(A.page.scenario);
 const roleName = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
 /* замечание блока — в его названии рядом с номером и ролью; видно, когда блок выделен */
-const blockNote = (b, p, T = A.mode === 'note') => { const R = report(p).rows, pick = l => (l.find(x => x.b === b) || {}).text || '';
+const blockNote = () => '';
+const blockNote0 = (b, p, T = A.mode === 'note') => { const R = report(p).rows, pick = l => (l.find(x => x.b === b) || {}).text || '';
   return T ? pick(R.stop) || pick(R.rule) : pick(R.stop) || pick(R.rule) || pick(R.fit); };
 /* подсказки модели и рекомендации по блоку — плашкой прямо под блоком, в обоих режимах: видно без выбора блока */
-const tipPlate = (b, p) => { const H = report(p).rows.hint.filter(x => x.b === b), GE = guestErr(p).filter(c => c.block === b);
+const tipPlate = () => '';
+const tipPlate1 = (b, p) => { const H = report(p).rows.hint.filter(x => x.b === b), GE = guestErr(p).filter(c => c.block === b);
   const ge = GE.length ? `<div class="tips" data-tips="${e(b.id)}">${GE.map(c => `<div class="tip err"><span class="tip-t">${e(c.text)}</span><button class="pill sm" data-reopen>Править ответы</button></div>`).join('')}</div>` : '';
   if (!H.length) return ge; return ge + tipPlate0(b, p, H); };
 const tipPlate0 = (b, p, H) => {
@@ -183,7 +201,7 @@ const repick = b => { if (b.tplLock) return; const r = G.rank(b, A.page)[0]; b.t
 const verdict = b => {
   const t = G.tpl(b.tpl); if (!t) return {txt: 'Шаблон не подобран', bad: true};
   const r = G.score(b, t, A.page), tier = r.tier || 0;
-  return {txt: (G.TIERS[tier] || 'Подходит') + (!G.isLive(t) ? ', нужен дизайн' : ''), bad: tier >= 2 || !G.isLive(t)};
+  return {txt: G.TIERS[tier] || 'Подходит', bad: tier >= 2};
 };
 let saveT = null;
 /* история правок страницы: снимок на каждое сохранение, серия быстрых правок — один шаг */
@@ -307,13 +325,13 @@ const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').match
 const render = () => { A.view === 'home' ? home() : A.view === 'chat' ? chat() : A.view === 'lib' ? libView() : editor(); };
 const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
-  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = A.page.blocks.length ? 'page' : 'note'; } }
+  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = A.page.blocks.length ? 'prev' : 'note'; } }
   location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
   document.body.classList.toggle('shell', A.view === 'edit'); render(); appear(); scrollTo(0, 0);
 };
 
 /* 1. Главная: прошлые страницы сеткой обложек и одна кнопка «Создать» — разговор с моделью, сценарий «Свободный» */
-const cover = p => { const b = p.blocks.find(x => x.role === 'hero') || p.blocks[0];
+const cover = p => { const b = p.blocks.find(x => x.role === 'hero') || p.blocks[0]; if (p.draft) return `<div class="tl-empty">${e(p.name)}</div>`;
   if (!b) return `<div class="tl-empty">${e((p.text || p.name).slice(0, 60))}</div>`;
   return `<div class="tl-pv">${blockHTML(b, p, undefined, true)}</div>`; };
 const seed = async () => {
@@ -326,14 +344,16 @@ const seed = async () => {
 const home = async () => {
   const raw = await G.store.list();
   for (const x of raw) if (x.guide) await G.store.del(x.id); /* старая инструкция-страница */
-  for (const x of raw) if (!x.blocks.length && !String(x.text || '').trim()) await G.store.del(x.id); /* пустые страницы без текста — их создали и бросили */
-  const pages = raw.filter(x => x.blocks.length && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
+  /* старый черновик из браузера — страницей-черновиком в списке */
+  const od = G.ls.get('intakeDraft', null); if (od && od.D) { const d = {...G.newPage(String(od.D.facts.what || 'Новая страница').slice(0, 80), 'free', od.text || ''), draft: 1, intake: {text: od.text || '', D: od.D}}; await G.store.put(d); raw.push(d); G.ls.set('intakeDraft', null); }
+  for (const x of raw) if (!x.blocks.length && !x.draft && !String(x.text || '').trim()) await G.store.del(x.id); /* пустые страницы без текста — их создали и бросили */
+  const pages = raw.filter(x => (x.blocks.length || x.draft) && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
   $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Настройки">${I.menu}</button></header>
-    <main class="home">${(d => d && (d.D || String(d.text || '').trim()) ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.D && d.D.facts.what) || d.text || 'новая страница').slice(0, 60))}</b><small>Продолжить</small></button>` : '')(G.ls.get('intakeDraft', null))}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${e(p.name)}</span></button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
+    <main class="home">${(d => d && (d.D || String(d.text || '').trim()) ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.D && d.D.facts.what) || d.text || 'новая страница').slice(0, 60))}</b><small>Продолжить</small></button>` : '')(G.ls.get('intakeDraft', null) && !G.ls.get('intakeDraft', null).D ? G.ls.get('intakeDraft', null) : null)}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${p.draft ? '<i class="tl-b">Ответы</i>' : ''}${e(p.name)}</span>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
       : empty('Здесь пока нет страниц', 'Расскажите, какая страница нужна, — Гриди задаст пару вопросов и соберёт её.', [['new', 'Создать', true]])}</main>
     <div class="dock"><button class="pill grad wide" id="hNew">Создать</button></div>`;
   $app.querySelectorAll('.tl').forEach(c => { let t = null;
-    c.onclick = () => { if (c.dataset.held) { delete c.dataset.held; return; } go('edit', c.dataset.id); };
+    c.onclick = () => { if (c.dataset.held) { delete c.dataset.held; return; } const pg = pages.find(x => x.id === c.dataset.id); if (pg && pg.draft) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } go('edit', c.dataset.id); };
     c.addEventListener('pointerdown', () => { t = setTimeout(() => { c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }, 480); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => clearTimeout(t)));
     c.addEventListener('contextmenu', ev => { ev.preventDefault(); c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }); });
@@ -361,7 +381,16 @@ const FSTORY = {what: 'Гость не поймёт, что это за собы
 const MONTHS = 'января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря';
 let PK = null;
 const pkUid = () => Math.random().toString(36).slice(2, 9);
-const pkSave = () => { if (PK) G.ls.set('intakeDraft', {...PK, wait: ''}); };
+let pkT = null;
+const pkSave = () => { const S = PK; if (!S) return; if (!S.D) { G.ls.set('intakeDraft', {text: S.text}); return; }
+  if (!S.page) S.page = G.uid('p'); G.ls.set('intakeDraft', null); pkScoreSync();
+  clearTimeout(pkT); pkT = setTimeout(async () => { let p = await G.store.get(S.page);
+    if (!p) p = {...G.newPage('', 'free', ''), id: S.page, draft: 1};
+    if (p.draft) p.name = String(S.D.facts.what || 'Новая страница').slice(0, 80);
+    p.intake = {...(p.intake || {}), text: S.text, D: S.D}; p.text = p.text || S.text; await G.store.put(p); }, 300); };
+/* шкала в шапке экрана ответов: блокер — к замечаниям, иначе к вопросам гостя */
+const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = scoreBtn(ready(PK.D, null), 'cSc', ''); pkScoreBind(); };
+const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o) return; o.onclick = () => { const t = document.querySelector(ready(PK.D, null).blk.length ? '.pk-notes' : '#pkAsks') || document.querySelector('.pk-notes'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); }; };
 const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 /* ответ модели → к схеме; неизвестный вид — свой вопрос */
 /* цена — число рублей строкой: 0 — бесплатно; пусто — не знаем */
@@ -388,8 +417,8 @@ const pkIssues = D => { const f = D.facts, L = [];
   if (D.left.some(x => !x.done && x.reason !== 'internal')) L.push(['rec', 'Часть материала никуда не попала — решите, нужна ли она гостю', 'pkLeft']);
   return L; };
 const chat = () => {
-  if (!PK) { const d = G.ls.get('intakeDraft', null); PK = d && d.D ? {...d, wait: ''} : {text: '', D: null, wait: ''}; }
-  const S = PK, H = `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${S.D ? 'Что узнает гость' : 'Новая страница'}</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
+  if (!PK) { const d = G.ls.get('intakeDraft', null); PK = {text: (d && d.text) || '', D: null, wait: ''}; }
+  const S = PK, H = `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${S.D ? 'Что узнает гость' : 'Новая страница'}</b></div>${S.D && !S.wait ? scoreBtn(ready(S.D, null), 'cSc', '') : ''}<button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
   if (S.wait) { $app.innerHTML = `${H}<main class="ch cr"><div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}<small id="pkSec"></small></p></div></main>`;
     const sec = $app.querySelector('#pkSec'), t0 = Date.now(), tm = setInterval(() => { if (!sec.isConnected) return clearInterval(tm); sec.textContent = ' · ' + Math.round((Date.now() - t0) / 1000) + ' с'; }, 1000);
     $app.querySelector('#cBack').onclick = () => { PK = null; go('home'); }; $app.querySelector('#cMenu').onclick = settings; return; }
@@ -399,7 +428,7 @@ const chat = () => {
     const m = $app.querySelector('#pkMat'); m.oninput = () => { S.text = m.value; pkSave(); };
     $app.querySelector('#cBack').onclick = () => { PK = null; G.ls.set('intakeDraft', null); go('home'); }; $app.querySelector('#cMenu').onclick = settings;
     $app.querySelector('#pkGo').onclick = pkIntake; return; }
-  pkAnswers(H);
+  pkAnswers(H); pkScoreBind();
 };
 /* запрос 1: разбор материалов. Модель не ответила — черновик из кода: материал целиком одним ответом, факты пустые */
 const pkIntake = async () => { const S = PK; if (!S.text.trim()) { $app.querySelector('#pkMat').focus(); return; }
@@ -430,7 +459,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     ${D.answers.map((a, i) => `<div class="cr-card pk-ans" id="a-${a.id}"><div class="pk-ah"><input class="pk-q" data-q="${i}" value="${e(a.q)}" aria-label="Вопрос гостя"><button class="ib pk-ai" data-ai="${i}" aria-label="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}" title="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}">${sd('Ai', I.ai)}</button><button class="ib" data-del="${i}" aria-label="Удалить">${I.x}</button></div>
       <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="${a.k === 'next' ? 'Текст баннера. Последней строкой — [кнопка] Подпись | ссылка' : 'Ответ. Если пунктов несколько — по строке на пункт'}">${e(a.lines.join('\n'))}</textarea>
       <small class="pk-src">${a.from === 'draft' ? 'Черновик модели' : a.from === 'materials' ? 'Из ваших материалов' : 'Добавлено вами'}</small></div>`).join('')}
-    <div class="cr-card"><b class="cr-qq">Что ещё спросит гость?</b><p class="hint">Нажмите — добавим вопрос, останется ответить</p>
+    <div class="cr-card" id="pkAsks"><b class="cr-qq">Что ещё спросит гость?</b><p class="hint">Нажмите — добавим вопрос, останется ответить</p>
       <div class="chips">${asks.map((a, i) => `<button class="chip" data-ask="${i}">${e(a.q)}</button>`).join('')}<button class="chip morech" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '+ Ещё вопросы'}</button></div></div>
     <button class="pk-add" id="pkOwn">+ Свой вопрос</button>
     ${D.left.some(x => !x.done) ? `<p class="pk-sub" id="pkLeft">Не вошло</p>${D.left.map((x, i) => x.done ? '' : `<div class="cr-card pk-left"><div class="pk-ah"><b>${x.reason === 'internal' ? 'Внутреннее — не для гостей' : 'Не нашлось, к какому вопросу'}</b><button class="ib" data-lout="${i}" aria-label="Убрать">${I.x}</button></div><p>${e(x.text)}</p>${x.reason === 'internal' ? '' : `<button class="chip" data-lin="${i}">Добавить как ответ</button>`}</div>`).join('')}` : ''}
@@ -501,10 +530,8 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if ((b.shape === 'people' || b.shape === 'time') && items > n) return false;
     if (/в материалах|не указан|нет данных|уточняется у организатор/i.test(t)) return false; return true; };
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
-  const act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
-  const rec = /запись/i.test(act), metaLine = [rec ? (f.when ? 'Запись от ' + f.when : 'Запись') : f.when || 'Дата скоро', rec ? '' : f.time, ...meta.line, f.format === 'Онлайн' ? 'Онлайн' : f.place, pkPriceText(f.price)].filter(Boolean).join(' · ');
-  const hero = [`[h1] ${f.what || 'Мероприятие'}`, metaLine, (j && String(j.subtitle || '').trim()) || meta.who, `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n');
-  const ct = j && String(j.cta_title || '').trim(), cta = [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : 'Ждём вас'}`, `[кнопка] ${act}${f.link ? ' | ' + f.link : ''}`].join('\n');
+  const sub = (j && String(j.subtitle || '').trim()) || '', ctT = (j && String(j.cta_title || '').trim()) || '';
+  const H0 = pkHero(f, meta, sub), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT);
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
   /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
@@ -512,15 +539,46 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     const rest = L.filter(l => l !== btn && '[кнопка] ' + l !== btn); return [`[h2] ${rest[0] || 'Что ещё полезного'}`, ...rest.slice(1), btn || ''].filter(Boolean).join('\n'); };
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
   p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
-  p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D};
+  p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT}; p.look = {anim: {type: 'auto', trig: 'scroll'}};
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
-  let note = miss.length ? 'Гость застрянет: ' + miss.map(x => x[1].replace(/^Гость /, '').toLowerCase()).join('; ') + '. Перед публикацией дополните ответы.' : '';
+  let note = miss.length ? `Страница собрана · гость застрянет в ${G.num(miss.length, 'месте', 'местах', 'местах')} — что дополнить, видно в «Поделиться»` : '';
   if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit', p.blocks.filter(b => b.role !== 'hero' && b.role !== 'cta' && !bans.includes(b)).map(b => b.id)); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
-  G.autoImages(p); p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b.text])); PK = null; G.ls.set('intakeDraft', null);
-  location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = 'prev'; done(p, note); };
-/* вернуться к ответам страницы: пересобирает страницу из них (ручные правки текста блоков при пересборке не сохраняются) */
-const pkReopen = p => { PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id}; go('chat'); };
+  /* пересборка: оформление, картинки и закреплённые шаблоны остаются; блок, поправленный руками, не перезаписывается — если его ответы изменились, автор решит сам */
+  const sigOf = b => JSON.stringify((b.aids || []).map(id => (D.answers.find(a => a.id === id) || {}).lines || []));
+  const old = S.page ? await G.store.get(S.page) : null, oi = old && old.intake; let fresh = 0;
+  if (old && old.blocks && old.blocks.length) { p.created = old.created || p.created; p.look = old.look || p.look; const keyOf = x => x.role === 'hero' || x.role === 'cta' ? x.role : JSON.stringify(x.aids || []);
+    p.blocks = p.blocks.map(nb => { const ob = old.blocks.find(x => keyOf(x) === keyOf(nb)); if (!ob) return nb;
+      if (ob.look) nb.look = ob.look; if (ob.images) nb.images = ob.images; if (ob.tplLock) { nb.tpl = ob.tpl; nb.tplLock = true; }
+      const manual = oi && oi.built && oi.built[ob.id] !== undefined && oi.built[ob.id] !== ob.text && nb.role !== 'hero' && nb.role !== 'cta';
+      if (!manual) return nb; const k = {...nb, text: ob.text, tpl: ob.tpl, tplLock: ob.tplLock, values: ob.values, _gen: nb.text};
+      if ((oi.sig || {})[ob.id] !== sigOf(nb)) { k.fresh = nb.text; fresh++; } return k; }); }
+  if (fresh) note = (note ? note + '. ' : '') + `Ответы изменились в ${G.num(fresh, 'блоке', 'блоках', 'блоках')}, которые вы правили руками — решите, обновлять ли их`;
+  G.autoImages(p); p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b._gen !== undefined ? b._gen : b.text])); p.intake.sig = Object.fromEntries(p.blocks.map(b => [b.id, sigOf(b)])); p.blocks.forEach(b => delete b._gen);
+  PK = null; G.ls.set('intakeDraft', null);
+  location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = fresh ? 'page' : 'prev'; done(p, note); };
+/* первый экран и регистрация — кодом из «Главного»: правка фактов меняет страницу сразу, без модели. «Сейчас» меняет кнопку и строку с датой */
+const STATES = ['Идёт набор', 'Мест нет', 'Перенесли', 'Прошло'];
+const pkHero = (f, meta, sub) => { const st = f.state || ''; let act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
+  if (st === 'Мест нет') { act = 'Узнать о следующем'; href = '#cta'; }
+  if (st === 'Прошло') { act = f.link && /запис|трансляц|смотреть/i.test(f.action) ? 'Смотреть запись' : 'Узнать о следующем'; href = act === 'Смотреть запись' ? f.link : '#cta'; }
+  const rec = /запись/i.test(act), when = f.when;
+  const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
+  const line = [date, rec || st === 'Прошло' ? '' : f.time, ...((meta && meta.line) || []), f.format === 'Онлайн' ? 'Онлайн' : f.place, st === 'Прошло' ? '' : pkPriceText(f.price), st === 'Мест нет' ? 'Мест нет' : ''].filter(Boolean).join(' · ');
+  return {act, hero: [`[h1] ${f.what || 'Мероприятие'}`, line, sub || (meta && meta.who), `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n')}; };
+const pkCta = (f, act, ct) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${act !== 'Узнать о следующем' && f.link ? ' | ' + f.link : ''}`].join('\n');
+/* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
+const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub), cta = pkCta(f, H0.act, I0.ctaTitle);
+  const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');
+  if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
+  if (f.what && !p.nameOwn) p.name = String(f.what).slice(0, 80); };
+/* ответ изменился, а блок правили руками — плашка в режиме правки */
+const freshPlate = b => b.fresh ? `<div class="tips"><div class="tip"><span class="tip-t">Ответ изменился — обновить блок?</span><button class="pill sm" data-fresh="${e(b.id)}">Обновить</button><button class="pill sm ghost" data-keep="${e(b.id)}">Оставить</button></div></div>` : '';
+const bindFresh = main => { const p = A.page;
+  main.querySelectorAll('[data-fresh]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.fresh); b.text = b.fresh; delete b.fresh; b.values = null; b.tplLock = false; repick(b); if (p.intake) p.intake.built[b.id] = b.text; save(); editor(); });
+  main.querySelectorAll('[data-keep]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.keep); delete b.fresh; save(); editor(); }); };
+/* вернуться к ответам страницы: «Собрать» пересоберёт её, правленные руками блоки останутся */
+const pkReopen = p => { G.store.put(p); PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id}; go('chat'); };
 
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
 const delAsk = p => { if (!p) return;
@@ -631,19 +689,19 @@ const editor = () => {
   if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking');
   const sc0 = document.getElementById('eMain'), y0 = sc0 ? sc0.scrollTop : 0, p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), v = b && verdict(b);
   const miss = p.blocks.length ? report(p).count : 0;
-  const title = `<b>${e(p.name)}</b><small>${e(sc().name)}${(n => n ? ' · ' + (n < 1000 ? n + ' знаков' : (n / 1000).toFixed(1).replace('.0', '') + 'k знаков') : '')(G.len(p.blocks.map(x => x.text).join('')))}</small>`;
+  const title = p.intake && p.intake.D ? `<b>${e(p.name)}</b><small>${e([p.intake.D.facts.when, p.intake.D.facts.state].filter(Boolean).join(' · ') || 'Страница')}</small>` : `<b>${e(p.name)}</b><small>${e(sc().name)}${(n => n ? ' · ' + (n < 1000 ? n + ' знаков' : (n / 1000).toFixed(1).replace('.0', '') + 'k знаков') : '')(G.len(p.blocks.map(x => x.text).join('')))}</small>`;
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
-    <div class="nv-pg"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}</button>
+    <div class="nv-pg${A.mode === 'prev' ? ' pv-mode' : ''}"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}</button>
       <i class="nv-div" aria-hidden="true"></i><button class="ib nv-ib" id="eUndo" aria-label="Отменить" title="Отменить · Ctrl+Z" ${H.past.length ? '' : 'disabled'}>${sd('RotateCcw', I.back)}</button><button class="ib nv-ib ${H.fut.length ? '' : 'nv-hide'}" id="eRedo" aria-label="Вернуть" title="Вернуть · Ctrl+Shift+Z" ${H.fut.length ? '' : 'disabled'}>${sd('RotateCw', I.back)}</button></div>
     <span class="grow"></span>
-    ${p.blocks.length ? `<div class="nv-modes" role="tablist" aria-label="Режим"><button data-nm="note" class="${A.mode === 'note' ? 'on' : ''}" aria-label="Текст" title="Текст: смысл и структура">${sd('Text', I.note)}</button><button data-nm="page" class="${A.mode === 'page' ? 'on' : ''}" aria-label="Шаблоны" title="Шаблоны: дизайн">${I.grid}</button><button data-nm="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-label="Превью" title="Превью: как на сайте">${sd('Eye', I.eye)}</button></div>
-    <button class="nv-share" id="eOut" title="Проверка и выгрузка">Поделиться${miss ? `<span class="badge ${report(p).grade.level}">${miss}</span>` : ''}</button>` : `<button class="ib round" id="eTune" aria-label="Настройки страницы">${I.tune}</button>`}</header>
+    ${p.blocks.length ? `<button class="pill sm nv-edit ${A.mode === 'prev' ? '' : 'on'}" id="eEdit">${A.mode === 'prev' ? 'Редактировать' : 'Готово'}</button>
+    ${scoreBtn(ready(p.intake && p.intake.D, p), 'eOut')}` : `<button class="ib round" id="eTune" aria-label="Настройки страницы">${I.tune}</button>`}</header>
     <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (!A.sel) pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); fmtSync(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
-  $app.querySelectorAll('[data-nm]').forEach(x => x.onclick = () => { const m = x.dataset.nm; if (A.mode === m) return; setMode(m); });
+  const ee = $app.querySelector('#eEdit'); if (ee) ee.onclick = () => setMode(A.mode === 'prev' ? 'page' : 'prev');
   $app.querySelector('#eUndo').onclick = () => histGo(-1); $app.querySelector('#eRedo').onclick = () => histGo(1);
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
@@ -664,18 +722,27 @@ const setMode = m => { if (m === 'prev') { A.sel = null; A.mode = 'prev'; save()
   if (keep) { A.sel = keep; A.jump = keep; } else { A.jump = top && top.dataset.id; A.jumpTop = true; }
   editor(); appear(); };
 /* док: в «Шаблонах» — подписанные свойства (ИИ, Шаблоны, Картинки, Анимации, Цвет), в «Тексте» — ИИ и действия абзаца */
-const DOCK = [['ai', 'ИИ', () => sd('Ai', I.ai)], ['tpl', 'Шаблоны', () => sd('CardstackHoriz', I.grid)], ['img', 'Картинки', () => sd('PictureCopy', I.img)], ['anim', 'Анимации', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)]];
+/* тулбар выбранного блока — в порядке того, как часто им пользуются; без выбора — то, что меняется у всей страницы */
+const DOCK_B = [['text', 'Текст', () => sd('Text', I.note)], ['img', 'Картинка', () => sd('PictureCopy', I.img)], ['tpl', 'Шаблон', () => sd('CardstackHoriz', I.grid)], ['anim', 'Анимация', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
+const DOCK_P = [['anim', 'Анимации', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
+/* удалить блок: ответы, из которых он собран, уходят в «Не вошло» — вопрос гостя снова в чипсах, шкала честно падает */
+const delBlock = b => { const p = A.page, i = p.blocks.indexOf(b); if (i < 0) return; p.blocks.splice(i, 1);
+  const D = p.intake && p.intake.D; let back = 0;
+  if (D && (b.aids || []).length) { D.answers = D.answers.filter(a => { if (!b.aids.includes(a.id)) return true; if (pkLines(a).length) { D.left.push({text: `${a.q} ${pkLines(a).join(' ')}`, reason: 'unclear'}); back++; } return false; }); }
+  A.sel = null; save(); editor(); toast(back ? 'Блок удалён — ответ лежит в «Не вошло», вопрос гостя снова в подсказках' : 'Блок удалён'); };
 const island = () => {
   const p = A.page, dock = $app.querySelector('#eDockMain'); if (!dock) return;
   document.body.classList.toggle('has-sel', !!A.sel);
   if (A.mode === 'page') {
     const b = A.sel && p.blocks.find(x => x.id === A.sel), slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
     dock.dataset.ndk = '';
-    dock.innerHTML = `<nav class="nvd" aria-label="${b ? 'Блок' : 'Страница'}">${DOCK.filter(([k]) => k !== 'tpl' || b).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
+    dock.innerHTML = `<nav class="nvd" aria-label="${b ? 'Блок' : 'Страница'}">${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
       if (k === 'ai') return aiSheet();
       if (k === 'tpl') return catalog();
-      return propSheet(k); };
+      if (k === 'text' && b) return textSheet(b);
+      if (k === 'img' && b) return imageSheet(b);
+      return propSheet(k, b ? 'block' : 'page'); };
     return; }
   if (A.mode === 'note') return noteDock();
   if (!dock.querySelector('#eSw')) dock.innerHTML = '<div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div>';
@@ -717,7 +784,7 @@ const preview = (p = A.page, shared = null, host = null) => {
     <div class="pvn-stage"><div class="pvn-dev"><iframe title="Прототип Нави" src="navi.html?embed"></iframe></div><button class="pvh" id="pvH" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — во всю ширину"></button></div>`;
   if (host) { host.innerHTML = ''; host.appendChild(el);
     /* над превью — на чём гость застрянет; клик по строке — к блоку, кнопка — назад к ответам */
-    const GX = guestErr(p); if (GX.length) { const g = document.createElement('div'); g.className = 'pv-guest';
+    const GX = []; if (GX.length) { const g = document.createElement('div'); g.className = 'pv-guest';
       g.innerHTML = `<b>Гость застрянет · ${GX.length}</b>${GX.map(c => `<button class="pvg-r" data-go="${e(c.block.id)}">${e(c.text)}<small>блок ${p.blocks.indexOf(c.block) + 1}</small></button>`).join('')}<button class="pill sm pri" data-reopen>Править ответы</button>`;
       el.prepend(g); g.querySelector('[data-reopen]').onclick = () => pkReopen(p);
       g.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { A.mode = 'page'; A.sel = x.dataset.go; A.jump = x.dataset.go; A.jumpTop = true; editor(); }); } } else { document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140}); }
@@ -733,7 +800,7 @@ const preview = (p = A.page, shared = null, host = null) => {
     box.style.width = w + 'px'; box.style.height = h + 'px'; box.style.transform = k < 1 ? `scale(${k})` : '';
     const wl = el.querySelector('#pvW'); if (wl) wl.textContent = w + ' px';
     const hd = el.querySelector('#pvH'); if (hd) { const br = box.getBoundingClientRect(), sr = stage.getBoundingClientRect(); hd.style.left = Math.min(br.right - sr.left + 6, stage.clientWidth - 16) + 'px'; } };
-  const send = () => { strip(); try { fr.contentWindow.postMessage(JSON.parse(JSON.stringify(naviPayload(p, !!host)).replace(/@(дата|время|тип|чтение)(?![а-яё])/g, (m, k) => mtVal(k, p).replace(/"/g, '\\"'))), '*'); } catch (err) {} setTimeout(strip, 400); };
+  const send = () => { strip(); try { fr.contentWindow.postMessage(JSON.parse(JSON.stringify(naviPayload(p, false)).replace(/@(дата|время|тип|чтение)(?![а-яё])/g, (m, k) => mtVal(k, p).replace(/"/g, '\\"'))), '*'); } catch (err) {} setTimeout(strip, 400); };
   const onMsg = ev => { if (ev.source === fr.contentWindow && ev.data && ev.data.type === 'navi:ready') send(); };
   addEventListener('message', onMsg); fr.addEventListener('load', () => setTimeout(send, 200));
   let rt = null; const onRes = () => { clearTimeout(rt); rt = setTimeout(fit, 150); };
@@ -753,7 +820,34 @@ const preview = (p = A.page, shared = null, host = null) => {
 };
 
 /* настройки страницы: название и сценарий */
-const pageSettings = () => {
+/* настройки страницы из «Создать»: название, «Главное», что сейчас с событием, действия со страницей */
+const pageSettingsI = () => { const p = A.page, D = p.intake.D, f = {...D.facts};
+  const F = (k, label, ph, wide, type) => `<label class="${wide ? 'wide' : ''}">${label}<input class="in" data-fk="${k}" ${type ? `type="${type}" inputmode="numeric" min="0" step="100"` : ''} value="${e(f[k] || '')}" placeholder="${e(ph)}"></label>`;
+  const chips = (k, list) => `<span class="chips">${list.map(x => `<button class="chip ${(f[k] || (k === 'state' ? 'Идёт набор' : '')) === x ? 'on' : ''}" data-ch="${k}" data-v="${e(x)}">${e(x)}</button>`).join('')}</span>`;
+  const s = sheet('', {cls: 'tall'});
+  const draw = () => { s.set(`<div class="sh-h"><h2>Страница</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+    <div class="sh-b"><label class="lbl" for="psName">Название</label><input class="in" id="psName" value="${e(p.name)}">
+      <p class="lbl">Главное</p><div class="pk-facts">
+        ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
+        <label>Формат${chips('format', ['Офлайн', 'Онлайн'])}</label>${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
+        <label class="wide">Что должен сделать гость${chips('action', [...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])])}</label>
+        ${F('link', 'Ссылка', 'https://…', 1)}${F('price', 'Цена, ₽ (0 — бесплатно)', '0', 0, 'number')}</div>
+      <p class="lbl">Сейчас</p>${chips('state', STATES)}<p class="hint">Меняет кнопку и строку с датой на первом экране.</p>
+      <div class="list" style="margin-top:12px"><button class="row ic" id="psAns">${I.note}<span><b>Править ответы</b><small>Что узнает гость. После правки — «Собрать страницу»</small></span></button>
+        <button class="row ic" id="psRe">${I.ai}<span><b>Пересобрать</b><small>Заново написать текст из ответов. Блоки, которые вы правили, останутся</small></span></button>
+        <button class="row ic" id="psDup">${I.page}<span><b>Дублировать</b><small>Те же ответы — для события в другой день или городе</small></span></button>
+        <button class="row ic danger" id="psDel">${I.trash}<b>Удалить</b></button></div></div>
+    <div class="sh-f"><button class="pill pri wide" id="psOk">Готово</button></div>`);
+    s.$$('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.dataset.fk === 'price' ? pkPrice(x.value) : x.value.trim(); });
+    s.$$('[data-ch]').forEach(x => x.onclick = () => { f.name = s.$('#psName').value; f[x.dataset.ch] = x.dataset.ch === 'state' && x.dataset.v === 'Идёт набор' ? '' : x.dataset.v; const nm = f.name; delete f.name; draw(); s.$('#psName').value = nm; });
+    const apply = () => { const nm = s.$('#psName').value.trim(); if (nm && nm !== p.name) { p.name = nm; p.nameOwn = 1; } D.facts = {...D.facts, ...f}; pkFacts(p); G.autoPick(p); save(); };
+    s.$('#psOk').onclick = () => { apply(); s.close(true); editor(); };
+    s.$('#psAns').onclick = () => { apply(); s.close(true); pkReopen(p); };
+    s.$('#psRe').onclick = async () => { apply(); await G.store.put(p); s.close(true); PK = {text: p.intake.text, D: G.clone(D), wait: '', page: p.id}; A.view = 'chat'; pkBuild(); };
+    s.$('#psDup').onclick = async () => { apply(); const n = {...G.clone(p), id: G.uid('p'), name: p.name + ' (копия)', created: Date.now(), updated: Date.now()}; delete n.nameOwn; await G.store.put(n); s.close(true); await go('edit', n.id); pageSettings(); toast('Копия создана — поменяйте дату или место'); };
+    s.$('#psDel').onclick = () => { s.close(true); delAsk(p); }; };
+  draw(); };
+const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.intake.built) return pageSettingsI();
   const p = A.page, all = G.lib.all('scenarios');
   const s = sheet(`<div class="sh-h"><h2>Страница</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><label class="lbl" for="psName">Название</label><input class="in" id="psName" value="${e(p.name)}">
@@ -851,6 +945,7 @@ const notes = () => {
   main.querySelectorAll('[data-nba]').forEach(x => x.onmousedown = ev => ev.preventDefault()); bindMedia(main);
   main.querySelectorAll('[data-nba]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.id), i = p.blocks.indexOf(b), k = x.dataset.nba;
     if (k === 'more') return blockMenu(b.id);
+    if (k === 'del') return delBlock(b);
     if (k === 'add') return addSheet(i + 1);
     const j = i + (k === 'up' ? -1 : 1); p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); A.jump = b.id; editor(); });
   main.addEventListener('focusin', ev => { if (A.sel && ev.target.closest('.ed')) unselect(); });
@@ -1062,7 +1157,7 @@ const blockMenu = id => {
     if (T) { unselect(); render(); const ed = $app.querySelector(`.ed[data-id="${nb.id}"]`); if (ed) { ed.scrollIntoView({block: 'center'}); caretTo(ed.firstChild, 0); } }
     else { A.sel = nb.id; A.jump = nb.id; render(); } };
   s.$('#bmNewU').onclick = () => ins(0); s.$('#bmNewD').onclick = () => ins(1);
-  s.$('#bmDel').onclick = () => sure(s.$('#bmDel'), 'Удалить вместе с текстом', () => { p.blocks.splice(i, 1); save(); s.close(); A.sel = null; render(); });
+  s.$('#bmDel').onclick = () => { s.close(); delBlock(b); };
   const mg = s.$('#bmMerge'); if (mg) mg.onclick = () => { const pr0 = p.blocks[i - 1]; pr0.text = [pr0.text, b.text].filter(Boolean).join('\n'); pr0.tips = [...(pr0.tips || []), ...(b.tips || [])]; pr0.tplLock = false; pr0.values = null; p.blocks.splice(i, 1); repick(pr0); save(); s.close(true); A.sel = pr0.id; render(); toast('Блоки объединены'); };
   const au = s.$('#bmAuto'); if (au) au.onclick = () => { b.tplLock = false; b.tpl = null; b.values = null; repick(b); save(); s.close(); redrawBlock(b); toast('Шаблон подобран заново'); };
 };
@@ -1093,11 +1188,11 @@ const blockHTML0 = (b, p, t, bare) => {
 /* 2в. Страница: тот же текст в шаблонах */
 const canvas = () => {
   const p = A.page, main = $app.querySelector('#eMain'), iss = report(p).byBlock;
-  main.innerHTML = `<div class="cv">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''} ${iss[b.id] ? 'warn' : ''} ${iss[b.id] && noteLv(b, p) === 'stop' ? 'lv-stop' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${tipPlate(b, p)}`).join('')}${tipPlate(null, p)}${addChips()}</div>`;
+  main.innerHTML = `<div class="cv">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}${tipPlate(null, p)}${addChips()}</div>`;
   main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) unselect(); };
-  bindAdd(main); bindTips(main);
+  bindAdd(main); bindTips(main); bindFresh(main);
 };
 let cat = null;
 const BK = () => A.mode === 'note' ? '.nb' : '.cb';
@@ -1120,7 +1215,7 @@ const placeSel = () => { if (!selEl || !selEl.isConnected || !A.sel) return; con
   selEl.style.top = Math.round(y - host.top) + 'px'; };
 const unselect = () => { A.sel = null; $app.querySelectorAll('.nvb').forEach(x => x.remove()); $app.querySelectorAll('.nv-tag').forEach(x => { x.classList.remove('nv-tag'); x.onclick = null; x.querySelectorAll('.nv-warn').forEach(y => y.remove()); }); if (selEl) { selEl.remove(); selEl = null; } document.body.classList.remove('picking'); const ea = $app.querySelector('#eAct'); if (ea) ea.innerHTML = ''; $app.querySelectorAll('.cb.sel,.nb.sel').forEach(x => x.classList.remove('sel')); if (cat) { const h = cat; cat = null; h.close(true); } if (A.view === 'edit' && A.page && A.page.blocks.length) island(); };
 const redrawBlock = b => { if (A.mode === 'note') { const id = A.sel; notes(); if (id) select(id); const bd = $app.querySelector('#eOut .badge'), r = report(A.page); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; } return; } const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
-  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); el.classList.toggle('warn', !!r.byBlock[b.id]);
+  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); syncScore();
   const nx = el.nextElementSibling; if (nx && nx.classList.contains('tips')) nx.remove(); el.insertAdjacentHTML('afterend', tipPlate(b, A.page)); bindTips(el.parentElement);
   const bd = $app.querySelector('#eOut .badge'); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; }
   if (A.sel === b.id) selBar(); };
@@ -1191,7 +1286,7 @@ const rhythmBg = (b, p) => { const pl = p.look || {}, r = pl.rhythm; if (!r || r
   if (r === 'accent') return b.role === 'hero' || G.isCta(b) ? {hue: base.hue, step: '900'} : pl.bg || null;
   if (r === 'up' || r === 'down') { const n = Math.max(1, p.blocks.length - 1), k = Math.round((r === 'up' ? i : n - i) / n * (TONE.length - 1)); return {hue: base.hue, step: TONE[k]}; } };
 const lookOf = (b, p) => { const pl = (p && p.look) || {}, bl = (b && b.look) || {}, rb = p ? rhythmBg(b, p) : undefined;
-  const a = animOf(bl.anim) || animOf(pl.anim) || {type: 'none'}; return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: {type: a.type, trig: 'scroll'}}; };
+  const a0 = animOf(bl.anim) || animOf(pl.anim) || {type: 'none'}, a = a0.type === 'auto' ? {type: !b ? 'fade' : b.role === 'hero' ? 'fade' : b.role === 'program' || b.role === 'steps' ? 'left' : G.isCta(b) ? 'zoom' : 'up'} : a0; return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: {type: a.type, trig: 'scroll'}}; };
 const tones = bg => { if (!bg) return null; const c = PAL.c[bg.hue]; if (!c) return null; const k = PAL.steps.indexOf(bg.step); if (k < 0) return null; const dark = k >= 9;
   return {bg: c[k], ink: dark ? c[0] : c[13], mute: dark ? c[4] : c[10], fill: dark ? c[k >= 12 ? k - 2 : k + 2] : c[k <= 3 ? k + 3 : k - 3], dark}; };
 const lookAttr = (b, p) => { const l = lookOf(b, p), t = tones(l.bg); return `${t ? `style="--lk-bg:${t.bg};--lk-ink:${t.ink};--lk-mute:${t.mute};--lk-fill:${t.fill}"` : ''} ${l.anim.type !== 'none' ? `data-anim="${l.anim.type}" data-trig="${l.anim.trig}"` : ''}`; };
@@ -1212,7 +1307,7 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 [data-trig=hover][data-anim=fade]:hover :is(${ANI_EL}){opacity:.75}[data-trig=hover][data-anim=up]:hover :is(${ANI_EL}){transform:translateY(-8px)}[data-trig=hover][data-anim=left]:hover :is(${ANI_EL}){transform:translateX(8px)}[data-trig=hover][data-anim=zoom]:hover :is(${ANI_EL}){transform:scale(1.04)}
 @media (prefers-reduced-motion:reduce){[data-anim] *{animation:none!important;transition:none!important}}`;
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
-const ANIMS = [['none', 'Без анимации'], ['fade', 'Появление'], ['up', 'Снизу'], ['left', 'Слева'], ['zoom', 'Увеличение']];
+const ANIMS = [['auto', 'Авто'], ['none', 'Без анимации'], ['fade', 'Появление'], ['up', 'Снизу'], ['left', 'Слева'], ['zoom', 'Увеличение']];
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
 const propSheet = (k, scope) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
@@ -1230,13 +1325,15 @@ const propSheet = (k, scope) => {
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
     if (k === 'anim') { const own = b ? animOf(b.look && b.look.anim) : animOf(p.look && p.look.anim), a = own || lookOf(b, p).anim;
       body = `<p class="lbl">Анимация</p>${`<div class="opts" id="aType">${ANIMS.map(([v, n]) => `<button class="${a.type === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
-        <p class="hint">Элементы блока появляются при прокрутке, фон остаётся на месте. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
+        <p class="hint">«Авто» — по роли блока: первый экран проявляется, программа выезжает слева, карточки поднимаются, регистрация увеличивается. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="aOff" ${own ? '' : 'disabled'}>Как у страницы</button>` : '<button class="pill sm" id="aAll">Сбросить у всех</button>'}</div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
-      body = `<p class="lbl">Цвет · ${hue ? PAL_LBL[hue] : 'нет'}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
+      const Q = [['none', 'Без фона', null], ['light', 'Светлый', {hue: 'gray', step: '50'}], ['accent', 'Акцент', {hue: 'green', step: '150'}], ['dark', 'Тёмный', {hue: 'gray', step: '900'}]], qOn = q => q[2] ? !!l && l.hue === q[2].hue && l.step === q[2].step : !l;
+      body = `<p class="lbl">Фон</p><div class="opts" id="cQ">${Q.map(q => `<button class="${qOn(q) ? 'on' : ''}" data-q="${q[0]}">${q[1]}</button>`).join('')}</div>
+        <details class="more-c" ${l && !Q.some(q => q[2] && qOn(q)) ? 'open' : ''}><summary>Другие цвета</summary><p class="lbl">Цвет · ${hue ? PAL_LBL[hue] : 'нет'}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
         <p class="lbl">Тон${step ? ' · токен ' + step : ''}</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'токен ' + st]), step)}
         <p class="hint">Цвета — токены палитры. На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
-        ${b ? '' : `<p class="lbl">Ритм</p><div class="opts" id="cRh">${RHYTHM.map(([v, n]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
+        </details>${b ? '' : `<p class="lbl">Ритм</p><div class="opts" id="cRh">${RHYTHM.map(([v, n]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Как у страницы</button>` : '<button class="pill sm" id="cAll">Сбросить у всех</button>'}</div>`; }
     s.set(head() + body + '</div>');
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
@@ -1252,6 +1349,7 @@ const propSheet = (k, scope) => {
     s.$$('#cHue button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: x.dataset.v, step: cur ? cur.step : '150'}); });
     s.$$('#cStep button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: cur ? cur.hue : 'gray', step: x.dataset.v}); });
     s.$$('#cRh button').forEach(x => x.onclick = () => setLook('rhythm', x.dataset.v));
+    s.$$('#cQ button').forEach(x => x.onclick = () => setLook('bg', {light: {hue: 'gray', step: '50'}, accent: {hue: 'green', step: '150'}, dark: {hue: 'gray', step: '900'}}[x.dataset.q] || null));
     const cO = s.$('#cOff'); if (cO) cO.onclick = () => setLook('bg', null);
     const cA = s.$('#cAll'); if (cA) cA.onclick = () => { p.blocks.forEach(x => { if (x.look) x.look.bg = null; }); p.look = {...(p.look || {}), rhythm: 'none'}; setLook('bg', null); toast('Цвет и ритм сброшены у всех блоков'); };
   };
@@ -1389,7 +1487,7 @@ const warnSheet = b => { const p = A.page, i = p.blocks.indexOf(b), note = block
 const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel); island(); $app.querySelectorAll('.nvb').forEach(x => x.remove()); if (!b) return;
   const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const i = p.blocks.indexOf(b);
   const bar = document.createElement('div'); bar.className = 'nvb'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', `Блок ${i + 1}`);
-  bar.innerHTML = [['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['add', sd('Plus', I.plus), 'Добавить ниже'], ['more', sd('DotsHorizontal', I.dots), 'Ещё']]
+  bar.innerHTML = [['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['add', sd('Plus', I.plus), 'Добавить ниже'], ['del', sd('Trash', I.trash), 'Удалить блок'], ['more', sd('DotsHorizontal', I.dots), 'Ещё']]
     .map(([k, ic, n, dis]) => `<button data-a="${k}" aria-label="${n}" title="${n}" ${dis ? 'disabled' : ''}>${ic}</button>`).join('');
   el.appendChild(bar);
   const tag = el.querySelector('.bn'); if (tag) { const cs = getComputedStyle(tag); bar.style.top = cs.top; bar.style.transform = cs.transform === 'none' ? '' : cs.transform; }
@@ -1399,6 +1497,7 @@ const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel);
     tag.onclick = ev => { ev.stopPropagation(); if (ev.target.closest('.nv-warn')) return warnSheet(b); roleSheet(b); }; }
   bar.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a) return; ev.stopPropagation(); const k = a.dataset.a;
     if (k === 'more') return blockMenu(b.id);
+    if (k === 'del') return delBlock(b);
     if (k === 'add') { const nb = G.newBlock(defRole(), ''); p.blocks.splice(i + 1, 0, nb); save(); return toText(nb); }
     const M = document.getElementById('eMain'), y0 = el.getBoundingClientRect().top, j = i + (k === 'up' ? -1 : 1);
     p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas();
@@ -1452,16 +1551,16 @@ const roleSheet = b => { const p = A.page, roles = roleList(), own = (sc().roles
 const catalog = () => {
   const p = A.page, b = p.blocks.find(x => x.id === A.sel); if (!b) return;
   const i = p.blocks.indexOf(b); let ranked = [], types = [];
-  const rerank = () => { ranked = G.rank(b, p); types = []; ranked.forEach(r => { const t = tplLabel(r.t).type; if (!types.includes(t)) types.push(t); }); };
+  const rerank = () => { ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; types = []; ranked.forEach(r => { const t = tplLabel(r.t).type; if (!types.includes(t)) types.push(t); }); };
   rerank();
   /* подходящих нет — открыть категорию текущего шаблона, а не пустой экран */
   const tab0 = () => ranked.some(r => (r.tier || 0) <= 1) || !b.tpl || !G.tpl(b.tpl) ? 'fit' : tplLabel(G.tpl(b.tpl)).type;
   let tab = tab0();
   /* карточка: превью, название и одна метка; параметры шаблона и что поменять — во всплывающей подсказке */
   const card = r => { const l = tplLabel(r.t), w = why(r), tier = r.tier || 0, bad = tier >= 2, live = G.isLive(r.t);
-    const tag = !live ? 'Нужен дизайн' : G.TIERS[tier], tip = [l.name, l.sub, tier ? G.TIERS[tier] + (w ? ': ' + w : '') : '', !live ? 'шаблона нет в админке' : ''].filter(Boolean).join(' · ');
+    const tag = G.TIERS[tier], tip = [l.name, l.sub, tier ? G.TIERS[tier] + (w ? ': ' + w : '') : ''].filter(Boolean).join(' · ');
     return `<button class="tc ${r.t.id === b.tpl ? 'on' : ''} ${bad ? 'dim' : ''}" data-t="${e(r.t.id)}" title="${e(tip)}"><div class="tc-pv">${blockHTML(b, p, r.t, true)}${r.t.id === b.tpl ? `<i class="tc-ok">${I.check}</i>` : ''}</div>
-      <span class="tc-n">${e(l.name)}</span><span class="tc-v ${bad || !live ? 'bad' : ''} ${!tier && live ? 'ok' : ''}">${e(tag)}</span></button>`; };
+      <span class="tc-n">${e(l.name)}</span><span class="tc-v ${bad ? 'bad' : ''} ${!tier ? 'ok' : ''}">${e(tag)}</span></button>`; };
   const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked.filter(r => tplLabel(r.t).type === tab);
   const draw = () => { const L = list();
     cat.set(`<div class="sh-h"><div><h2>Шаблон · ${i + 1}. ${e(roleName(b))}</h2><p class="sub">${ranked.length} шаблонов${b.tplLock ? ' · выбран вручную' : ''}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Сбросить выбор</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
@@ -1557,61 +1656,33 @@ const textSheet = b => {
   setTimeout(() => caretTo(ed.lastElementChild, ed.lastElementChild.textContent.length), 120);
 };
 
-/* 3. Выгрузка — по важности, цветом готовности: красное (ошибки, Нави, лимиты, структура) → оранжевое (данные, дизайн) → рекомендации.
-   Нажатие на строку — открыть этот блок на странице. */
+/* 3. «Поделиться»: шкала готовности, на чём гость застрянет и в чём сомневается, три способа передать. Технических ошибок автор не видит: шаблоны и лимиты — забота сборки */
 const exportView = () => {
-  const p = A.page; G.autoPick(p); p.dismissed = p.dismissed || [];
+  const p = A.page; G.autoPick(p);
   const el = document.createElement('div'); el.className = 'pv ex';
-  const draw = () => { const r = report(p), R = r.rows, g = r.grade, num = b => b ? (p.blocks.indexOf(b) + 1) + '. ' + roleName(b) : 'Страница';
-    const nums = list => list.map(x => p.blocks.indexOf(x.b) + 1).join(', ');
-    const row = (x, extra = '') => `<div class="xr ${x.b ? 'go' : ''}" ${x.b ? `data-go="${e(x.b.id)}" role="button" tabindex="0"` : ''}><div class="xr-t"><span class="mono">${e(num(x.b))}</span>${e(x.text)}</div>${extra ? `<span class="xr-a">${extra}</span>` : ''}</div>`;
-    const sum = (title, sub, go, btn) => `<div class="xr sum go" data-go="${e(go)}" role="button" tabindex="0"><div class="xr-t"><b>${e(title)}</b><small>${e(sub)}</small></div>${btn ? `<span class="xr-a">${btn}</span>` : ''}</div>`;
-    const plan = G.fixPlan(p), canAll = plan.code || plan.model.length || R.page.some(x => g.pageFix(x.c) === 'add');
-    const st = {red: ['Есть ошибки', 'Лимиты, структура или правила — поправьте, чтобы страница собралась как задумано'],
-      orange: ['Не хватает данных', 'Ссылки, картинки, иконки или шаблоны — добавьте, и страница готова'],
-      recs: ['Остались рекомендации', 'Примените или скройте — тогда страница готова'],
-      green: ['Готово к выгрузке', 'Всё закрыто']}[g.level];
-    const GX = guestErr(p);
-    const redN = g.red.length + g.lim.length + g.struct.length, orN = g.data.length + g.des.length;
-    el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Выгрузка</b><small>${e(sc().name)}</small></div></header>
+  const draw = () => { const r = ready(p.intake && p.intake.D, p), stuck = r && r.blk.length;
+    const nb = b => b ? `блок ${p.blocks.indexOf(b) + 1}` : '';
+    el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Поделиться</b><small>${e(p.name)}</small></div></header>
       <main class="ex-b">
-        <div class="xs ${g.level}"><b>${st[0]}</b><small>${st[1]}</small></div>
-        ${redN ? `<p class="lbl err">Ошибки · ${redN}</p><div class="xrs red">
-          ${g.red.map(x => row(x, x.kind === 'page' && g.pageFix(x.c) ? `<button class="pill sm pri" data-pf="${R.page.indexOf(R.page.find(y => y.c === x.c))}">${g.pageFix(x.c) === 'add' ? 'Добавить' : 'Поправить'}</button>` : '')).join('')}
-          ${g.lim.length ? sum('Текст длиннее лимита', `${G.num(g.lim.length, 'блок', 'блока', 'блоков')}: ${nums(g.lim)}`, g.lim[0].b.id, '<button class="pill sm pri" data-lim>Поправить</button>') : ''}
-          ${g.struct.map(x => row(x)).join('')}</div>` : ''}
-        ${orN ? `<p class="lbl warn">Не хватает данных · ${orN}</p><div class="xrs orange">${g.data.map(x => row(x)).join('')}
-          ${g.des.length ? sum('Нужен дизайн блоков', `${G.num(g.des.length, 'блок', 'блока', 'блоков')}: ${nums(g.des)} — шаблона нет в админке, ТЗ в архиве`, g.des[0].b.id) : ''}</div>` : ''}
-        ${GX.length ? `<p class="lbl err">Гость застрянет · ${GX.length}</p><div class="xrs red">${GX.map(c => `<div class="xr"><div class="xr-t"><b>${e(c.text)}</b><small>Блок ${p.blocks.indexOf(c.block) + 1} · ${e(roleName(c.block))}</small></div></div>`).join('')}</div>
-          <div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>` : ''}
+        ${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>
+          ${r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map(x => `<div class="xr go" ${x.block ? `data-go="${e(x.block.id)}"` : ''} role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.block ? `<small>${nb(x.block)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
+          ${r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map(x => `<div class="xr go" data-ans role="button" tabindex="0"><div class="xr-t">${e(x.text)}<small>ответьте на «${e(x.q)}»</small></div></div>`).join('')}</div>` : ''}
+          ${r.blk.length || r.miss.length ? '<div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>' : ''}` : ''}
         <p class="lbl">Передать</p>
-        <div class="list"><button class="row" id="xLink"><b>Ссылка на превью</b><small>Откроется страница как у читателя и кнопка «Открыть в Гриди». Со сценарием, шаблонами и иконками; картинки — только в архиве</small></button>
-          <button class="row" id="xShare"><b>Текстом в чат</b><small>Чтобы править текст в чате. Вставка в Гриди собирает ту же страницу; свой сценарий и шаблоны — только по ссылке</small></button>
+        <div class="list"><button class="row" id="xLink"><b>Ссылка на превью</b><small>Откроется страница как у гостя и кнопка «Открыть в Гриди» — коллега получит свою копию</small></button>
           <button class="row" id="xPdf"><b>PDF на согласование</b><small>Схема страницы в новой вкладке — сохраните её в PDF через печать</small></button>
-          <button class="row${GX.length ? ' off' : ''}" id="xZip" ${GX.length ? 'aria-disabled="true"' : ''}><b>Архив для вёрстки</b><small>${GX.length ? 'Сначала закройте то, на чём гость застрянет. ' : ''}Текст по полям, схема, картинки, ТЗ на картинки с именами слотов</small></button></div>
-      </main>
-      ${canAll ? `<div class="dock"><div class="fixall"><button class="pill grad wide" id="xFix">Поправить всё</button></div></div>` : ''}`;
+          <button class="row${stuck ? ' off' : ''}" id="xZip" ${stuck ? 'aria-disabled="true"' : ''}><b>Архив для вёрстки</b><small>${stuck ? 'Соберётся, когда гостю хватит данных' : 'Текст по полям, схема, картинки, ТЗ на картинки'}</small></button></div>
+      </main>`;
     el.querySelector('#xX').onclick = close;
-    el.querySelectorAll('[data-hide]').forEach(x => x.onclick = ev => { ev.stopPropagation(); p.dismissed.push(g.recs[+x.dataset.hide].text); save(); draw(); });
-    el.querySelectorAll('[data-go]').forEach(x => { x.onclick = ev => { if (ev.target.closest('button')) return; goTo(x.dataset.go); }; x.onkeydown = ev => { if (ev.key === 'Enter') goTo(x.dataset.go); }; });
-    const lb = el.querySelector('[data-lim]'); if (lb) lb.onclick = async ev => { ev.stopPropagation();
-      try { const ids = g.lim.map(x => x.b.id).filter(id => G.adaptable(p.blocks.find(b => b.id === id), G.prompt('fix'), p)); const n = await G.runAdapt(p, 'fix', ids); if (n) g.lim.forEach(x => repick(x.b)); save(); draw(); } catch (err) { if (err.message !== 'cancel') toast(err.message); } };
-    el.querySelectorAll('[data-pf]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const c = R.page[+x.dataset.pf].c;
-      if (g.pageFix(c) === 'add') { p.blocks.push(G.newBlock(c.fix.addRole, '')); toast('Блок добавлен в конец — заполните его текстом'); } else G.fixByCode(p); save(); draw(); });
+    el.querySelectorAll('[data-go]').forEach(x => { x.onclick = () => goTo(x.dataset.go); x.onkeydown = ev => { if (ev.key === 'Enter') goTo(x.dataset.go); }; });
+    const ans = () => { shut(); save(); pkReopen(p); };
+    el.querySelectorAll('[data-ans]').forEach(x => x.onclick = ans); const xa = el.querySelector('#xAns'); if (xa) xa.onclick = ans;
     el.querySelector('#xLink').onclick = async () => { try { const u = await G.pageLink(p);
-        if (u.length <= G.LINK_MAX) { await G.copy(u); toast(`Ссылка скопирована · ${(u.length / 1000).toFixed(1)} тыс. знаков`); }
+        if (u.length <= G.LINK_MAX) { await G.copy(u); toast('Ссылка на превью скопирована'); }
         else toast(`Страница длинная: ссылка ${(u.length / 1000).toFixed(1)} тыс. знаков, в сообщение влезает до 4. Передайте архив`); } catch (err) { toast(err.message); } };
-    el.querySelector('#xShare').onclick = async () => { const t = shareText(p); if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) { try { await navigator.share({title: p.name, text: t}); return; } catch (err) { if (err.name === 'AbortError') return; } } await G.copy(t); toast('Текст страницы скопирован — вставьте в чат'); };
     el.querySelector('#xPdf').onclick = () => { G.openWire(p, true); };
-    const xa = el.querySelector('#xAns'); if (xa) xa.onclick = () => { shut(); pkReopen(p); };
-    el.querySelector('#xZip').onclick = async () => { if (GX.length) return toast('Архив соберётся, когда гостю хватит данных: ' + GX[0].text.toLowerCase()); try { await G.doExport(p); } catch (err) { toast(err.message); } };
-    const fx = el.querySelector('#xFix'); if (fx) fx.onclick = async () => {
-      try { const adds = R.page.filter(x => g.pageFix(x.c) === 'add'); adds.forEach(x => p.blocks.push(G.newBlock(x.c.fix.addRole, '')));
-        const res = await G.runFix(p); G.autoPick(p); save(); draw();
-        toast(`Поправлено: ${res.byCode + res.byModel + adds.length}${(res.notes || []).length ? ' · модель: ' + res.notes[0] : ''}`);
-      } catch (err) { if (err.message !== 'cancel') toast(err.message); } };
+    el.querySelector('#xZip').onclick = async () => { if (stuck) return toast('Архив соберётся, когда гостю хватит данных: ' + r.blk[0].text.toLowerCase()); try { await G.doExport(p); } catch (err) { toast(err.message); } };
   };
-  /* закрыть выгрузку — одна перерисовка; переход — сразу к блоку в «Шаблонах», блок выделен и вверху экрана */
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
   const close = () => { shut(); editor(); };
   const goTo = id => { if (!p.blocks.some(b => b.id === id)) return; shut(); A.mode = 'page'; A.sel = id; A.jump = id; A.jumpTop = true; editor(); };
