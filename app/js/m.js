@@ -371,7 +371,8 @@ const pkNew = () => ({at: -1, materials: '', packs: [], data: {}, touched: {}, p
 const pkSave = () => { if (PK) G.ls.set('packDraft', {...PK, wait: false}); };
 const pkEmpty = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !v.skip && !Object.values(v).some(x => x != null && x !== '' && x !== false));
 /* поле, которое прислала модель, — к схеме: неизвестный тип → строка, лишнее — прочь */
-const pkSplit = x => (Array.isArray(x) ? x : x == null ? [] : [x]).flatMap(o => String(o).split(/\s*[,;\n]\s*/)).map(o => o.trim()).filter(Boolean);
+/* «A,B,C» без пробела после запятой — список, слипшийся в строку; «мне ли, это» с пробелом — фраза, её не режем */
+const pkSplit = x => (Array.isArray(x) ? x : x == null ? [] : [x]).flatMap(o => String(o).split(/,(?=\S)|\s*;\s*|\n/)).map(o => o.trim()).filter(Boolean);
 const pkField = f => { const t = FTYPES.includes(f.type) ? f.type : 'text';
   /* модель иногда шлёт варианты одной строкой через запятую — разбиваем; у выбора одного — одно значение */
   if (t === 'choice') { f = {...f, options: pkSplit(f.options)}; if (f.value != null) f.value = f.multi ? pkSplit(f.value) : pkSplit(f.value)[0] || ''; }
@@ -384,6 +385,7 @@ const chat = () => {
   const S = PK, st = S.at >= 0 ? STAGES[S.at] : null, pack = pkCur();
   const prog = `<ol class="pk-prog">${STAGES.map((x, i) => `<li class="${i < S.at ? 'done' : i === S.at ? 'on' : ''}"><button ${i < S.at && !S.wait ? '' : 'disabled'} data-go="${i}">${e(x.title)}</button></li>`).join('')}</ol>`;
   let body, act;
+  if (st && st.id === 'check' && !S.wait) pkPlanSync();
   if (S.wait) { body = `<div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}<small id="pkSec"></small></p></div>`; act = ''; }
   else if (S.at < 0) {
     body = `<p class="cr-q">Расскажите о мероприятии: вставьте всё, что есть — бриф, письмо, программу, ссылку. Если пока только идея — опишите её парой фраз.</p>
@@ -391,7 +393,7 @@ const chat = () => {
     act = `<button class="pill grad wide" id="pkNext">Дальше</button>`;
   } else {
     body = `<p class="cr-q">${e(pack.say || '')}</p>${pkNotes()}
-      ${st.id === 'check' && S.plan ? `<div class="cr-card"><b class="cr-qq">План страницы</b><ol class="pk-plan">${S.plan.map((x, i) => `<li class="${x.off ? 'off' : ''}"><label><input type="checkbox" data-pl="${i}" ${x.off || x.section === 'hero' || x.section === 'cta' ? '' : 'checked'} ${x.section === 'hero' || x.section === 'cta' ? 'checked disabled' : ''}> <b>${e(x.title || SEC_NAME[x.section] || (x.section === 'hero' ? 'Первый экран' : x.section === 'cta' ? 'Регистрация' : x.section))}</b>${x.closes ? `<small>снимает: ${e(x.closes)}</small>` : ''}</label></li>`).join('')}</ol></div>` : ''}
+      ${st.id === 'check' && S.plan ? `<div class="cr-card"><b class="cr-qq">План страницы</b><ol class="pk-plan">${S.plan.map((x, i) => `<li class="${x.off ? 'off' : ''}"><label><input type="checkbox" data-pl="${i}" ${x.off || x.section === 'hero' || x.section === 'cta' ? '' : 'checked'} ${x.section === 'hero' || x.section === 'cta' ? 'checked disabled' : ''}> <b>${e(x.title || SEC_NAME[x.section] || (x.section === 'hero' ? 'Первый экран' : x.section === 'cta' ? 'Регистрация' : x.section))}</b></label></li>`).join('')}</ol></div>` : ''}
       ${pack.fields.map((f, i) => pkWidget(f, i)).join('')}`;
     act = `<button class="pill ghost" id="pkBack">Назад</button><button class="pill grad" id="pkNext">${st.id === 'check' ? 'Собрать страницу' : 'Дальше'}</button>`;
   }
@@ -425,14 +427,37 @@ const pkWidget = (f, i) => { const S = PK, v = S.data[f.key], sk = v && v.skip, 
     ${sk ? `<p class="hint">${e(SKIP_L[sk])}</p>` : w}${f.skip.length ? `<div class="pk-skip">${f.skip.map(k => `<button class="pill sm ghost ${sk === k ? 'on' : ''}" data-sk="${i}" data-v="${k}">${SKIP_L[k]}</button>`).join('')}</div>` : ''}</div>`; };
 /* сообщения над формой: ошибки — что не заполнено; рекомендации — что вписала модель или взято из материалов и ещё не проверено,
    на что ответили «не знаю». Тап — к полю */
-const pkNotes = () => { const S = PK, pack = pkCur(), L = [];
-  if (pack.stale) L.push(['rec', 'Вы поменяли ответы раньше — проверьте эту пачку.', '']);
-  pack.fields.filter(f => (S.errs || []).includes(f.key)).forEach(f => L.push(['err', `Заполните «${f.label}»`, f.key]));
-  /* непроверенное — по одному сообщению на источник: из материалов и черновики модели */
+/* что будет с гостем, если обязательного нет: стабильные фразы кода, не модели */
+const STORY = {'event.what': 'Гость не поймёт, что это за событие', 'event.when': 'Гость не поймёт, когда событие, и не сможет его запланировать',
+  'event.place': 'Гость не узнает, куда прийти', 'event.price': 'Гость не поймёт, платно ли это, и может уйти',
+  'event.action': 'Гость захочет прийти, но не найдёт, как зарегистрироваться', 'guest.who': 'Непонятно, для кого страница: гость не узнает в ней себя'};
+/* барьер → раздел, который его снимает; свои барьеры — по плану модели */
+const BAR_SEC = [[/мне ли|для кого|подойд|не для меня/i, 'for_whom'], [/спикер|выступ|эксперт/i, 'speakers'], [/дорог|цен|стоим|платн/i, 'price_includes'],
+  [/времен|занят|долго|программ/i, 'program'], [/польз|зачем|что получ|смысл/i, 'value'], [/далеко|добира|где/i, 'faq']];
+const barSec = b => { const pl = (PK.plan || []).find(x => x.closes && x.closes.toLowerCase() === b.toLowerCase()); if (pl) return pl.section; const m = BAR_SEC.find(([rx]) => rx.test(b)); return m ? m[1] : 'faq'; };
+const secDone = k => { const v = PK.data['content.' + k]; return !pkEmpty(v) && !(v && v.skip) && !(PK.plan && STAGES[PK.at].id === 'check' && (PK.plan.find(x => x.section === k) || {}).off); };
+/* раздела, который снимает барьер, нет в шаге «Содержание» — добавить поле; в плане он появится сам */
+const SEC_FIELD = {for_whom: {type: 'text', long: true, label: 'Кому подойдёт и почему?'}, value: {type: 'list', columns: ['Что получите'], label: 'Что гость унесёт с собой?'},
+  program: {type: 'list', columns: ['Время', 'Тема'], label: 'Программа'}, speakers: {type: 'list', columns: ['Имя', 'Должность'], label: 'Кто выступает?'},
+  price_includes: {type: 'text', long: true, label: 'Что входит в цену?'}, faq: {type: 'list', columns: ['Вопрос', 'Ответ'], label: 'Частые вопросы'}};
+const pkAddSec = (n, k) => { const p = PK.packs[n]; if (!p || !k || !SEC_FIELD[k] || p.fields.some(f => f.key === 'content.' + k)) return; const own = p.fields.findIndex(f => f.key === 'content.own');
+  p.fields.splice(own < 0 ? p.fields.length : own, 0, pkField({key: 'content.' + k, skip: ['dontknow', 'none'], ...SEC_FIELD[k]})); };
+/* план на шаге «Проверка»: разделы, на которые ответили позже, добавляются перед регистрацией */
+const pkPlanSync = () => { const S = PK; if (!S.plan) return; Object.keys(SEC_NAME).forEach(k => { if (secDone(k) && !S.plan.some(x => x.section === k)) S.plan.splice(S.plan.length - 1, 0, {section: k, title: SEC_NAME[k], closes: ''}); }); };
+/* сообщения над формой — путь гостя, а не состояние полей: ошибка — гость застрянет; рекомендация — засомневается; хорошо — сомнение снято.
+   Порядок — по пути гостя: узнал → понял, ему ли → выбрал → зарегистрировался. Тап — к полю или к шагу */
+const pkNotes = () => { const S = PK, pack = pkCur(), st = STAGES[S.at].id, L = [];
+  if (pack.stale) L.push(['rec', 'Вы поменяли ответы на прошлом шаге — проверьте этот.', '']);
+  pack.fields.filter(f => (S.errs || []).includes(f.key)).forEach(f => L.push(['err', STORY[f.key] || `Без ответа на «${f.label.replace(/\?$/, '')}» гость застрянет`, f.key]));
+  const bars = Array.isArray(S.data['guest.barriers']) ? S.data['guest.barriers'] : [];
+  if (st === 'content' || st === 'check') bars.forEach(b => { const k = barSec(b), name = SEC_NAME[k] || k, f = pack.fields.find(x => x.key === 'content.' + k);
+    if (secDone(k)) { if (st === 'check') L.push(['ok', `Сомнение «${b}» снимает раздел «${(S.plan && (S.plan.find(x => x.section === k) || {}).title) || name}»`, '']); }
+    else L.push(['rec', `Гость подумает: «${b}». Ответьте в разделе «${name}»`, f ? f.key : '@2:' + k]); });
   ['materials', 'model'].forEach(src => { const fs = pack.fields.filter(f => { const v = S.data[f.key]; return f.from === src && !S.touched[f.key] && !pkEmpty(v) && !(v && v.skip); });
-    if (fs.length) L.push(['rec', (src === 'materials' ? 'Проверьте, что взято из ваших материалов: ' : 'Это черновик — поправьте под себя: ') + fs.map(f => `«${f.label.replace(/\?$/, '')}»`).join(', '), fs[0].key]); });
-  if (STAGES[S.at].id === 'check') Object.entries(S.data).filter(([, v]) => v && v.skip === 'dontknow').forEach(([k]) => { const f = S.packs.flatMap(p => p ? p.fields : []).find(x => x.key === k); if (f) L.push(['rec', `Без ответа на «${f.label}» страница будет слабее`, '']); });
-  return L.length ? `<div class="pk-notes">${L.map(([lv, t, k]) => `<button class="pk-note ${lv}" ${k ? `data-to="${e(k)}"` : 'disabled'}><b>${lv === 'err' ? 'Ошибка' : 'Рекомендация'}</b>${e(t)}</button>`).join('')}</div>` : ''; };
+    if (fs.length) L.push(['chk', (src === 'materials' ? 'Это взято из ваших материалов — проверьте: ' : 'Это мы предположили за вас — проверьте: ') + fs.map(f => `«${f.label.replace(/\?$/, '')}»`).join(', '), fs[0].key]); });
+  if (st === 'check') Object.entries(S.data).filter(([k, v]) => v && v.skip === 'dontknow' && !k.startsWith('guest.')).forEach(([k]) => { const f = S.packs.flatMap(p => p ? p.fields : []).find(x => x.key === k); if (f) L.push(['rec', `Без ответа на «${f.label.replace(/\?$/, '')}» гостю будет сложнее решиться`, '']); });
+  const ord = {err: 0, rec: 1, chk: 2, ok: 3}; L.sort((x, y) => ord[x[0]] - ord[y[0]]);
+  return L.length ? `<div class="pk-notes">${L.map(([lv, t, k]) => `<button class="pk-note ${lv}" ${k ? `data-to="${e(k)}"` : 'disabled'}><b>${({err: 'Гость застрянет', rec: 'Гость засомневается', chk: 'Проверьте', ok: 'Хорошо'})[lv]}</b>${e(t)}</button>`).join('')}</div>` : ''; };
 /* значения формы → PK.data */
 const pkRead = () => { const S = PK; if (!S || S.at < 0 || S.wait) return; const pack = pkCur(); if (!pack) return;
   pack.fields.forEach((f, i) => { const v = S.data[f.key]; if (v && v.skip) return; const q = s0 => [...$app.querySelectorAll(`[${s0}="${i}"]`)];
@@ -445,7 +470,7 @@ const pkRead = () => { const S = PK; if (!S || S.at < 0 || S.wait) return; const
     else if (f.type === 'choice') { const o = q('data-oth')[0]; if (o && o.value.trim()) { const t = o.value.trim(); S.data[f.key] = f.multi ? [...new Set([...(Array.isArray(v) ? v : []), t])] : t; o.value = ''; } } }); };
 const pkBind = () => { const S = PK, pack = pkCur(); if (!pack) return; const F = i => pack.fields[+i], set = (f, v) => { S.data[f.key] = v; S.touched[f.key] = 1; S.errs = (S.errs || []).filter(y => y !== f.key); }, redraw = () => { pkSave(); chat(); };
   $app.querySelectorAll('input,textarea').forEach(x => x.addEventListener('input', () => { const c = x.closest('[data-f]'); if (c) { const k = F(c.dataset.f).key; S.touched[k] = 1; c.classList.remove('pk-bad'); S.errs = (S.errs || []).filter(y => y !== k); } }));
-  $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById('pkf-' + b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea,button.chip'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
+  $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { if (b.dataset.to[0] === '@') { pkRead(); const [n, k] = b.dataset.to.slice(1).split(':'); pkAddSec(+n, k); S.at = +n; pkSave(); chat(); setTimeout(() => { const c = document.getElementById('pkf-content.' + k); if (c) c.scrollIntoView({block: 'center', behavior: 'smooth'}); }, 50); return; } const c = document.getElementById('pkf-' + b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea,button.chip'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
   $app.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { pkRead(); const f = F(b.dataset.ch), v = b.dataset.v, cur = S.data[f.key];
     if (f.multi) { const L = Array.isArray(cur) ? [...cur] : []; L.includes(v) ? L.splice(L.indexOf(v), 1) : L.push(v); set(f, L); } else set(f, cur === v ? '' : v); redraw(); });
   $app.querySelectorAll('[data-oth]').forEach(x => x.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); pkRead(); S.touched[F(x.dataset.oth).key] = 1; redraw(); } });
@@ -473,7 +498,7 @@ const pkNext = async () => { const S = PK; pkRead();
   let j = null;
   const prompt = G.fill(G.prompt('pack').text, {'этап': st.title, 'задача': st.task, 'данные': pkInput()});
   /* ответ не по формату — один повтор; не ответила — вопросы по заготовке, без ручного режима */
-  for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Пачка: ' + st.title, prompt, {noManual: true}); if (!Array.isArray(j.fields)) j = null; }
+  for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Шаг: ' + st.title, prompt, {noManual: true}); if (!Array.isArray(j.fields)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = false; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — вопросы по заготовке.'); } }
   if (PK !== S) return;
   const fields = (j && Array.isArray(j.fields) ? j.fields : []).map(pkField).filter(f => f.key && f.label);

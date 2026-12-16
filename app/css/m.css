@@ -913,3 +913,4 @@ label.row.pimg{cursor:pointer}
 .pk-note b{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .pk-note.err{background:var(--err-bg)}.pk-note.err b{color:var(--bad)}
 .pk-note:disabled{cursor:default}
+.pk-note.ok{background:var(--acc-soft)}.pk-note.ok b{color:var(--acc-ink)}
