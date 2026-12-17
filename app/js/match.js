@@ -194,7 +194,7 @@ G.score = (b, t, page) => {
       const metaK = (rf.find(f => f.role === 'meta') || {}).k; if (metaK && v0 && (v0.items || []).some(o => o[metaK])) need.meta = true;
       if (!need.meta && hasR(['meta'])) pen('fields', 15, 'пустые должности');
       /* у шага с меткой текст — по желанию: шаг может быть одной строкой */
-      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t)) pen('fields', 15, 'пустой текст у элементов');
+      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 15, 'пустой текст у элементов');
       if (need.title && hasR(['title'])) { const k = its.filter(i => !i.title).length; if (k) pen('fields', 10 * k, `пустых заголовков у элементов: ${k}`); }
       if (need.text && hasR(['text'])) { const k = its.filter(i => !i.text).length; if (k) pen('fields', 10 * k, `пустых текстов у элементов: ${k}`); }
     }
@@ -203,12 +203,13 @@ G.score = (b, t, page) => {
   /* Р6: таблица — только в таблицу */
   if (bi.table && t.id !== 'table') badk('fields', 'таблица станет текстом');
   /* знаки: длиннее — обрежется */
-  const v = G.autoFill(b, t, page);
+  /* больше 4 пунктов в сетке — шаблон растягивается рядами: заполняем и считаем потери по всем пунктам */
+  const tR = G.tplFor(b, t) || t, v = G.autoFill(b, tR, page);
   const chk = (f, val) => { const l = G.len(val); if (f.max && l > f.max) over += l - f.max; };
   if (v) { fieldsTop.forEach(f => chk(f, v.top[f.k])); (v.items || []).forEach(it => (t.items.fields || []).forEach(f => chk(f, it[f.k]))); if (v.head) chk(G.HEAD, v.head); }
   if (over) pen('len', Math.min(30, Math.ceil(over / 10)), `длиннее на ${over} зн.`);
   /* Р7: что не встало ни в одно поле — шаблон не подходит, текст не теряется молча */
-  const lost = v ? G.leftovers(b, t, v) : [];
+  const lost = v ? G.leftovers(b, tR, v) : [];
   if (lost.length) badk('design', 'не встало в шаблон: ' + lost.map(x => `«${G.cut(x, 40)}»`).join(', '));
   /* смысловые проверки */
   /* метки (время, дата) без своего поля остаются заголовками пунктов: текст не теряется, шаблон годится */
@@ -309,6 +310,8 @@ const autoFill0 = (b, t, page) => {
       const raw = src[i] || {}, it = mk && !ti.gallery ? {...G.itemParts(raw)} : {...raw}, o = {};
       /* должность и тема без подписи: «Имя — должность — тема» — второе тире делит текст пункта на подпись и текст */
       if (!mk && !it.meta && t.items.fields.some(f => f.role === 'meta') && / — /.test(it.text || '')) { const k = it.text.indexOf(' — '); Object.assign(it, {meta: it.text.slice(0, k).trim(), text: it.text.slice(k + 3).trim()}); }
+      /* люди: «Имя — должность» — короткое пояснение без точки и есть должность */
+      else if (!mk && !it.meta && t.layout === 'people' && it.title && it.text && !/[.!?]$/.test(it.text.trim())) { const mf = t.items.fields.find(f => f.role === 'meta'); if (mf && G.len(it.text) <= 2 * (mf.max || 60)) Object.assign(it, {meta: it.text.trim(), text: ''}); }
       /* пункт одной строкой, без заголовка: в шаге с меткой он и есть заголовок, если влезает */
       if (mk && !it.title && it.text && ti.iTitle && G.len(it.text) <= (ti.iTitle.max || 140)) { it.title = it.text; it.text = ''; }
       for (const f of t.items.fields) {

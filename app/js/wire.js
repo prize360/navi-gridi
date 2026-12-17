@@ -65,7 +65,7 @@ const topHTML = (t, v, roles) => {
 const itemHTML = (t, it, i, imgs) => {
   const per = t.media && t.media.per;
   /* шаг с меткой: текст по желанию — пустой не показывается, если у шага есть заголовок */
-  const opt = f => f.role === 'text' && t.items.fields.some(x => x.role === 'mark') && t.items.fields.some(x => x.role === 'title' && String(it[x.k] || '').trim());
+  const opt = f => f.role === 'text' && (t.layout === 'people' || t.items.fields.some(x => x.role === 'mark')) && t.items.fields.some(x => x.role === 'title' && String(it[x.k] || '').trim());
   return `<div class="wf-item">${per ? media(t, imgs['i' + i], {key: 'i' + i, small: t.media.size === 'S'}) : ''}<div class="wf-item-body">${t.items.fields.map(f => field(f, it[f.k], {path: `items.${i}.${f.k}`, skipEmpty: opt(f)})).join('')}</div></div>`;
 };
 const itemsHTML = (t, v, imgs, cls = '') => t.items ? `<div class="wf-items ${cls}" style="--cols:${t.cols || Math.min(3, (v.items || []).length || 1)}">${(() => { const its = [...(v.items || [])], n = t.items.any ? 0 : (t.items.n || 0); const extra = Math.max(0, n - its.length); return its.map((it, i) => itemHTML(t, it, i, imgs)).join('') + Array.from({length: extra}, (_, j) => `<div class="wf-item wf-item-miss"><div class="wf-item-body">${t.items.fields.filter(f => f.role !== 'num').map(f => empty(f).replace('<span', `<span data-path="items.${its.length + j}.${f.k}"`)).join('')}</div></div>`).join(''); })()}</div>` : '';
@@ -141,7 +141,7 @@ G.WIRE_CSS = `
 .wf-grid>.wf-item{background:var(--wf-fill);border-radius:var(--border-radius-l);padding:20px}
 /* карточки с картинкой — без подложки, как в шаблонах админки; с иконкой и текстом — белые карточки */
 .wf-grid>.wf-item:has(>.wf-media:not(.wf-m-icon):not(.wf-m-photo)){background:none;padding:0;border-radius:0}
-.wf-people>.wf-item{background:none;padding:0}.wf-stats>.wf-item{background:none;border-top:2px solid var(--wf-ink);border-radius:0;padding:12px 0 0}
+.wf-people>.wf-item{background:none;padding:0}.wf-people[style*="--cols:1"]>.wf-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center;max-width:720px}.wf-stats>.wf-item{background:none;border-top:2px solid var(--wf-ink);border-radius:0;padding:12px 0 0}
 .wf-big{font-size:40px;font-weight:500;line-height:1}
 .wf-gal>.wf-item{background:none;padding:0}.wf-gal>.wf-item .wf-media{border-radius:0}
 .wf-mosaic{grid-template-columns:2fr 1fr 1fr}.wf-mosaic>.wf-item:first-child{grid-row:span 2}

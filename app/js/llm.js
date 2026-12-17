@@ -71,6 +71,23 @@ G.ask = async (label, prompt, {noManual = false} = {}) => {
   return json;
 };
 
+/* несколько запросов сразу (текст по блокам): только по API, одна полоска «модель думает», ответ каждого — JSON или null.
+   Упавший запрос не роняет остальные; одна попытка повтора на каждый. Сколько готово — в подписи */
+G.askMany = async (label, prompts, {tries = 2} = {}) => {
+  const s = G.llmSettings(); if (!(s.mode === 'api' && s.key)) throw new Error('Нужна модель по API');
+  if (G._asking && !(G._askEl && G._askEl.isConnected)) G._asking = false;
+  if (G._asking) throw new Error('Модель ещё отвечает на прошлый запрос — дождитесь или отмените его.');
+  G._asking = true; let n = 0;
+  const busy = G.ui.busy(`${label}: 0 из ${prompts.length}`, {limit: 240, slow: 'Бесплатные модели бывают медленными: ответ может идти 1–3 минуты.'});
+  const one = async (prompt, i) => { for (let k = 0; k < tries; k++) {
+    const rec = {label: `${label} · ${i + 1}`, prompt, at: new Date(), raw: '', ok: false}; G.log.unshift(rec); G.log = G.log.slice(0, 30);
+    try { rec.raw = await G.callModel(s, prompt, {signal: busy.signal}); const j = G.parseJSON(rec.raw); rec.ok = !!j; if (j) return j; }
+    catch (e) { rec.err = e.message; if (e.name === 'AbortError' && !busy.timedOut) throw new Error('cancel'); } }
+    return null; };
+  try { return await Promise.all(prompts.map((pr, i) => one(pr, i).then(j => { n++; if (busy.label) busy.label(`${label}: ${n} из ${prompts.length}`); return j; }))); }
+  finally { busy.done(); G._asking = false; }
+};
+
 /* ---------- пересборка под другой сценарий: новая страница-копия ---------- */
 G.convertPrompt = (page, sc) => {
   const p = G.lib.all('prompts').find(x => x.id === 'convert');

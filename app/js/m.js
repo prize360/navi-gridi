@@ -302,7 +302,7 @@ const busy = (label, {limit = 180} = {}) => {
   el.className = 'busy'; el.setAttribute('role', 'status');
   el.innerHTML = `<span class="spin"></span><span class="bt"><b>${e(label)}</b><small>Модель думает · <span class="sec">0 с</span></small></span><button class="pill sm ghost">Отменить</button>`;
   document.body.appendChild(el); G._askEl = el;
-  const h = {signal: ctl.signal, timedOut: false, done: () => { clearInterval(tick); el.remove(); }};
+  const h = {signal: ctl.signal, timedOut: false, done: () => { clearInterval(tick); el.remove(); }, label: t => { el.querySelector('.bt b').textContent = t; }};
   el.querySelector('button').onclick = () => ctl.abort();
   const tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); el.querySelector('.sec').textContent = s < 60 ? s + ' с' : Math.floor(s / 60) + ' мин ' + (s % 60) + ' с'; if (s >= limit) { h.timedOut = true; ctl.abort(); } }, 1000);
   return h;
@@ -592,7 +592,16 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if (b.shape === 'time' && o.items) { o.item_text = x.iTitle && x.iTitle.max; delete o.item_title; } /* «9:00 — Тема»: до тире — время, лимит у темы */
     return o; });
   S.wait = 'Пишу текст страницы под шаблоны'; chat(); let j = null;
-  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, hero: HLIM(), plan: blocks.map(({id, title, shape, from}, i) => ({id, title, shape, from, limits: limits[i]}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
+  /* текст по блокам: по API — запрос на каждый блок, все сразу; первый экран и регистрация — отдельным запросом.
+     Блок без ответа берётся из ответов как есть. Без API — один запрос на всю страницу, как раньше */
+  const st0 = G.llmSettings(), inp = plan => G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, hero: HLIM(), plan}, null, 1)});
+  if (blocks.length && st0.mode === 'api' && st0.key && G.askMany) {
+    const plans = blocks.map(({id, title, shape, from}, i) => [{id, title, shape, from, limits: limits[i]}]);
+    try { const R = await G.askMany('Пишу текст блоков', [inp([]), ...plans.map(inp)]);
+      j = {title: (R[0] || {}).title || '', subtitle: (R[0] || {}).subtitle || '', cta_title: (R[0] || {}).cta_title || '', blocks: R.slice(1).flatMap((x, i) => x && Array.isArray(x.blocks) ? x.blocks.filter(y => y && y.id === blocks[i].id) : [])};
+      const miss = blocks.length - j.blocks.length; if (miss) toast(`Модель не ответила по ${G.num(miss, 'блоку', 'блокам', 'блокам')} — там текст из ваших ответов как есть`); }
+    catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } j = null; } }
+  if (blocks.length && !j) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, hero: HLIM(), plan: blocks.map(({id, title, shape, from}, i) => ({id, title, shape, from, limits: limits[i]}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — текст из ваших ответов как есть.'); } }
   if (PK !== S) return;
   /* факты не выдумываются: время, которого нет в ответах, или лишние пункты у людей и программы — блок берётся из ответов как есть */
@@ -946,7 +955,9 @@ const blockHTML0 = (b, p, t, bare) => {
   const lostHTML = v => { const L = G.leftovers(b, t, v || {}); return L.length ? `<div class="wf-lost"><b>Не встало в шаблон — выберите другой шаблон или поправьте текст</b>${L.map(x => `<p>${e(x)}</p>`).join('')}</div>` : ''; };
   if (!plan) { const v = t && (t.id === b.tpl ? G.values(b, p) : G.autoFill(b, t, p)); return `<div class="wf-page">${G.wireBlock(t, v, G.wireImgs(b, t))}</div>${!bare && t.id === b.tpl ? lostHTML(v) : ''}`; }
   const all = G.autoFill(b, {...t, items: {...t.items, n: G.src(b).items.length}}, p), imgs = G.wireImgs(b, t); let at = 0;
-  return plan.map((k, i) => { const tt = sibling(t, k), v = {...all, top: i ? {} : all.top, head: i ? undefined : all.head, items: all.items.slice(at, at + k)};
+  /* люди рядами — одна сетка на все ряды: аватары стоят столбцами, неполный ряд не растягивается */
+  const colsN = t.layout === 'people' ? Math.max(...plan) : 0;
+  return plan.map((k, i) => { const tt = colsN ? {...sibling(t, k), cols: colsN} : sibling(t, k), v = {...all, top: i ? {} : all.top, head: i ? undefined : all.head, items: all.items.slice(at, at + k)};
     const im = {}; for (let j = 0; j < k; j++) if (imgs['i' + (at + j)]) im['i' + j] = imgs['i' + (at + j)]; if (!i && imgs.main) im.main = imgs.main; at += k;
     return `<div class="wf-page${i ? ' wf-row-next' : ''}">${G.wireBlock(tt, v, im)}</div>`; }).join('');
 };
