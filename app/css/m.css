@@ -1155,3 +1155,5 @@ body.picking .cvp .cb:not(.sel):hover{opacity:.6}
 .xs-link{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;cursor:pointer}
 .xs-link small{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:700px){ .hd.nv .nv-pg #eName{max-width:110px} }
+.ch .chk-w{margin:16px 0 8px}
+body:has(.sh-wrap:not(.dkw)) .gear{display:none}

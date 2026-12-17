@@ -165,7 +165,6 @@ const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r
 /* иконка ошибки и счётчик: сколько гость застрянет и усомнится; красная — есть блокеры, оранжевая — только сомнения, без ошибок — не видна */
 const issBtn = r => { if (!r) return ''; const n = r.blk.length + r.miss.length; return `<button class="nv-iss sc-${r.lv}${n ? '' : ' ok'}" id="eIss" title="Проверка · ${e(RLV[r.lv])}" aria-label="Проверка: ${n ? e(RLV[r.lv]) + ', ' + n : 'всё хорошо'}"><i>${n ? '!' : I.check}</i>${n ? `<b>${n}</b>` : ''}</button>`; };
 const syncScore = () => { const w = document.getElementById('eIssW'); if (!w || !A.page) return; w.innerHTML = issBtn(ready(A.page.intake && A.page.intake.D, A.page)); const i = document.getElementById('eIss'); if (i) i.onclick = pageCheck; };
-const scoreBtn = (r, id, label = 'Поделиться') => r ? `<button class="nv-share sc sc-${r.lv}" id="${id}" title="${e(r.tip)}">${scoreBar(r)}<span class="sc-t">${RLV[r.lv]}</span>${label ? `<b>${label}</b>` : ''}</button>` : `<button class="nv-share" id="${id}">${label || 'Поделиться'}</button>`;
 const sc = () => G.scenario(A.page.scenario);
 const roleName0 = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
 /* имя блока для автора — по вопросу гостя, на который блок отвечает (путь гостя), а не по роли шаблона */
@@ -364,7 +363,9 @@ const pkSave = () => { const S = PK; if (!S) return; if (!S.D) { G.ls.set('intak
     if (p.draft) p.name = String(S.D.facts.what || 'Новая страница').slice(0, 80);
     p.intake = {...(p.intake || {}), text: S.text, D: S.D}; p.text = p.text || S.text; await G.store.put(p); }, 300); };
 /* шкала в шапке экрана ответов: блокер — к замечаниям, иначе к вопросам гостя */
-const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = scoreBtn(ready(PK.D, null), 'cSc', ''); pkScoreBind(); };
+/* проверка на этапе вопросов — виджет в конце страницы, как строка в «Готово» */
+const chkWidget = (r, id) => { if (!r) return ''; const n = r.blk.length + r.miss.length; return `<button class="xs sc-${r.lv} xs-link chk-w" id="${id}"><b>${e(RLV[r.lv])}${n ? ' · ' + n : ''}</b><small>Открыть проверку</small></button>`; };
+const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = chkWidget(ready(PK.D, null), 'cSc'); pkScoreBind(); };
 const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o) return; o.onclick = () => checkView(ready(PK.D, null), {name: (PK.D.facts && PK.D.facts.what) || 'Новая страница',
     go: x => { const c = x.q && [...document.querySelectorAll('.pk-ans')].find(el => (el.querySelector('.pk-q') || {}).value === x.q); const t = c || document.querySelector(x.q ? '#pkAsks' : '.pk-notes') || document.querySelector('.pk-notes'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); }}); };
 const pkLines = a => (a.lines || []).filter(x => String(x).trim());
@@ -394,7 +395,7 @@ const pkIssues = D => { const f = D.facts, L = [];
   return L; };
 const chat = () => {
   if (!PK) { const d = G.ls.get('intakeDraft', null); PK = {text: (d && d.text) || '', D: null, wait: ''}; }
-  const S = PK, H = `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${S.D ? 'Что узнает гость' : 'Новая страница'}</b></div>${S.D && !S.wait ? scoreBtn(ready(S.D, null), 'cSc', '') : ''}<button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
+  const S = PK, H = `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${S.D ? 'Что узнает гость' : 'Новая страница'}</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
   if (S.wait) { $app.innerHTML = `${H}<main class="ch cr"><div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}<small id="pkSec"></small></p></div></main>`;
     const sec = $app.querySelector('#pkSec'), t0 = Date.now(), tm = setInterval(() => { if (!sec.isConnected) return clearInterval(tm); sec.textContent = ' · ' + Math.round((Date.now() - t0) / 1000) + ' с'; }, 1000);
     $app.querySelector('#cBack').onclick = () => { PK = null; go('home'); }; $app.querySelector('#cMenu').onclick = settings; return; }
@@ -438,12 +439,12 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
       <div class="chips">${asks.map((a, i) => `<button class="chip" data-ask="${i}">${e(a.q)}</button>`).join('')}<button class="chip morech" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '+ Ещё вопросы'}</button></div></div>
     <button class="pk-add" id="pkOwn">+ Свой вопрос</button>
     ${D.left.some(x => !x.done) ? `<p class="pk-sub" id="pkLeft">Не вошло</p>${D.left.map((x, i) => x.done ? '' : `<div class="cr-card pk-left"><div class="pk-ah"><b>${x.reason === 'internal' ? 'Внутреннее — не для гостей' : 'Не нашлось, к какому вопросу'}</b><button class="ib" data-lout="${i}" aria-label="Убрать">${I.x}</button></div><p>${e(x.text)}</p>${x.reason === 'internal' ? '' : `<button class="chip" data-lin="${i}">Добавить как ответ</button>`}</div>`).join('')}` : ''}
+    ${chkWidget(ready(D, null), 'cSc')}
     <p class="hint err" id="pkErr"></p></main>
-    <div class="dock ch-dock pk-dock"><button class="pill ghost" id="pkBack">Назад</button><button class="pill grad" id="pkBuild">Собрать страницу</button></div>`;
+    <div class="dock ch-dock pk-dock"><button class="pill grad" id="pkBuild">Собрать страницу</button></div>`;
   const redraw = () => { pkSave(); chat(); }, focusA = id => setTimeout(() => { const c = document.getElementById('a-' + id); if (c) { c.scrollIntoView({block: 'center', behavior: 'smooth'}); setTimeout(() => c.querySelector('textarea').focus({preventScroll: true}), 300); } }, 30);
   $app.querySelector('#cMenu').onclick = settings;
   $app.querySelector('#cBack').onclick = () => { pkSave(); PK = null; go('home'); };
-  $app.querySelector('#pkBack').onclick = () => { S.D = null; S.tried = false; redraw(); };
   $app.querySelectorAll('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.dataset.fk === 'price' ? pkPrice(x.value) : x.value.trim(); x.closest('label').classList.remove('bad'); const hint = x.dataset.fk === 'price' && x.parentElement.querySelector('small'); if (hint) hint.textContent = f.price === '0' ? 'Бесплатно' : '0 — бесплатно'; pkSave(); });
   $app.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => { f.format = b.dataset.fmt; redraw(); });
   $app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { f.action = b.dataset.act; redraw(); });
@@ -760,8 +761,7 @@ const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f =
         ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
         <label>Формат${chips('format', ['Офлайн', 'Онлайн'])}</label>${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
         <label class="wide">Что должен сделать гость${chips('action', [...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])])}</label>
-        ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /запись/i.test(f.action) ? 'Ссылка на запись' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div>
-      ${sts.length ? `<p class="lbl">Сейчас</p>${chips('state', sts, 'Идёт набор')}${f.state === 'Прошло' ? `<div class="pk-facts" style="margin-top:8px">${F('recLink', 'Ссылка на запись, если есть', 'https://…', 1)}</div>` : f.state === 'Мест нет' ? `<div class="pk-facts" style="margin-top:8px">${F('streamLink', 'Ссылка на трансляцию, если будет', 'https://…', 1)}</div>` : ''}` : ''}
+        ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div>
       <p class="hint" id="psSee">${seeAct()}</p>
       <div class="list" style="margin-top:12px"><button class="row ic" id="psAns">${I.note}<span><b>Править ответы</b><small>Что узнает гость. После правки — «Собрать страницу»</small></span></button>
         <button class="row ic" id="psRe">${I.ai}<span><b>Пересобрать</b><small>Заново написать текст из ответов. Блоки, которые вы правили, останутся</small></span></button>
@@ -992,6 +992,7 @@ const PAL_LBL = {gray: 'Серый', coolGray: 'Холодный серый', wa
    Тёмный фон (от 700) — текст светлый того же оттенка, и наоборот */
 const TONE = ['50', '150', '250', '400', '600', '800', '900', '1000'];
 const animOf = v => v === true ? {type: 'fade', trig: 'scroll'} : v && typeof v === 'object' ? v : null;
+const RHY = [['none', 'Без чередования'], ['alt', 'Через блок'], ['accent', 'Акцент: начало и регистрация'], ['up', 'Темнее к концу'], ['down', 'Светлее к концу']];
 const rhythmBg = (b, p) => { const pl = p.look || {}, r = pl.rhythm; if (!r || r === 'none' || !b) return undefined; const base = pl.bg || {hue: 'gray', step: '150'}, i = p.blocks.indexOf(b);
   if (r === 'alt') return i % 2 ? base : null;
   if (r === 'accent') return b.role === 'hero' || G.isCta(b) ? {hue: base.hue, step: '900'} : pl.bg || null;
@@ -1025,15 +1026,15 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
 /* пресеты появления — из демо «Анимации гриды»: 0,8 с, проявление 0,25 с, по очереди шаг 80 мс (не больше 6), сдвиги 24 и 40 px; наведение — подъём карточки, нажатие — сжатие */
 /* четыре вопроса вместо списка пресетов: как появляется блок, в каком порядке элементы, что делают кнопки, двигаются ли картинки при прокрутке. «Авто» — по смыслу блока */
-const AG = [['type', 'Появление блока', [['auto', 'Авто'], ['none', 'Нет'], ['fade', 'Проявление'], ['rise', 'Подъём'], ['left', 'Выезд слева'], ['right', 'Выезд справа'], ['grow', 'Увеличение'], ['blur', 'Размытие']]],
-  ['ord', 'Порядок', [['auto', 'Авто'], ['together', 'Одновременно'], ['seq', 'По очереди']]],
-  ['btn', 'Кнопки', [['auto', 'Авто'], ['none', 'Нет'], ['lift', 'Подъём'], ['theme', 'Смена цвета']]],
-  ['plx', 'Параллакс картинок', [['auto', 'Авто'], ['off', 'Нет'], ['on', 'Есть']]]];
+const AG = [['type', 'Появление блока', [['auto', 'Как у страницы'], ['none', 'Нет'], ['fade', 'Проявление'], ['rise', 'Подъём'], ['left', 'Выезд слева'], ['right', 'Выезд справа'], ['grow', 'Увеличение'], ['blur', 'Размытие']]],
+  ['ord', 'Порядок', [['auto', 'Как у страницы'], ['together', 'Одновременно'], ['seq', 'По очереди']]],
+  ['btn', 'Кнопки', [['auto', 'Как у страницы'], ['none', 'Нет'], ['lift', 'Подъём'], ['theme', 'Смена цвета']]],
+  ['plx', 'Параллакс картинок', [['auto', 'Как у страницы'], ['off', 'Нет'], ['on', 'Есть']]]];
 const ANIMS = AG[0][2];
 const ANIM_OLD = {up: 'rise', zoom: 'grow'};
-const animAuto = b => !b ? {type: 'rise', ord: 'seq', btn: 'lift', plx: 'off'} : b.role === 'hero' ? {type: 'rise', ord: 'seq', btn: 'lift', plx: 'on'} : b.role === 'program' || b.role === 'steps' ? {type: 'left', ord: 'seq', btn: 'lift', plx: 'off'}
-  : G.isCta(b) ? {type: 'grow', ord: 'together', btn: 'theme', plx: 'off'} : b.verbatim ? {type: 'fade', ord: 'together', btn: 'lift', plx: 'off'} : {type: 'rise', ord: 'seq', btn: 'lift', plx: 'off'};
-const animRes = (b, p) => { const bl = animOf(b && b.look && b.look.anim) || {}, pl = animOf(p && p.look && p.look.anim) || {}, au = animAuto(b), pick = k => [bl[k], pl[k]].find(v => v && v !== 'auto') || au[k];
+/* анимация страницы — то, что берут блоки с «Как у страницы»; у страницы «Авто» нет */
+const PAGE_ANIM = {type: 'rise', ord: 'seq', btn: 'lift', plx: 'off'};
+const animRes = (b, p) => { const bl = animOf(b && b.look && b.look.anim) || {}, pl = animOf(p && p.look && p.look.anim) || {}, pick = k => [bl[k], pl[k]].find(v => v && v !== 'auto') || PAGE_ANIM[k];
   const t = pick('type'); return {type: ANIM_OLD[t] || t, ord: pick('ord'), btn: pick('btn'), plx: pick('plx'), trig: 'scroll'}; };
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
 const propSheet = (k, scope, host) => {
@@ -1056,13 +1057,15 @@ const propSheet = (k, scope, host) => {
           + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="row pimg" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}"><span class="pimg-t ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><small>${e((o.title || '').slice(0, 60))}${f && f.auto ? ' · подобрана' : ''}</small></span><em class="pimg-a">Сменить</em></button>`; }).join('')}</div>`).join('')
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
     if (k === 'anim') { const own = animOf((b ? b.look : p.look) && (b ? b.look : p.look).anim) || {}, res = animRes(b, p);
-      body = AG.map(([g, n, list]) => `<p class="lbl">${n}${(own[g] || 'auto') === 'auto' ? ` · авто: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.map(([v, t]) => `<button class="${(own[g] || 'auto') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
-        + `<p class="hint">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки и параллакс — в превью.</p>
+      const cur = g => b ? own[g] || 'auto' : own[g] && own[g] !== 'auto' ? own[g] : PAGE_ANIM[g];
+      body = AG.map(([g, n, list]) => `<p class="lbl">${n}${b && cur(g) === 'auto' ? ` · сейчас: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.filter(([v]) => b || v !== 'auto').map(([v, t]) => `<button class="${cur(g) === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
+        + `<p class="hint">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки оживают при наведении.</p>
         <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Сбросить</button></div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
         <p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}
-        <p class="hint">На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own && l ? ' Сейчас — как у страницы.' : ''}</p>
+        ${b ? '' : `<p class="lbl">Чередование</p><div class="opts" id="cRh">${RHY.map(([v, t]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`}
+        <p class="hint">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="cAll">Сбросить</button>'}</div>`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } }
@@ -1290,7 +1293,7 @@ const exportView = () => {
   const draw = () => { const r = ready(p.intake && p.intake.D, p), stuck = r && r.blk.length, n = r ? r.blk.length + r.miss.length : 0;
     el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Готово</b><small>${e(p.name)}</small></div></header>
       <main class="ex-b">
-        ${n ? `<button class="xs sc-${r.lv} xs-link" id="xChk"><b>${RLV[r.lv]} · ${n}</b><small>Открыть проверку</small></button>` : ''}
+        ${n ? chkWidget(r, 'xChk') : ''}
         <p class="lbl">Передать</p>
         <div class="list"><button class="row" id="xLink"><b>Ссылка на превью</b><small>Откроется страница как у гостя и кнопка «Открыть в Гриди» — коллега получит свою копию</small></button>
           <button class="row" id="xPdf"><b>PDF на согласование</b><small>Схема страницы в новой вкладке — сохраните её в PDF через печать</small></button>
