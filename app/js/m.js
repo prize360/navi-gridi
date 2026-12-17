@@ -368,7 +368,7 @@ const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 const pkPrice = x => { const t = String(x == null ? '' : x).trim(); if (!t) return ''; if (/бесплат|free|^0$/i.test(t)) return '0'; const d = t.replace(/[^\d]/g, ''); return d ? String(+d) : ''; };
 const pkPriceText = v => v === '' ? '' : +v ? (+v).toLocaleString('ru-RU') + ' ₽' : 'Бесплатно';
 const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == null ? '' : x).trim(), K = Object.keys(KSTAGE).concat('faq');
-  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : '')};
+  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : ''), streamLink: str(f.stream), recLink: str(f.rec)};
   const lines = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(str).filter(Boolean);
   let answers = (Array.isArray(j && j.answers) ? j.answers : []).filter(a => a && (a.q || a.k)).map(a => ({k: K.includes(a.k) ? a.k : 'own', q: str(a.q) || QOF[a.k] || 'Что ещё важно знать?', lines: lines(a.lines), from: a.from === 'draft' ? 'draft' : 'materials', id: pkUid()}));
   if (!answers.some(a => a.k === 'for_whom')) answers.unshift({k: 'for_whom', q: QOF.for_whom, lines: [], from: 'user', id: pkUid()});
@@ -540,13 +540,17 @@ const pkTitle = (what, title) => { const L0 = HLIM(); what = String(what || 'М�
 /* главная кнопка = действие × «Сейчас». Запись события — не состояние: у неё «Сейчас» нет. «Мест нет» — только где есть места: регистрация, билет.
    После события ссылка на трансляцию не подменяет ссылку на запись: запись — отдельное поле; нет его — «Узнать о следующем» с формой на странице */
 const pkStates = f => /запись/i.test(f.action || '') ? [] : /регистр|билет/i.test(f.action || 'Зарегистрироваться') ? STATES : STATES.filter(x => x !== 'Мест нет');
+/* кнопок в первом экране до двух, но главная одна. Вторая — только когда событие недоступно, а видео есть:
+   «Мест нет» + трансляция → «Смотреть трансляцию» и «Узнать о следующем»; «Прошло» + запись → «Смотреть запись» и «Узнать о следующем» */
 const pkAct = f => { const st = pkStates(f).includes(f.state) ? f.state : '', base = f.action || 'Зарегистрироваться';
+  if (st === 'Мест нет' && f.streamLink) return {act: 'Смотреть трансляцию', href: f.streamLink, act2: 'Узнать о следующем', href2: '#cta', why: 'мест нет, но есть трансляция; вторая кнопка соберёт контакты на следующее'};
+  if (st === 'Прошло' && f.recLink) return {act: 'Смотреть запись', href: f.recLink, act2: 'Узнать о следующем', href2: '#cta', why: 'событие прошло, запись есть; вторая кнопка соберёт контакты на следующее'};
   if (st === 'Мест нет') return {act: 'Узнать о следующем', href: '#cta', why: 'мест нет — соберём контакты на следующее'};
   if (st === 'Перенесли') return f.when ? {act: base, href: f.link || '#cta', why: 'новая дата — в строке под заголовком'} : {act: 'Узнать о новой дате', href: '#cta', why: 'даты нет — соберём контакты'};
-  if (st === 'Прошло') return f.recLink ? {act: 'Смотреть запись', href: f.recLink, why: 'ссылка на запись'} : {act: 'Узнать о следующем', href: '#cta', why: 'записи нет — соберём контакты на следующее'};
+  if (st === 'Прошло') return {act: 'Узнать о следующем', href: '#cta', why: 'записи нет — соберём контакты на следующее'};
   if (!f.when && !/запись/i.test(base)) return {act: 'Узнать первым', href: '#cta', why: 'даты нет — соберём контакты'};
   return {act: base, href: f.link || '#cta', why: f.link ? 'ваша ссылка' : 'форма на странице'}; };
-const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; const {act, href} = pkAct(f);
+const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; const {act, href, act2, href2} = pkAct(f);
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
@@ -554,7 +558,7 @@ const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.stat
   const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.subtitle) || date;
   const T0 = pkTitle(f.what, title);
-  return {act, href, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`].join('\n')}; };
+  return {act, href, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].join('\n')}; };
 const pkCta = (f, act, ct, href) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n');
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
 const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
@@ -668,7 +672,7 @@ const editor = () => {
     <span class="nv-grp"><button class="nv-share" id="eOut">Поделиться</button></span></header>
     <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
-  $app.querySelector('#eTtl').onclick = () => { if (!A.sel) pageSettings(); };
+  $app.querySelector('#eTtl').onclick = () => { if (A.sel) unselect(); pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
   $app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { if (A.mode !== x.dataset.m) setMode(x.dataset.m); });
@@ -780,7 +784,7 @@ const preview = (p = A.page, shared = null, host = null) => {
 const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f = {...D.facts}; let tab = tab0;
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''}">${label}<input class="in" data-fk="${k}" value="${e(f[k] || '')}" placeholder="${e(ph)}"></label>`;
   const chips = (k, list, def = '') => `<span class="chips">${list.map(x => `<button class="chip ${(f[k] || def) === x ? 'on' : ''}" data-ch="${k}" data-v="${e(x)}">${e(x)}</button>`).join('')}</span>`;
-  const seeAct = () => { const a = pkAct(f); return `Гость увидит кнопку «${e(a.act)}» — ${e(a.why)}`; };
+  const seeAct = () => { const a = pkAct(f); return a.act2 ? `Гость увидит две кнопки: «${e(a.act)}» и «${e(a.act2)}» — ${e(a.why)}` : `Гость увидит кнопку «${e(a.act)}» — ${e(a.why)}`; };
   const s = sheet('', {cls: 'tall'});
   const apply = () => { D.facts = {...D.facts, ...f}; pkFacts(p); G.autoPick(p); save(); };
   const draw = () => { const sts = pkStates(f);
@@ -791,7 +795,7 @@ const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f =
         <label>Формат${chips('format', ['Офлайн', 'Онлайн'])}</label>${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
         <label class="wide">Что должен сделать гость${chips('action', [...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])])}</label>
         ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /запись/i.test(f.action) ? 'Ссылка на запись' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div>
-      ${sts.length ? `<p class="lbl">Сейчас</p>${chips('state', sts, 'Идёт набор')}${f.state === 'Прошло' ? `<div class="pk-facts" style="margin-top:8px">${F('recLink', 'Ссылка на запись, если есть', 'https://…', 1)}</div>` : ''}` : ''}
+      ${sts.length ? `<p class="lbl">Сейчас</p>${chips('state', sts, 'Идёт набор')}${f.state === 'Прошло' ? `<div class="pk-facts" style="margin-top:8px">${F('recLink', 'Ссылка на запись, если есть', 'https://…', 1)}</div>` : f.state === 'Мест нет' ? `<div class="pk-facts" style="margin-top:8px">${F('streamLink', 'Ссылка на трансляцию, если будет', 'https://…', 1)}</div>` : ''}` : ''}
       <p class="hint" id="psSee">${seeAct()}</p>
       <div class="list" style="margin-top:12px"><button class="row ic" id="psAns">${I.note}<span><b>Править ответы</b><small>Что узнает гость. После правки — «Собрать страницу»</small></span></button>
         <button class="row ic" id="psRe">${I.ai}<span><b>Пересобрать</b><small>Заново написать текст из ответов. Блоки, которые вы правили, останутся</small></span></button>
@@ -960,10 +964,10 @@ const rhythmBg = (b, p) => { const pl = p.look || {}, r = pl.rhythm; if (!r || r
   if (r === 'accent') return b.role === 'hero' || G.isCta(b) ? {hue: base.hue, step: '900'} : pl.bg || null;
   if (r === 'up' || r === 'down') { const n = Math.max(1, p.blocks.length - 1), k = Math.round((r === 'up' ? i : n - i) / n * (TONE.length - 1)); return {hue: base.hue, step: TONE[k]}; } };
 const lookOf = (b, p) => { const pl = (p && p.look) || {}, bl = (b && b.look) || {}, rb = p ? rhythmBg(b, p) : undefined;
-  const a0 = animOf(bl.anim) || animOf(pl.anim) || {type: 'none'}, a = a0.type === 'auto' ? {type: !b ? 'fade' : b.role === 'hero' ? 'rise' : b.role === 'program' || b.role === 'steps' ? 'left' : G.isCta(b) ? 'grow' : b.verbatim ? 'fade' : 'rise'} : {type: ANIM_OLD[a0.type] || a0.type}; return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: {type: a.type, trig: 'scroll', ord: b && G.isCta(b) ? 'together' : 'seq'}}; };
+  const has = animOf(bl.anim) || animOf(pl.anim); return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: has ? animRes(b, p) : {type: 'none', ord: 'seq', btn: 'none', plx: 'off', trig: 'scroll'}}; };
 const tones = bg => { if (!bg) return null; const c = PAL.c[bg.hue]; if (!c) return null; const k = PAL.steps.indexOf(bg.step); if (k < 0) return null; const dark = k >= 9;
   return {bg: c[k], ink: dark ? c[0] : c[13], mute: dark ? c[4] : c[10], fill: dark ? c[k >= 12 ? k - 2 : k + 2] : c[k <= 3 ? k + 3 : k - 3], dark}; };
-const lookAttr = (b, p) => { const l = lookOf(b, p), t = tones(l.bg); return `${t ? `style="--lk-bg:${t.bg};--lk-ink:${t.ink};--lk-mute:${t.mute};--lk-fill:${t.fill}"` : ''} ${l.anim.type !== 'none' ? `data-anim="${l.anim.type}" data-trig="${l.anim.trig}" data-ord="${l.anim.ord}"` : ''}`; };
+const lookAttr = (b, p) => { const l = lookOf(b, p), t = tones(l.bg); return `${t ? `style="--lk-bg:${t.bg};--lk-ink:${t.ink};--lk-mute:${t.mute};--lk-fill:${t.fill}"` : ''} data-anim="${l.anim.type}" data-trig="${l.anim.trig}" data-ord="${l.anim.ord}" data-btn="${l.anim.btn}" data-plx="${l.anim.plx}"`; };
 G.blockColors = (b, p) => { const t = tones(lookOf(b, p).bg); return t ? {background: t.bg, shape: t.fill, text: t.ink} : null; };
 const lookCls = (b, p) => tones(lookOf(b, p).bg) ? ' lk' : '';
 /* анимируются элементы блока, фон стоит на месте; медленнее и раньше — пока блок в середине экрана */
@@ -975,18 +979,28 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 .lk .wf-btn{color:var(--lk-bg)!important}.lk .wf-btn+.wf-btn{color:var(--lk-ink)!important}.lk .wf-bg-text{background:linear-gradient(transparent,color-mix(in srgb,var(--lk-bg) 95%,transparent) 30%)}
 @keyframes lk-op{from{opacity:0}}@keyframes lk-rise{from{transform:translateY(24px)}}@keyframes lk-left{from{transform:translateX(-40px)}}@keyframes lk-right{from{transform:translateX(40px)}}@keyframes lk-grow{from{transform:scale(.95)}}@keyframes lk-blur{from{filter:blur(8px)}}@keyframes lk-mzoom{from{transform:scale(1.05)}}
 .lk-armed [data-anim]:not(.lk-in):not([data-anim=none]) :is(${ANI_EL}){opacity:0}
-[data-anim].lk-in :is(${ANI_EL}){animation:lk-op .25s linear backwards,var(--lk-k,lk-rise) .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
+[data-anim]:not([data-anim=none]).lk-in :is(${ANI_EL}){animation:lk-op .25s linear backwards,var(--lk-k,lk-rise) .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
 [data-anim=fade].lk-in :is(${ANI_EL}){animation:lk-op .25s linear backwards;animation-delay:calc(var(--i,0) * 80ms)}
 [data-anim=rise]{--lk-k:lk-rise}[data-anim=left]{--lk-k:lk-left}[data-anim=right]{--lk-k:lk-right}[data-anim=grow]{--lk-k:lk-grow}[data-anim=blur]{--lk-k:lk-blur}
-[data-anim].lk-in [data-img] img{animation:lk-mzoom .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
-[data-anim]:not([data-anim=none]) :is(.wf-items>*,.wf-btn){transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1)}
-@media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items>*:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-anim]:not([data-anim=none]) .wf-btn:hover{transform:translateY(-2px)}}
-@media (hover:none){[data-anim]:not([data-anim=none]) :is(.wf-items>*,.wf-btn):active{transform:scale(.98);transition-duration:.1s}}
+[data-anim]:not([data-anim=none]).lk-in [data-img] img{animation:lk-mzoom .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
+[data-anim]:not([data-anim=none]) .wf-items>*,[data-btn]:not([data-btn=none]) .wf-btn{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),background-color .2s linear,color .2s linear}
+[data-plx=on] [data-img]{overflow:hidden}
+@media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items>*:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-btn=lift] .wf-btn:hover{transform:translateY(-4px)}[data-btn=theme] .wf-btn:hover{background:var(--wf-bg,#fff)!important;color:var(--wf-ink,#16181C)!important;box-shadow:inset 0 0 0 1.5px currentColor!important}}
+@media (hover:none){[data-anim]:not([data-anim=none]) .wf-items>*:active,[data-btn]:not([data-btn=none]) .wf-btn:active{transform:scale(.98);transition-duration:.1s}}
 @media (prefers-reduced-motion:reduce){[data-anim] *{animation:none!important;transition:none!important}}`;
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
 /* пресеты появления — из демо «Анимации гриды»: 0,8 с, проявление 0,25 с, по очереди шаг 80 мс (не больше 6), сдвиги 24 и 40 px; наведение — подъём карточки, нажатие — сжатие */
-const ANIMS = [['auto', 'Авто'], ['none', 'Без анимации'], ['fade', 'Проявление'], ['rise', 'Подъём'], ['left', 'Выезд слева'], ['right', 'Выезд справа'], ['grow', 'Увеличение'], ['blur', 'Размытие']];
+/* четыре вопроса вместо списка пресетов: как появляется блок, в каком порядке элементы, что делают кнопки, двигаются ли картинки при прокрутке. «Авто» — по смыслу блока */
+const AG = [['type', 'Появление блока', [['auto', 'Авто'], ['none', 'Нет'], ['fade', 'Проявление'], ['rise', 'Подъём'], ['left', 'Выезд слева'], ['right', 'Выезд справа'], ['grow', 'Увеличение'], ['blur', 'Размытие']]],
+  ['ord', 'Порядок', [['auto', 'Авто'], ['together', 'Одновременно'], ['seq', 'По очереди']]],
+  ['btn', 'Кнопки', [['auto', 'Авто'], ['none', 'Нет'], ['lift', 'Подъём'], ['theme', 'Смена цвета']]],
+  ['plx', 'Параллакс картинок', [['auto', 'Авто'], ['off', 'Нет'], ['on', 'Есть']]]];
+const ANIMS = AG[0][2];
 const ANIM_OLD = {up: 'rise', zoom: 'grow'};
+const animAuto = b => !b ? {type: 'rise', ord: 'seq', btn: 'lift', plx: 'off'} : b.role === 'hero' ? {type: 'rise', ord: 'seq', btn: 'lift', plx: 'on'} : b.role === 'program' || b.role === 'steps' ? {type: 'left', ord: 'seq', btn: 'lift', plx: 'off'}
+  : G.isCta(b) ? {type: 'grow', ord: 'together', btn: 'theme', plx: 'off'} : b.verbatim ? {type: 'fade', ord: 'together', btn: 'lift', plx: 'off'} : {type: 'rise', ord: 'seq', btn: 'lift', plx: 'off'};
+const animRes = (b, p) => { const bl = animOf(b && b.look && b.look.anim) || {}, pl = animOf(p && p.look && p.look.anim) || {}, au = animAuto(b), pick = k => [bl[k], pl[k]].find(v => v && v !== 'auto') || au[k];
+  const t = pick('type'); return {type: ANIM_OLD[t] || t, ord: pick('ord'), btn: pick('btn'), plx: pick('plx'), trig: 'scroll'}; };
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
 const propSheet = (k, scope, host) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
@@ -1002,10 +1016,10 @@ const propSheet = (k, scope, host) => {
           r.sl.map(o => `<label class="row pimg" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="pimg-t">${o.data ? `<img src="${o.data}" alt="">` : `<i style="aspect-ratio:${o.ratio.replace(':', '/')}"></i>`}</span><span><b>${o.n ? 'Картинка ' + o.n : 'Картинка'} · ${e(o.ratio)}</b><small>${e(o.alt || '')}</small></span><em class="pimg-a">${o.data ? 'Заменить' : 'Загрузить'}</em></label>`).join('')
           + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="row pimg" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}"><span class="pimg-t ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><small>${e((o.title || '').slice(0, 60))}${f && f.auto ? ' · подобрана' : ''}</small></span><em class="pimg-a">Сменить</em></button>`; }).join('')}</div>`).join('')
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
-    if (k === 'anim') { const own = b ? animOf(b.look && b.look.anim) : animOf(p.look && p.look.anim), a = own || lookOf(b, p).anim;
-      body = `<p class="lbl">Анимация</p>${`<div class="opts" id="aType">${ANIMS.map(([v, n]) => `<button class="${a.type === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
-        <p class="hint">«Авто» — по смыслу блока: первый экран и карточки поднимаются по очереди, программа выезжает слева, регистрация увеличивается. Карточки при наведении приподнимаются. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
-        <div class="es-a">${b ? `<button class="pill sm" id="aOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="aAll">Сбросить</button>'}</div>`; }
+    if (k === 'anim') { const own = animOf((b ? b.look : p.look) && (b ? b.look : p.look).anim) || {}, res = animRes(b, p);
+      body = AG.map(([g, n, list]) => `<p class="lbl">${n}${(own[g] || 'auto') === 'auto' ? ` · авто: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.map(([v, t]) => `<button class="${(own[g] || 'auto') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
+        + `<p class="hint">Видно в превью. Кнопки: на компьютере — при наведении, на телефоне — сжатие при нажатии.</p>
+        <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Сбросить</button></div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
         <p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}
@@ -1019,7 +1033,7 @@ const propSheet = (k, scope, host) => {
       try { const r = await webImage(f, o.ratio, o.size, o.kind); bb.images = bb.images || {}; bb.images[o.key] = {...(bb.images[o.key] || {}), data: r.data}; save(); redrawBlock(bb); draw();
         toast(`Картинка ${r.w}×${r.h}${r.cropped ? ' — обрезана под ' + o.ratio : ''}`); } catch (err) { toast('Не удалось открыть картинку: ' + err.message); } });
     const tgt = () => b || p, setLook = (key, v) => { const o = tgt(); o.look = {...(o.look || {}), [key]: v}; save(); redraw(); draw(); };
-    s.$$('#aType button').forEach(x => x.onclick = () => { const cur = animOf(tgt().look && tgt().look.anim) || lookOf(b, p).anim; setLook('anim', {type: x.dataset.v, trig: 'scroll'}); });
+    s.$$('[data-ag] button').forEach(x => x.onclick = () => { const g = x.parentElement.dataset.ag, cur = animOf(tgt().look && tgt().look.anim) || {}; setLook('anim', {...cur, [g]: x.dataset.v, trig: 'scroll'}); });
     const aO = s.$('#aOff'); if (aO) aO.onclick = () => setLook('anim', null);
     const aA = s.$('#aAll'); if (aA) aA.onclick = () => { p.blocks.forEach(x => { if (x.look) x.look.anim = null; }); setLook('anim', null); toast('Анимации сброшены у всех блоков'); };
     s.$$('#cHue button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: x.dataset.v, step: cur ? cur.step : '150'}); });
