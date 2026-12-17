@@ -236,7 +236,7 @@ const toast = text => {
 /* в редакторе окна — панель снизу вместо тулбара: страница остаётся видна и работает */
 const closeDk = () => document.querySelectorAll('.sh-wrap.dkw').forEach(x => x._sheet ? x._sheet.close() : x.remove());
 const sheet = (html, {onClose, cls = '', free = false, onFull} = {}) => {
-  const dk = A.view === 'edit' && !free; if (dk) closeDk();
+  const dk = A.view === 'edit' && !free && !/\bnodk\b/.test(cls); if (dk) closeDk();
   const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '');
   root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls}${dk ? ' dk' : ''}" role="dialog" aria-modal="${free || dk ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
   if (dk) { document.body.classList.add('dk-open'); requestAnimationFrame(() => { const M = document.getElementById('eMain'), el = A.sel && M && M.querySelector(`.cb[data-id="${A.sel}"]`); if (!el) return;
@@ -307,7 +307,7 @@ const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').match
 const render = () => { A.view === 'home' ? home() : A.view === 'chat' ? chat() : A.view === 'lib' ? libView() : editor(); };
 const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
-  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = 'prev'; if (!A.page.blocks.length) { const pg = A.page; A.page = null; if (pg.intake && pg.intake.D) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } A.view = 'home'; } } }
+  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = 'page'; if (!A.page.blocks.length) { const pg = A.page; A.page = null; if (pg.intake && pg.intake.D) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } A.view = 'home'; } } }
   location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
   document.body.classList.toggle('shell', A.view === 'edit'); render(); appear(); scrollTo(0, 0);
 };
@@ -675,22 +675,21 @@ const editor = () => {
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
     <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}<i class="ttl-set" aria-hidden="true">${I.tune}</i></button></div>
     <span class="grow"></span>
-    <div class="seg nv-mode ic" role="tablist" aria-label="Режим"><button role="tab" data-m="page" class="${A.mode === 'prev' ? '' : 'on'}" aria-selected="${A.mode !== 'prev'}" title="Редактирование" aria-label="Редактирование">${sd('Edit', I.pen)}</button><button role="tab" data-m="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-selected="${A.mode === 'prev'}" title="Превью — как увидит гость" aria-label="Превью">${sd('Eye', I.eye)}</button></div>
+    <div class="seg nv-mode ic" role="radiogroup" aria-label="Устройство">${DEVS.map(([w, n, ic]) => `<button role="radio" data-dev="${w}" class="${devW() === w ? 'on' : ''}" aria-checked="${devW() === w}" title="${n}" aria-label="${n}">${ic}</button>`).join('')}</div>
     <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
-    <span class="nv-grp"><button class="nv-share" id="eOut">Поделиться</button></span></header>
-    <main id="eMain"></main><button class="pvh" id="eW" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — 1440"></button><span class="pvw" id="eWl" hidden></span><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
+    <span class="nv-grp"><button class="nv-share" id="eOut">Готово</button></span></header>
+    <main id="eMain"></main><button class="gear" id="eGear" hidden aria-label="Настроить блок" title="Настроить блок">${sd('Settings', I.tune)}</button><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (A.sel) unselect(); pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
-  $app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { if (A.mode !== x.dataset.m) setMode(x.dataset.m); });
+  $app.querySelectorAll('[data-dev]').forEach(x => x.onclick = () => { G.ls.set('pvw', +x.dataset.dev); $app.querySelectorAll('[data-dev]').forEach(y => { y.classList.toggle('on', y === x); y.setAttribute('aria-checked', y === x); }); fitCv(); gearAt(null); });
   const iss = $app.querySelector('#eIss'); if (iss) iss.onclick = exportView;
 
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
-  if (A.mode === 'prev') A.sel = null;
-  canvas(); widthHandle();
-  if (A.mode === 'prev') { $app.querySelector('#eDockMain').innerHTML = ''; const M0 = document.getElementById('eMain'); if (M0) M0.scrollTop = y0; return; }
+  A.mode = 'page';
+  canvas(); bindGear();
   island();
   if (A.sel) { select(A.sel); if (A.openCat && A.mode === 'page') catalog(); } A.openCat = false;
   /* перерисовка не сбрасывает положение; прокрутка к блоку — только когда к нему переходят */
@@ -700,8 +699,6 @@ const editor = () => {
 /* нижний островок: только Текст ↔ Шаблоны; на экране остаётся тот же блок */
 /* нижняя панель как в Фигме: слева — действия выделенного блока, справа — всегда переключатель «Текст | Шаблоны».
    Выделение при переключении сохраняется. */
-/* превью и редактирование — одна страница: в превью работают анимации, параллакс, якоря и кнопки, выбора блоков нет */
-const setMode = m => { if (A.mode === m) return; closeDk(); if (m === 'prev' && A.sel) unselect(); A.mode = m; if (m === 'page') G.autoPick(A.page); save(); editor(); };
 /* док: в «Шаблонах» — подписанные свойства (ИИ, Шаблоны, Картинки, Анимации, Цвет), в «Тексте» — ИИ и действия абзаца */
 /* тулбар выбранного блока — в порядке того, как часто им пользуются; без выбора — то, что меняется у всей страницы */
 const DOCK_B = [['text', 'Текст', () => sd('Text', I.note)], ['img', 'Картинка', () => sd('PictureCopy', I.img)], ['tpl', 'Шаблон', () => sd('CardstackHoriz', I.grid)], ['anim', 'Анимация', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
@@ -751,7 +748,7 @@ const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f =
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''}">${label}<input class="in" data-fk="${k}" value="${e(f[k] || '')}" placeholder="${e(ph)}"></label>`;
   const chips = (k, list, def = '') => `<span class="chips">${list.map(x => `<button class="chip ${(f[k] || def) === x ? 'on' : ''}" data-ch="${k}" data-v="${e(x)}">${e(x)}</button>`).join('')}</span>`;
   const seeAct = () => { const a = pkAct(f); return a.act2 ? `Гость увидит две кнопки: «${e(a.act)}» и «${e(a.act2)}» — ${e(a.why)}` : `Гость увидит кнопку «${e(a.act)}» — ${e(a.why)}`; };
-  const s = sheet('', {cls: 'tall'});
+  const s = sheet('', {cls: 'tall nodk'});
   const apply = () => { D.facts = {...D.facts, ...f}; pkFacts(p); G.autoPick(p); save(); };
   const draw = () => { const sts = pkStates(f);
     s.set(`<div class="sh-h"><h2>Страница</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
@@ -787,7 +784,7 @@ const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.inta
     <p class="lbl">Сценарий</p><div class="chips" id="psSc">${all.map(x => `<button class="chip ${x.id === p.scenario ? 'on' : ''}" data-id="${e(x.id)}">${e(x.name)}</button>`).join('')}</div>
     ${p.blocks.length ? '<p class="hint">Сценарий — какие блоки обычно есть на такой странице. Роли общие: при смене сценария блоки и текст остаются.</p>' : ''}
     ${p.intake ? '<button class="pill ghost wide" id="psAns">Править ответы</button><p class="hint">Страница пересоберётся из ответов — правки текста в блоках не сохранятся.</p>' : ''}<button class="pill ghost wide" id="psMemo">Как писать текст</button></div>
-    <div class="sh-f"><button class="pill pri wide" id="psOk">Готово</button></div>`);
+    <div class="sh-f"><button class="pill pri wide" id="psOk">Готово</button></div>`, {cls: 'nodk'});
   let scId = p.scenario;
   s.$('#psMemo').onclick = () => { s.close(true); memo(); };
   const pa = s.$('#psAns'); if (pa) pa.onclick = () => { s.close(true); save(); pkReopen(p); };
@@ -803,7 +800,7 @@ const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.inta
    Страница сохраняется только после разбора; отмена — назад к тексту, текст на месте. */
 const done = async (p, note) => {
   if (p.name === 'Без названия') { const h = p.blocks.find(b => b.role === 'hero'); const t = h && G.src(h).title; if (t) p.name = t.slice(0, 80); }
-  A.mode = A.after || 'page'; A.after = null; await G.store.put(p); editor();
+  A.mode = 'page'; A.after = null; await G.store.put(p); editor();
   const R = report(p).rows, fixN = R.stop.length + R.fit.length; toast(note || `Готово: ${G.num(p.blocks.length, 'блок', 'блока', 'блоков')}${fixN ? ' · ' + G.num(fixN, 'блок', 'блока', 'блоков') + ' поправить' : ''}${R.hint.length ? ' · ' + G.num(R.hint.length, 'подсказка', 'подсказки', 'подсказок') : ''}`);
 };
 
@@ -858,10 +855,15 @@ const blockHTML0 = (b, p, t, bare) => {
 
 /* 2в. Страница: тот же текст в шаблонах */
 /* ширина листа — как в превью; не влезает — уменьшаем лист целиком, рамки выбора остаются своего размера */
+/* устройства вместо пикселей: телефон, планшет, монитор */
+const DEVS = [[375, 'Телефон', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg>'],
+  [768, 'Планшет', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M11 18h2"/></svg>'],
+  [1440, 'Монитор', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>']];
+const devW = () => { const w = G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375); return DEVS.reduce((a, d) => Math.abs(d[0] - w) < Math.abs(a - w) ? d[0] : a, 1440); };
 const fitCv = (M = document.getElementById('eMain')) => { const cv = M && M.querySelector('.cvp'); if (!cv) return;
-  const w = Math.max(320, Math.min(1600, G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375))), k = Math.min(1, (M.clientWidth - 24) / w);
+  const w = devW(), k = Math.min(1, (M.clientWidth - 24) / w);
   cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k);
-  const h = M.id === 'eMain' && document.getElementById('eW'); if (h) { const r = cv.getBoundingClientRect(); h.style.left = Math.min(r.right + 8, innerWidth - 18) + 'px'; } };
+};
 addEventListener('resize', () => { clearTimeout(fitCv.t); fitCv.t = setTimeout(fitCv, 120); });
 /* вопросы и ответы в редактировании раскрыты — текст ответов видно сразу */
 const openDet = root => root.querySelectorAll('details').forEach(d => { d.open = true; });
@@ -870,28 +872,41 @@ const replayAnim = b => requestAnimationFrame(() => { const M = document.getElem
   const els = b ? [M.querySelector(`.cb[data-id="${b.id}"]`)] : [...M.querySelectorAll('.cvp .cb')].filter(x => { const r = x.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; });
   els.forEach(s => { if (!s || s.dataset.anim === 'none') return; const tog = s.dataset.ord === 'together';
     s.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5)));
-    s.classList.remove('lk-in'); void s.offsetWidth; s.classList.add('lk-in'); clearTimeout(s._lk); s._lk = setTimeout(() => s.classList.remove('lk-in'), 1800); }); });
+    s.classList.remove('lk-in', 'lk-still'); void s.offsetWidth; s.classList.add('lk-in'); clearTimeout(s._lk); s._lk = setTimeout(() => s.classList.add('lk-still'), 1800); }); });
 /* лист страницы: в редактировании — номер блока и выбор; в превью — как у гостя */
-const sheetHTML = (p, guest) => `<div class="cvw"><div class="cv cvp${guest ? ' guest' : ''}">${p.blocks.filter(b => !guest || (b.role !== 'unparsed' && !G.isEmpty(b))).map((b, i) => guest
+const sheetHTML = (p, guest) => `<div class="cvw"><div class="cv cvp guest${guest ? '' : ' live'}">${p.blocks.filter(b => !guest || (b.role !== 'unparsed' && !G.isEmpty(b))).map((b, i) => guest
   ? `<div class="cb${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${blockHTML(b, p)}</div>`
   : `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div></div>`;
 let GOFF = null;
+/* один режим — страница как у гостя. Шестерёнка у блока при наведении (снаружи листа, если есть место) выбирает блок; остальные бледнеют */
 const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
-  const p = A.page, main = $app.querySelector('#eMain'), guest = A.mode === 'prev';
-  main.innerHTML = sheetHTML(p, guest); fitCv(main);
-  if (guest) { GOFF = guestOn(main, p); return; }
-  openDet(main);
-  main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); closeDk(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
+  const p = A.page, main = $app.querySelector('#eMain');
+  if (!A.seen || A.seen.page !== p.id) A.seen = Object.assign(new Set(), {page: p.id});
+  main.innerHTML = sheetHTML(p, false); fitCv(main); GOFF = guestOn(main, p, A.seen);
+  main.querySelectorAll('.cb').forEach(x => { x.onmouseenter = () => gearAt(x);
+    x.onclick = ev => { if (ev.target.closest('.nvb,.bn,.tips')) return; if (A.sel) { ev.stopPropagation(); if (A.sel !== x.dataset.id) { closeDk(); select(x.dataset.id); } return; } gearAt(x); }; });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) { closeDk(); unselect(); } };
   bindFresh(main);
 };
+let gearB = null;
+const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
+  if (!el || A.sel || !cvp) { g.hidden = true; gearB = null; return; } gearB = el.dataset.id;
+  const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 8;
+  if (r.bottom < hd + 40 || r.top > innerHeight) { g.hidden = true; return; }
+  const out = cv.left >= 60; g.classList.toggle('in', !out);
+  g.style.left = (out ? cv.left - 52 : cv.left + 12) + 'px'; g.style.top = Math.max(hd, Math.min(r.top + 12, r.bottom - 52)) + 'px'; g.hidden = false; };
+const bindGear = () => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'); if (!g || !M) return;
+  g.onclick = ev => { ev.stopPropagation(); const id = gearB; if (!id) return; g.hidden = true; select(id); };
+  M.addEventListener('scroll', () => { if (gearB) gearAt(M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true}); };
 /* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
-const guestOn = (M, p) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
+const guestOn = (M, p, seen = new Set()) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
     cv.classList.add('lk-armed');
-    const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('lk-in'); io.unobserve(x.target); } }), {root: M, rootMargin: '0px 0px -8% 0px'});
-    cv.querySelectorAll('[data-anim]').forEach(s0 => { const tog = s0.dataset.ord === 'together'; s0.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5))); io.observe(s0); });
+    /* блок проигрывает появление один раз: после перерисовки при правке уже показанные блоки стоят на месте */
+    const io = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting) return; const t = x.target; t.classList.add('lk-in'); io.unobserve(t); if (t.dataset.id) seen.add(t.dataset.id); setTimeout(() => t.classList.add('lk-still'), 1800); }), {root: M, rootMargin: '0px 0px -8% 0px'});
+    cv.querySelectorAll('[data-anim]').forEach(s0 => { if (s0.dataset.id && seen.has(s0.dataset.id)) { s0.classList.add('lk-in', 'lk-still'); return; }
+      const tog = s0.dataset.ord === 'together'; s0.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5))); io.observe(s0); });
     offs.push(() => io.disconnect());
     /* параллакс: картинка движется медленнее страницы, запас по краям — 115% */
     let pt = 0; const plx = () => { pt = 0; const m = M.getBoundingClientRect(); cv.querySelectorAll('[data-plx=on] [data-img] img').forEach(im => { const r = im.parentElement.getBoundingClientRect(); if (r.bottom < m.top - 100 || r.top > m.bottom + 100) return; im.style.scale = '1.15'; im.style.translate = `0 ${((r.top + r.height / 2 - (m.top + m.height / 2)) * -.15).toFixed(1)}px`; }); };
@@ -905,19 +920,9 @@ const guestOn = (M, p) => { const cv = M.querySelector('.cvp'); if (!cv) return 
     const act = () => { const lim = M.getBoundingClientRect().top + M.clientHeight * .4; let k = -1; items.forEach((x, i) => { if (x.el.getBoundingClientRect().top <= lim) k = i; }); nav.querySelectorAll('button').forEach((bt, i) => bt.classList.toggle('on', i === k)); };
     M.addEventListener('scroll', act, {passive: true}); act(); offs.push(() => { M.removeEventListener('scroll', act); nav.remove(); }); }
   return () => offs.forEach(f => f()); };
-/* ширина страницы: ручка справа от листа, как была в превью; на телефоне не нужна */
-const widthHandle = () => { const h = document.getElementById('eW'), lb = document.getElementById('eWl'); if (!h) return;
-  const SNAP = [360, 375, 768, 1024, 1280, 1440];
-  const cur = () => Math.max(320, Math.min(1600, G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375)));
-  const setW = (w, snap) => { if (snap) { const s0 = SNAP.find(x => Math.abs(x - w) <= 24); if (s0) w = s0; } w = Math.max(320, Math.min(1600, Math.round(w))); G.ls.set('pvw', w); fitCv(); lb.textContent = w + ' px'; };
-  h.onpointerdown = ev => { ev.preventDefault(); h.setPointerCapture(ev.pointerId); const x0 = ev.clientX, w0 = cur(), M = document.getElementById('eMain'), k = Math.min(1, (M.clientWidth - 24) / w0); lb.hidden = false; lb.textContent = w0 + ' px';
-    h.onpointermove = mv => setW(w0 + (mv.clientX - x0) * 2 / k, true);
-    h.onpointerup = () => { h.onpointermove = null; setTimeout(() => { lb.hidden = true; }, 600); }; };
-  h.ondblclick = () => { setW(1440); lb.hidden = false; setTimeout(() => { lb.hidden = true; }, 800); };
-  h.onkeydown = ev => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); const w = cur(); setW(ev.key === 'ArrowRight' ? SNAP.find(x => x > w) || 1600 : [...SNAP].reverse().find(x => x < w) || 320); }; };
 let cat = null;
 const BK = () => A.mode === 'note' ? '.nb' : '.cb';
-const select = id => { A.sel = id; document.body.classList.add('picking');
+const select = id => { A.sel = id; document.body.classList.add('picking'); gearAt(null);
   $app.querySelectorAll(BK()).forEach(x => x.classList.toggle('sel', x.dataset.id === id));
   selBar();
   requestAnimationFrame(() => { const el = $app.querySelector(`${BK()}[data-id="${id}"]`), M = document.getElementById('eMain'); if (!el || !M) return;
@@ -1003,6 +1008,7 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 [data-plx=on] [data-img]{overflow:hidden}
 @media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items>*:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-btn=lift] .wf-btn:hover{transform:translateY(-4px)}[data-btn=theme] .wf-btn:hover{background:var(--wf-bg,#fff)!important;color:var(--wf-ink,#16181C)!important;box-shadow:inset 0 0 0 1.5px currentColor!important}}
 @media (hover:none){[data-anim]:not([data-anim=none]) .wf-items>*:active,[data-btn]:not([data-btn=none]) .wf-btn:active{transform:scale(.98);transition-duration:.1s}}
+.lk-still :is(${ANI_EL}),.lk-still [data-img] img{animation:none!important}
 @media (prefers-reduced-motion:reduce){[data-anim] *{animation:none!important;transition:none!important}}`;
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
 /* пресеты появления — из демо «Анимации гриды»: 0,8 с, проявление 0,25 с, по очереди шаг 80 мс (не больше 6), сдвиги 24 и 40 px; наведение — подъём карточки, нажатие — сжатие */
@@ -1127,7 +1133,6 @@ const catalog = () => {
   const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
   const draw = () => { const L = list();
     cat.set(`<div class="sh-h"><div><h2>Шаблон</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Сбросить выбор</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-      <div class="cat-tabs">${[['fit', 'Подходящие', ranked.filter(r => (r.tier || 0) <= 1).length], ['all', 'Все', ranked.length]].map(([k, n, c]) => `<button class="chip ${k === tab ? 'on' : ''}" data-tab="${e(k)}">${e(n)} <i>${c}</i></button>`).join('')}</div>
       <div class="sh-b">${L.length ? `<div class="tgrid">${L.map(card).join('')}</div>` : !ranked.length ? empty('Шаблонов для этой роли нет', 'Попробуйте другую роль блока или добавьте шаблон в библиотеке.', [['role', 'Сменить роль', true]]) : empty('Подходящих шаблонов нет', 'Поменяйте текст блока или попробуйте другую роль. В категориях выше — все шаблоны и что в них придётся поменять.', [['text', 'Изменить текст', true], ['role', 'Сменить роль']])}</div>`);
     const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Шаблон подобран автоматически'); };
     requestAnimationFrame(() => { if (!cat) return; cat.$$('.tc-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)); }); };

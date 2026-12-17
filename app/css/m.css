@@ -1030,13 +1030,11 @@ body.shell #eDock>#eDockMain{max-width:780px}
 .cvp .bn{transition:opacity .15s}
 .cvp .cb.sel{overflow:visible}
 .cvp .cb.sel .bn{top:10px}
-body.picking .cvp .cb:not(.sel){opacity:1}
 
 /* ===== превью = та же страница: кнопки режима — иконки ===== */
 .seg.nv-mode.ic button{width:40px;min-width:0;padding:0}
 .seg.nv-mode.ic button svg{width:20px;height:20px}
 .cvp.guest .cb{cursor:default}
-.cvp.guest .cb::before{display:none}
 .cvp.guest .cb .wf-page{pointer-events:auto}
 /* якоря — точки справа */
 .anc{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 4px;border-radius:14px;background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(8px)}
@@ -1047,9 +1045,6 @@ body.picking .cvp .cb:not(.sel){opacity:1}
 .anc button:hover span{opacity:1}
 @media (max-width:700px){ .anc{display:none} }
 /* ширина — ручка справа от листа */
-#eW{position:fixed;top:50%;z-index:6}
-#eWl{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;margin:0}
-body.dk-open #eW{display:none}
 /* превью по ссылке */
 .pv.pvg{position:fixed;inset:0;z-index:var(--z-sh);background:var(--bg);display:flex;flex-direction:column}
 .pv.pvg .pv-sc{flex:1;overflow:auto}
@@ -1058,9 +1053,9 @@ body.dk-open #eW{display:none}
 /* ===== панели снизу вместо тулбара: одинакового размера, страница видна ===== */
 .sh-wrap.dkw{pointer-events:none}
 .sh-wrap.dkw .sh-dim{display:none}
-.sh-wrap .sh.dk{pointer-events:auto;position:fixed;left:50%;right:auto;top:auto;bottom:16px;width:min(600px,calc(100vw - 24px));max-width:none;height:min(380px,60dvh);max-height:none;margin:0;border-radius:20px;opacity:1;transform:translate(-50%,calc(100% + 32px));box-shadow:0 0 0 1px rgba(0,0,0,.06),0 18px 50px rgba(0,0,0,.18);transition:transform .22s var(--ease)}
+.sh-wrap .sh.dk{pointer-events:auto;position:fixed;left:50%;right:auto;top:auto;bottom:16px;width:min(600px,calc(100vw - 24px));max-width:none;height:auto;max-height:min(440px,70dvh);margin:0;border-radius:20px;opacity:1;transform:translate(-50%,calc(100% + 32px));box-shadow:0 0 0 1px rgba(0,0,0,.06),0 18px 50px rgba(0,0,0,.18);transition:transform .22s var(--ease)}
 .sh-wrap.on .sh.dk{transform:translate(-50%,0)}
-.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{width:min(1000px,calc(100vw - 24px));height:min(480px,70dvh);border-radius:20px;padding-top:0}
+.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{width:min(760px,calc(100vw - 24px));height:auto;border-radius:20px;padding-top:0}
 body.dk-open #eDock{display:none}
 body.dk-open #eMain>.cvw{padding-bottom:min(500px,70dvh)}
 .sh.dk .sh-grab{display:none}
@@ -1075,7 +1070,7 @@ body.dk-open #eMain>.cvw{padding-bottom:min(500px,70dvh)}
 .sh.dk .lbl:first-child{margin-top:6px}
 .sh.dk .hint{font-size:12px;line-height:1.4;color:var(--mute);margin:10px 0 0}
 /* выбор из вариантов — сетка одинаковых кнопок */
-.sh.dk .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:6px;margin:0 0 4px}
+
 .sh.dk .opts button{height:36px;padding:0 10px;border-radius:10px;background:var(--bg);color:var(--ink);font:500 13px/1 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s,color .12s}
 .sh.dk .opts button:hover{background:var(--soft)}
 .sh.dk .opts button.on{background:var(--ink);color:#fff}
@@ -1096,8 +1091,42 @@ body.dk-open #eMain>.cvw{padding-bottom:min(500px,70dvh)}
 .sh.dk .pill.sm{height:32px;padding:0 14px;border-radius:10px;font-size:13px}
 .sh.dk .es-a{margin-top:12px}
 @media (max-width:700px){
-  .sh-wrap .sh.dk,.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{bottom:8px;width:calc(100vw - 16px);height:62dvh;border-radius:18px}
+  .sh-wrap .sh.dk,.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{bottom:8px;width:calc(100vw - 16px);height:auto;max-height:62dvh;border-radius:18px}
 }
 .sh.dk .sh-h .ib.round.ok{background:var(--ink);color:#fff}
 .sh.dk .sh-f .pill{height:40px;border-radius:10px;font-size:14px}
 .sh.dk .es-a{display:flex;justify-content:flex-start;gap:8px}
+
+/* ===== один режим: страница как у гостя, шестерёнка выбирает блок ===== */
+.cvp.live .cb:not(.sel) .bn{display:none}
+.cvp.live .cb:hover:not(.sel)::before{opacity:1;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 14%,transparent)!important}
+body.picking .cvp .cb:not(.sel){opacity:.35;transition:opacity .18s}
+body.picking .cvp .cb:not(.sel):hover{opacity:.6}
+.gear{position:fixed;z-index:7;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.12);transition:transform .12s,background .12s}
+.gear:hover{background:var(--ink);color:#fff;transform:scale(1.05)}
+.gear svg{width:20px;height:20px}
+.gear[hidden]{display:none}
+body.picking .gear{display:none}
+
+/* ===== панели: всё — карусели, компактно ===== */
+.sh.dk .sh-b{padding:4px 16px 14px}
+.sh.dk .lbl,.sh.dk p.lbl{margin:10px 0 6px}
+.sh.dk .hint{margin:8px 0 0}
+.sh.dk .es-a{margin-top:10px}
+.sh.dk .opts,.sh.dk .chips{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 2px;padding:0 16px;scroll-padding:0 16px}
+.sh.dk .opts::-webkit-scrollbar,.sh.dk .chips::-webkit-scrollbar,.sh.dk .tgrid::-webkit-scrollbar,.sh.dk .im-lib::-webkit-scrollbar{display:none}
+.sh.dk .opts button,.sh.dk .chips .chip{flex:none;height:32px;padding:0 12px;border-radius:9px;font:500 13px/32px var(--ui);overflow:visible}
+/* шаблоны — лента карточек */
+.sh.dk.cat .tgrid{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px;grid-template-columns:none}
+.sh.dk.cat .tc{flex:none;width:184px}
+.sh.dk.cat .tc-pv{border-radius:12px}
+.sh.dk.cat .tc-n{font-size:12px;color:var(--mute);margin-top:4px}
+/* картинки — превью слота и лента библиотеки рядом */
+.sh.dk .imgs{gap:10px}
+.sh.dk .im{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:start}
+.sh.dk .im-pv{width:84px;border-radius:10px}
+.sh.dk .im-b{gap:6px}
+.sh.dk .im-b .chips{margin:0;padding:0}
+.sh.dk .im-lib{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;grid-template-columns:none}
+.sh.dk .im-th{flex:none;width:76px;height:57px;aspect-ratio:auto;border-radius:8px}
+.sh.dk .im-th img{width:100%;height:100%;object-fit:cover}
