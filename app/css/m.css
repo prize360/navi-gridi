@@ -1106,7 +1106,6 @@ body.picking .cvp .cb:not(.sel):hover{opacity:.6}
 .gear:hover{background:var(--ink);color:#fff;transform:scale(1.05)}
 .gear svg{width:20px;height:20px}
 .gear[hidden]{display:none}
-body.picking .gear{display:none}
 
 /* ===== панели: всё — карусели, компактно ===== */
 .sh.dk .sh-b{padding:4px 16px 14px}
@@ -1130,3 +1129,16 @@ body.picking .gear{display:none}
 .sh.dk .im-lib{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;grid-template-columns:none}
 .sh.dk .im-th{flex:none;width:76px;height:57px;aspect-ratio:auto;border-radius:8px}
 .sh.dk .im-th img{width:100%;height:100%;object-fit:cover}
+
+.gear.x{background:var(--ink);color:#fff}
+.gear.x:hover{background:#000}
+.sh.dk .sh-h .es-a.top{margin:0 0 0 auto;display:flex;gap:6px}
+.sh.dk .sh-h .es-a.top .pill.sm{height:32px}
+/* название страницы и подпись — в одну строку */
+.hd.nv .nv-pg .ttl{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.hd.nv .nv-pg .ttl>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd.nv .nv-pg .ttl>small{flex:none;white-space:nowrap}
+.hd.nv .nv-pg .ttl .ttl-set{align-self:center;flex:none}
+.hd.nv .nv-pg .ttl{max-width:420px}
+.hd.nv .nv-pg .ttl{flex:0 0 auto;flex-direction:row}
+.hd.nv .nv-pg .ttl>b{flex:0 1 auto}

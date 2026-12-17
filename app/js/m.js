@@ -861,7 +861,7 @@ const DEVS = [[375, 'Телефон', '<svg viewBox="0 0 24 24" fill="none" stro
   [1440, 'Монитор', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>']];
 const devW = () => { const w = G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375); return DEVS.reduce((a, d) => Math.abs(d[0] - w) < Math.abs(a - w) ? d[0] : a, 1440); };
 const fitCv = (M = document.getElementById('eMain')) => { const cv = M && M.querySelector('.cvp'); if (!cv) return;
-  const w = devW(), k = Math.min(1, (M.clientWidth - 24) / w);
+  const w = devW(), k = Math.min(1, (M.clientWidth - (M.clientWidth >= 900 && M.id === 'eMain' ? 144 : 24)) / w);
   cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k);
 };
 addEventListener('resize', () => { clearTimeout(fitCv.t); fitCv.t = setTimeout(fitCv, 120); });
@@ -890,15 +890,21 @@ const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
   bindFresh(main);
 };
 let gearB = null;
+/* у выбранного блока на месте шестерёнки — крестик: выйти из настройки блока */
 const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
-  if (!el || A.sel || !cvp) { g.hidden = true; gearB = null; return; } gearB = el.dataset.id;
+  if (A.sel) el = M && M.querySelector(`.cb[data-id="${A.sel}"]`);
+  const x = !!A.sel; if (g.classList.contains('x') !== x) { g.classList.toggle('x', x); g.innerHTML = x ? I.x : sd('Settings', I.tune); g.title = x ? 'Закончить настройку блока' : 'Настроить блок'; g.setAttribute('aria-label', g.title); }
+  if (!el || !cvp) { g.hidden = true; gearB = null; return; } gearB = el.dataset.id;
   const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 8;
   if (r.bottom < hd + 40 || r.top > innerHeight) { g.hidden = true; return; }
   const out = cv.left >= 60; g.classList.toggle('in', !out);
   g.style.left = (out ? cv.left - 52 : cv.left + 12) + 'px'; g.style.top = Math.max(hd, Math.min(r.top + 12, r.bottom - 52)) + 'px'; g.hidden = false; };
 const bindGear = () => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'); if (!g || !M) return;
-  g.onclick = ev => { ev.stopPropagation(); const id = gearB; if (!id) return; g.hidden = true; select(id); };
-  M.addEventListener('scroll', () => { if (gearB) gearAt(M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true}); };
+  g.onclick = ev => { ev.stopPropagation(); if (A.sel) { closeDk(); unselect(); return; } const id = gearB; if (!id) return; select(id); };
+  /* выбранный блок ушёл за экран, окно настройки не открыто — выбор снимается сам */
+  M.addEventListener('scroll', () => { if (A.sel && !document.querySelector('.sh-wrap.dkw')) { const el = M.querySelector(`.cb[data-id="${A.sel}"]`), hd = 80;
+      if (el) { const r = el.getBoundingClientRect(); if (r.bottom < hd || r.top > innerHeight) { unselect(); return; } } }
+    if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true}); };
 /* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
 const guestOn = (M, p, seen = new Set()) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
@@ -922,10 +928,10 @@ const guestOn = (M, p, seen = new Set()) => { const cv = M.querySelector('.cvp')
   return () => offs.forEach(f => f()); };
 let cat = null;
 const BK = () => A.mode === 'note' ? '.nb' : '.cb';
-const select = id => { A.sel = id; document.body.classList.add('picking'); gearAt(null);
+const select = (id, still) => { A.sel = id; document.body.classList.add('picking');
   $app.querySelectorAll(BK()).forEach(x => x.classList.toggle('sel', x.dataset.id === id));
-  selBar();
-  requestAnimationFrame(() => { const el = $app.querySelector(`${BK()}[data-id="${id}"]`), M = document.getElementById('eMain'); if (!el || !M) return;
+  selBar(); gearAt();
+  if (!still) requestAnimationFrame(() => { const el = $app.querySelector(`${BK()}[data-id="${id}"]`), M = document.getElementById('eMain'); if (!el || !M) return;
     const r = el.getBoundingClientRect(), v = visArea(M);
     if (r.top < v.top || r.top > v.bottom - 160) { M.scrollBy({top: r.top - v.top - 12, behavior: 'smooth'}); } }); };
 /* видимая часть полотна: под шапкой и над нижней панелью */
@@ -934,9 +940,12 @@ const visArea = M => { const b = M.getBoundingClientRect(), hd = document.getEle
   return {top, bottom: Math.min(b.bottom, dt) - 8}; };
 /* панель блока — у самого блока: под ним, если помещается, иначе над ним; длинный блок — панель у края экрана внутри блока */
 let selEl = null;
-const unselect = () => { A.sel = null; $app.querySelectorAll('.nvb').forEach(x => x.remove()); $app.querySelectorAll('.nv-tag').forEach(x => { x.classList.remove('nv-tag'); x.onclick = null; x.querySelectorAll('.nv-warn').forEach(y => y.remove()); }); if (selEl) { selEl.remove(); selEl = null; } document.body.classList.remove('picking'); const ea = $app.querySelector('#eAct'); if (ea) ea.innerHTML = ''; $app.querySelectorAll('.cb.sel,.nb.sel').forEach(x => x.classList.remove('sel')); if (cat) { const h = cat; cat = null; h.close(true); } if (A.view === 'edit' && A.page && A.page.blocks.length) island(); };
+const unselect = () => { A.sel = null; setTimeout(() => gearAt(null)); $app.querySelectorAll('.nvb').forEach(x => x.remove()); $app.querySelectorAll('.nv-tag').forEach(x => { x.classList.remove('nv-tag'); x.onclick = null; x.querySelectorAll('.nv-warn').forEach(y => y.remove()); }); if (selEl) { selEl.remove(); selEl = null; } document.body.classList.remove('picking'); const ea = $app.querySelector('#eAct'); if (ea) ea.innerHTML = ''; $app.querySelectorAll('.cb.sel,.nb.sel').forEach(x => x.classList.remove('sel')); if (cat) { const h = cat; cat = null; h.close(true); } if (A.view === 'edit' && A.page && A.page.blocks.length) island(); };
+const lookBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const t = document.createElement('div'); t.innerHTML = `<div ${lookAttr(b, A.page)}></div>`; const n = t.firstChild;
+  ['style', 'data-anim', 'data-trig', 'data-ord', 'data-btn', 'data-plx'].forEach(a => n.hasAttribute(a) ? el.setAttribute(a, n.getAttribute(a)) : el.removeAttribute(a));
+  el.classList.toggle('lk', !!lookCls(b, A.page)); redrawBlock(b); };
 const redrawBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
-  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); openDet(el); syncScore();
+  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); syncScore();
   const nx = el.nextElementSibling; if (nx && nx.classList.contains('tips')) nx.remove(); el.insertAdjacentHTML('afterend', tipPlate(b, A.page)); bindTips(el.parentElement);
   const bd = $app.querySelector('#eOut .badge'); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; }
   if (A.sel === b.id) selBar(); };
@@ -1029,9 +1038,12 @@ const propSheet = (k, scope, host) => {
   /* окно закрывает часть страницы — после закрытия выбранная анимация проигрывается ещё раз, уже на виду */
   let animed = false;
   const s = host || sheet('', {cls: 'tall', onClose: () => { if (animed) setTimeout(() => replayAnim(b), 220); }});
-  const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+  const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
     <div class="sh-b">${selB ? `<div class="seg wide" id="pScope" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}`;
-  const redraw = () => { A.mode === 'page' ? (canvas(), A.sel && select(A.sel)) : editor(); };
+  /* правка цвета или анимации блока — перерисовываем только его; у всей страницы — всё, но на том же месте прокрутки */
+  const redraw = () => { const M = document.getElementById('eMain');
+    if (b) { lookBlock(b); return; }
+    const y = M ? M.scrollTop : 0; canvas(); if (M) M.scrollTop = y; if (A.sel) select(A.sel, true); };
   /* полоса шагов — как в univer.se: дискретные ячейки, выбранная в рамке */
   const strip = (id, items, cur) => `<div class="stp" id="${id}" role="radiogroup">${items.map(([v, c, n]) => `<button role="radio" aria-checked="${v === cur}" aria-label="${e(n)}" title="${e(n)}" data-v="${e(v)}" style="background:${c}"></button>`).join('')}</div>`;
   const draw = () => { let body = '';
@@ -1050,6 +1062,7 @@ const propSheet = (k, scope, host) => {
         <p class="hint">На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own && l ? ' Сейчас — как у страницы.' : ''}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="cAll">Сбросить</button>'}</div>`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
+    if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
     s.$$('[data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
@@ -1161,7 +1174,7 @@ const iconSheet = b => {
 const pickIcon = (b, key, done) => {
   const all = G.icons(), sug = G.iconMatch(G.iconText(b, key), 12);
   const grid = list => list.map(ic => `<button class="ic-cell" data-pick="${e(ic.id)}" title="${e(ic.name)}">${ic.svg}</button>`).join('');
-  const s = sheet(`<div class="sh-h"><h2>Иконка</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+  const s = sheet(`<div class="sh-h"><h2>Иконка</h2><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
     <div class="sh-b"><input class="in" id="icQ" placeholder="Найти иконку" autocomplete="off">${sug.length ? `<p class="lbl">Подходят по словам</p><div class="ic-grid">${grid(sug)}</div>` : ''}<p class="lbl" id="icL">Все · ${all.length}</p><div class="ic-grid" id="icAll">${grid(all.slice(0, 120))}</div></div>`, {cls: 'tall'});
   const bind = () => s.$$('[data-pick]').forEach(x => x.onclick = () => { b.images = b.images || {}; b.images[key] = {...(b.images[key] || {}), icon: x.dataset.pick}; save(); redrawBlock(b); s.close(true); done && done(); });
   s.$('#icQ').oninput = () => { const q = s.$('#icQ').value.trim().toLowerCase(); const f = q ? all.filter(ic => (ic.name + ' ' + (ic.tags || '')).toLowerCase().includes(q)) : all; s.$('#icL').textContent = `${q ? 'Найдено' : 'Все'} · ${f.length}`; s.$('#icAll').innerHTML = grid(f.slice(0, 120)); bind(); };
@@ -1173,8 +1186,8 @@ const imageSheet = b => {
   /* картинки по теме слота: сначала подходящие по словам, затем остальные того же типа; занятые другими блоками — в конце */
   const busy = new Set(p.blocks.filter(x => x !== b).flatMap(x => Object.values(x.images || {}).map(v => v && v.lib).filter(Boolean)));
   const libFor = o => { const type = t0 ? G.imgSlotType(t0) : 'фото', m = G.imgMatch(G.iconText(b, o.key), G.imgCtx(p), {type, n: 12}), rest = G.images().filter(x => x.type === type && !m.includes(x)); return [...m, ...rest].sort((a, c) => busy.has(a.id) - busy.has(c.id)).slice(0, 12); };
-  if (!slots.length) { const s0 = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div><div class="sh-b">${empty('В этом шаблоне нет картинок', 'Выберите шаблон с картинкой — она появится здесь.', [['tpl', 'Шаблоны', true]])}</div>`); s0.$('[data-es]').onclick = () => { s0.close(true); catalog(); }; return; }
-  const s = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div>
+  if (!slots.length) { const s0 = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div><div class="sh-b">${empty('В этом шаблоне нет картинок', 'Выберите шаблон с картинкой — она появится здесь.', [['tpl', 'Шаблоны', true]])}</div>`); s0.$('[data-es]').onclick = () => { s0.close(true); catalog(); }; return; }
+  const s = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
     <div class="sh-b"><div class="imgs">${slots.map(o => `<div class="im"><div class="im-pv" style="aspect-ratio:${o.ratio.replace(':', '/')}">${o.data ? `<img src="${o.data}" alt="">` : `<span class="mono">${e(o.ratio)}${o.size ? ' · ' + e(o.size) : ''}</span>`}</div>
       <div class="im-b">${slots.length > 1 ? `<b>${o.n ? 'Элемент ' + o.n : 'Основная'}</b>` : ''}
       <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label></div>
