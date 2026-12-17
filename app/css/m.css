@@ -1140,5 +1140,5 @@ body.picking .cvp .cb:not(.sel):hover{opacity:.6}
 .hd.nv .nv-pg .ttl>small{flex:none;white-space:nowrap}
 .hd.nv .nv-pg .ttl .ttl-set{align-self:center;flex:none}
 .hd.nv .nv-pg .ttl{max-width:420px}
-.hd.nv .nv-pg .ttl{flex:0 0 auto;flex-direction:row}
+.hd.nv .nv-pg .ttl{flex:0 1 auto;min-width:0;flex-direction:row}
 .hd.nv .nv-pg .ttl>b{flex:0 1 auto}
