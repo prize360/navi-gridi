@@ -163,8 +163,8 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
 /* виджет в шапке: шкала и подпись; на странице — это кнопка «Поделиться» */
 /* иконка ошибки и счётчик: сколько гость застрянет и усомнится; красная — есть блокеры, оранжевая — только сомнения, без ошибок — не видна */
-const issBtn = r => { const n = r ? r.blk.length + r.miss.length : 0; return n ? `<button class="nv-iss sc-${r.lv}" id="eIss" title="${e(RLV[r.lv] + ' · ' + r.tip)}" aria-label="${e(RLV[r.lv])}: ${n}"><i>!</i><b>${n}</b></button>` : ''; };
-const syncScore = () => { const w = document.getElementById('eIssW'); if (!w || !A.page) return; w.innerHTML = issBtn(ready(A.page.intake && A.page.intake.D, A.page)); const i = document.getElementById('eIss'); if (i) i.onclick = exportView; };
+const issBtn = r => { if (!r) return ''; const n = r.blk.length + r.miss.length; return `<button class="nv-iss sc-${r.lv}${n ? '' : ' ok'}" id="eIss" title="Проверка · ${e(RLV[r.lv])}" aria-label="Проверка: ${n ? e(RLV[r.lv]) + ', ' + n : 'всё хорошо'}"><i>${n ? '!' : I.check}</i>${n ? `<b>${n}</b>` : ''}</button>`; };
+const syncScore = () => { const w = document.getElementById('eIssW'); if (!w || !A.page) return; w.innerHTML = issBtn(ready(A.page.intake && A.page.intake.D, A.page)); const i = document.getElementById('eIss'); if (i) i.onclick = pageCheck; };
 const scoreBtn = (r, id, label = 'Поделиться') => r ? `<button class="nv-share sc sc-${r.lv}" id="${id}" title="${e(r.tip)}">${scoreBar(r)}<span class="sc-t">${RLV[r.lv]}</span>${label ? `<b>${label}</b>` : ''}</button>` : `<button class="nv-share" id="${id}">${label || 'Поделиться'}</button>`;
 const sc = () => G.scenario(A.page.scenario);
 const roleName0 = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
@@ -365,7 +365,8 @@ const pkSave = () => { const S = PK; if (!S) return; if (!S.D) { G.ls.set('intak
     p.intake = {...(p.intake || {}), text: S.text, D: S.D}; p.text = p.text || S.text; await G.store.put(p); }, 300); };
 /* шкала в шапке экрана ответов: блокер — к замечаниям, иначе к вопросам гостя */
 const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = scoreBtn(ready(PK.D, null), 'cSc', ''); pkScoreBind(); };
-const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o) return; o.onclick = () => { const t = document.querySelector(ready(PK.D, null).blk.length ? '.pk-notes' : '#pkAsks') || document.querySelector('.pk-notes'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); }; };
+const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o) return; o.onclick = () => checkView(ready(PK.D, null), {name: (PK.D.facts && PK.D.facts.what) || 'Новая страница',
+    go: x => { const c = x.q && [...document.querySelectorAll('.pk-ans')].find(el => (el.querySelector('.pk-q') || {}).value === x.q); const t = c || document.querySelector(x.q ? '#pkAsks' : '.pk-notes') || document.querySelector('.pk-notes'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); }}); };
 const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 /* ответ модели → к схеме; неизвестный вид — свой вопрос */
 /* цена — число рублей строкой: 0 — бесплатно; пусто — не знаем */
@@ -674,9 +675,8 @@ const editor = () => {
   if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking');
   const sc0 = document.getElementById('eMain'), y0 = sc0 ? sc0.scrollTop : 0, p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), v = b && verdict(b);
   const miss = p.blocks.length ? report(p).count : 0;
-  const title = p.intake && p.intake.D ? `<b>${e(p.name)}</b><small>${e([p.intake.D.facts.when, p.intake.D.facts.state].filter(Boolean).join(' · ') || 'Страница')}</small>` : `<b>${e(p.name)}</b><small>${e(sc().name)}${(n => n ? ' · ' + (n < 1000 ? n + ' знаков' : (n / 1000).toFixed(1).replace('.0', '') + 'k знаков') : '')(G.len(p.blocks.map(x => x.text).join('')))}</small>`;
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
-    <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}<i class="ttl-set" aria-hidden="true">${I.tune}</i></button></div>
+    <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><span class="ttl" id="eName"><b>${e(p.name)}</b></span><button class="ib nv-ib" id="eTtl" aria-label="Настройки страницы" title="Настройки страницы">${sd('Settings', I.tune)}</button></div>
     <span class="grow"></span>
     <div class="seg nv-mode ic" role="radiogroup" aria-label="Устройство">${DEVS.map(([w, n, ic]) => `<button role="radio" data-dev="${w}" class="${devW() === w ? 'on' : ''}" aria-checked="${devW() === w}" title="${n}" aria-label="${n}">${ic}</button>`).join('')}</div>
     <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
@@ -687,7 +687,7 @@ const editor = () => {
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
   $app.querySelectorAll('[data-dev]').forEach(x => x.onclick = () => { G.ls.set('pvw', +x.dataset.dev); $app.querySelectorAll('[data-dev]').forEach(y => { y.classList.toggle('on', y === x); y.setAttribute('aria-checked', y === x); }); fitCv(); gearAt(null); });
-  const iss = $app.querySelector('#eIss'); if (iss) iss.onclick = exportView;
+  const iss = $app.querySelector('#eIss'); if (iss) iss.onclick = pageCheck;
 
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
@@ -1018,7 +1018,7 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 [data-anim]:not([data-anim=none]).lk-in [data-img] img{animation:lk-mzoom .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
 [data-anim]:not([data-anim=none]) .wf-items>*,[data-btn]:not([data-btn=none]) .wf-btn{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),background-color .2s linear,color .2s linear}
 [data-plx=on] [data-img]{overflow:hidden}
-@media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items>*:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-btn=lift] .wf-btn:hover{transform:translateY(-4px)}[data-btn=theme] .wf-btn:hover{background:var(--wf-bg,#fff)!important;color:var(--wf-ink,#16181C)!important;box-shadow:inset 0 0 0 1.5px currentColor!important}}
+@media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items:not(.wf-rows):not(.wf-list):not(.wf-olist)>*:hover{transform:translateY(-4px)}[data-anim]:not([data-anim=none]) .wf-grid>.wf-item:not(:has(>.wf-media:not(.wf-m-icon):not(.wf-m-photo))):hover{box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-btn=lift] .wf-btn:hover{transform:translateY(-4px)}[data-btn=theme] .wf-btn:hover{background:var(--wf-bg,#fff)!important;color:var(--wf-ink,#16181C)!important;box-shadow:inset 0 0 0 1.5px currentColor!important}}
 @media (hover:none){[data-anim]:not([data-anim=none]) .wf-items>*:active,[data-btn]:not([data-btn=none]) .wf-btn:active{transform:scale(.98);transition-duration:.1s}}
 .lk-still :is(${ANI_EL}),.lk-still [data-img] img{animation:none!important}
 @media (prefers-reduced-motion:reduce){[data-anim] *{animation:none!important;transition:none!important}}`;
@@ -1261,26 +1261,43 @@ const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k =
   setTimeout(() => { ed.focus(); const r = document.createRange(); r.selectNodeContents(ed.lastElementChild); r.collapse(false); const g = getSelection(); g.removeAllRanges(); g.addRange(r); mark(); }, 120); };
 
 /* 3. «Поделиться»: шкала готовности, на чём гость застрянет и в чём сомневается, три способа передать. Технических ошибок автор не видит: шаблоны и лимиты — забота сборки */
+/* проверка — отдельный экран, общий для этапа вопросов и страницы. Сюда же потом — автопроверка по правилам гайда */
+const checkView = (r, {name, go, ans}) => {
+  const el = document.createElement('div'); el.className = 'pv ex';
+  const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
+  const n = r ? r.blk.length + r.miss.length : 0, it = (x, i, k) => `<div class="xr go" data-${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.block ? `<small>${e(roleName(x.block))}</small>` : x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div></div>`;
+  el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Проверка</b><small>${e(name)}</small></div></header>
+    <main class="ex-b">${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>` : ''}
+      ${r && r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map((x, i) => it(x, i, 'b')).join('')}</div>` : ''}
+      ${r && r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map((x, i) => it(x, i, 'm')).join('')}</div>` : ''}
+      ${n && ans ? '<div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>' : ''}
+      ${n ? '' : '<p class="hint">Гостю всего хватает: он поймёт, что это, когда и как попасть.</p>'}
+    </main>`;
+  el.querySelector('#xX').onclick = shut;
+  const pick = x => { shut(); go(x); };
+  el.querySelectorAll('[data-b]').forEach(x => { x.onclick = () => pick(r.blk[+x.dataset.b]); x.onkeydown = ev => { if (ev.key === 'Enter') x.onclick(); }; });
+  el.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => pick(r.miss[+x.dataset.m]); x.onkeydown = ev => { if (ev.key === 'Enter') x.onclick(); }; });
+  const xa = el.querySelector('#xAns'); if (xa) xa.onclick = () => { shut(); ans(); };
+  document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
+  return shut; };
+const pageCheck = () => { const p = A.page; G.autoPick(p);
+  const ans = () => { save(); pkReopen(p); };
+  checkView(ready(p.intake && p.intake.D, p), {name: p.name, ans, go: x => { if (x.block && p.blocks.includes(x.block)) { closeDk(); A.sel = x.block.id; A.jump = x.block.id; A.jumpTop = true; editor(); } else ans(); }}); };
+/* «Готово»: передать страницу. Замечания — в «Проверке» */
 const exportView = () => {
   const p = A.page; G.autoPick(p);
   const el = document.createElement('div'); el.className = 'pv ex';
-  const draw = () => { const r = ready(p.intake && p.intake.D, p), stuck = r && r.blk.length;
-    const nb = b => b ? `блок ${p.blocks.indexOf(b) + 1}` : '';
-    el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Поделиться</b><small>${e(p.name)}</small></div></header>
+  const draw = () => { const r = ready(p.intake && p.intake.D, p), stuck = r && r.blk.length, n = r ? r.blk.length + r.miss.length : 0;
+    el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Готово</b><small>${e(p.name)}</small></div></header>
       <main class="ex-b">
-        ${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>
-          ${r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map(x => `<div class="xr go" ${x.block ? `data-go="${e(x.block.id)}"` : ''} role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.block ? `<small>${nb(x.block)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
-          ${r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map(x => `<div class="xr go" data-ans role="button" tabindex="0"><div class="xr-t">${e(x.text)}<small>ответьте на «${e(x.q)}»</small></div></div>`).join('')}</div>` : ''}
-          ${r.blk.length || r.miss.length ? '<div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>' : ''}` : ''}
+        ${n ? `<button class="xs sc-${r.lv} xs-link" id="xChk"><b>${RLV[r.lv]} · ${n}</b><small>Открыть проверку</small></button>` : ''}
         <p class="lbl">Передать</p>
         <div class="list"><button class="row" id="xLink"><b>Ссылка на превью</b><small>Откроется страница как у гостя и кнопка «Открыть в Гриди» — коллега получит свою копию</small></button>
           <button class="row" id="xPdf"><b>PDF на согласование</b><small>Схема страницы в новой вкладке — сохраните её в PDF через печать</small></button>
           <button class="row${stuck ? ' off' : ''}" id="xZip" ${stuck ? 'aria-disabled="true"' : ''}><b>Архив для вёрстки</b><small>${stuck ? 'Соберётся, когда гостю хватит данных' : 'Текст по полям, схема, картинки, ТЗ на картинки'}</small></button></div>
       </main>`;
-    el.querySelector('#xX').onclick = close;
-    el.querySelectorAll('[data-go]').forEach(x => { x.onclick = () => goTo(x.dataset.go); x.onkeydown = ev => { if (ev.key === 'Enter') goTo(x.dataset.go); }; });
-    const ans = () => { shut(); save(); pkReopen(p); };
-    el.querySelectorAll('[data-ans]').forEach(x => x.onclick = ans); const xa = el.querySelector('#xAns'); if (xa) xa.onclick = ans;
+    el.querySelector('#xX').onclick = shut;
+    const xc = el.querySelector('#xChk'); if (xc) xc.onclick = () => { shut(); pageCheck(); };
     el.querySelector('#xLink').onclick = async () => { try { const u = await G.pageLink(p);
         if (u.length <= G.LINK_MAX) { await G.copy(u); toast('Ссылка на превью скопирована'); }
         else toast(`Страница длинная: ссылка ${(u.length / 1000).toFixed(1)} тыс. знаков, в сообщение влезает до 4. Передайте архив`); } catch (err) { toast(err.message); } };
@@ -1288,8 +1305,6 @@ const exportView = () => {
     el.querySelector('#xZip').onclick = async () => { if (stuck) return toast('Архив соберётся, когда гостю хватит данных: ' + r.blk[0].text.toLowerCase()); try { await G.doExport(p); } catch (err) { toast(err.message); } };
   };
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
-  const close = () => { shut(); editor(); };
-  const goTo = id => { if (!p.blocks.some(b => b.id === id)) return; shut(); A.mode = 'page'; A.sel = id; A.jump = id; A.jumpTop = true; editor(); };
   draw(); document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
 };
 
