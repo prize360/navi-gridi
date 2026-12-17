@@ -457,7 +457,10 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   const ctx = () => JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, answers: D.answers.map(a => ({q: a.q, lines: pkLines(a)}))}, null, 1);
   $app.querySelectorAll('[data-ai]').forEach(b => b.onclick = async () => { const a = D.answers[+b.dataset.ai], had = pkLines(a).length; b.disabled = true; b.classList.add('busy-ai');
     try { const j = await G.ask(had ? 'Дописать ответ' : 'Предложить ответ', G.fill(G.prompt('answer').text, {'задача': had ? 'Дополни и улучши ответ автора на вопрос гостя, не теряя его фактов.' : 'Предложи ответ на вопрос гостя по фактам и другим ответам автора.', 'данные': ctx() + '\n\nВопрос гостя: ' + a.q + '\nТекущий ответ:\n' + (pkLines(a).join('\n') || '(пусто)')}), {noManual: true});
-      const L = (Array.isArray(j && j.lines) ? j.lines : []).map(x => String(x).trim()).filter(Boolean); if (L.length) { a.lines = L; a.from = 'draft'; } }
+      /* модели отвечают по-разному: список строк, одна строка с переносами, другое имя поля */
+      const raw = j && (j.lines ?? j.answer ?? j.text ?? j.lines_ ?? (Array.isArray(j) ? j : null)), L = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\n+/) : []).map(x => String(typeof x === 'object' && x ? x.text || x.line || '' : x).replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean);
+      if (L.length) { a.lines = L; a.from = 'draft'; toast(had ? 'Ответ дополнен — проверьте факты' : 'Черновик ответа готов — проверьте факты'); }
+      else toast(had ? 'Модель не нашла, что добавить' : 'Модели не хватило фактов — напишите пару слов, и она дополнит'); }
     catch (err) { if (err.message !== 'cancel') toast(err.message); }
     redraw(); });
   $app.querySelector('#pkMore').onclick = async () => { const b = $app.querySelector('#pkMore'); b.disabled = true; b.textContent = 'Думаю над вопросами гостя…';
