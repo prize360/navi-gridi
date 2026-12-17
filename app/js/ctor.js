@@ -16,10 +16,16 @@ const RATIO = {k: 'ratio', label: 'Соотношение картинки', opt
 const med = (p, per) => { const m = MEDIA[p.media]; if (!m) return null; const o = {...m}; if (o.kind === 'img') o.ratio = p.ratio; if (per) o.per = true; return o; };
 const F = (k, label, max, role) => ({k, label, max, role});
 const TYPES = {
-  'Первый экран': {params: [P.pos(['Lt', 'Rt', 'Ct', 'Bg']), P.media(['L', 'I', 'нет']), RATIO, P.bool('badge', 'Бейдж'), P.bool('sub', 'Подзаголовок'), P.btn(2)],
-    def: {pos: 'Lt', media: 'L', ratio: '16:9', badge: 'нет', sub: 'да', btn: '1'},
+  /* строка фактов — дата, время, место одной строкой под H1, отдельно от подзаголовка */
+  'Первый экран': {params: [P.pos(['Lt', 'Rt', 'Ct', 'Bg']), P.media(['L', 'I', 'нет']), RATIO, P.bool('badge', 'Бейдж'), P.bool('meta', 'Строка фактов'), P.bool('sub', 'Подзаголовок'), P.btn(2)],
+    def: {pos: 'Lt', media: 'L', ratio: '16:9', badge: 'нет', meta: 'нет', sub: 'да', btn: '1'},
     build: p => ({layout: p.pos === 'Bg' ? 'bg' : p.pos === 'Ct' ? 'center' : 'split', reverse: p.pos === 'Rt', media: med(p.pos === 'Bg' && p.media === 'нет' ? {...p, media: 'L'} : p),
-      fields: [p.badge === 'да' && F('badge', 'Бейдж', 20, 'badge'), F('h1', 'H1', 60, 'title'), p.sub === 'да' && F('sub', 'Подзаголовок', 140, 'lead'), ...btns(p)]})},
+      fields: [p.badge === 'да' && F('badge', 'Бейдж', 20, 'badge'), F('h1', 'H1', 60, 'title'), p.meta === 'да' && F('meta', 'Факты', 60, 'meta'), p.sub === 'да' && F('sub', 'Подзаголовок', 140, 'lead'), ...btns(p)]})},
+  /* регистрация — повтор даты и места рядом с кнопками; заголовок раздела — отдельной строкой над шаблоном, как везде */
+  'Регистрация': {params: [P.pos(['Ct', 'Lt', 'Rt', 'Bg']), P.media(['нет', 'L', 'I']), RATIO, P.bool('meta', 'Строка фактов'), P.bool('text', 'Текст'), P.btn(2)],
+    def: {pos: 'Ct', media: 'нет', ratio: '4:3', meta: 'да', text: 'да', btn: '1'},
+    build: p => ({layout: p.pos === 'Bg' ? 'bg' : p.pos === 'Ct' ? 'center' : 'split', reverse: p.pos === 'Rt', media: med(p.pos === 'Bg' && p.media === 'нет' ? {...p, media: 'L'} : p),
+      fields: [p.meta === 'да' && F('meta', 'Дата и место', 60, 'meta'), p.text === 'да' && F('t', 'Текст', 200, 'lead'), ...btns(p)]})},
   'Заголовок': {params: [P.pos(['Lt', 'Ct']), {k: 'lvl', label: 'Уровень', opts: ['H2', 'H3']}, P.bool('sub', 'Подзаголовок'), P.btn(2)],
     def: {pos: 'Lt', lvl: 'H2', sub: 'нет', btn: '0'},
     build: p => ({heading: true, layout: p.pos === 'Ct' ? 'center' : 'stack', fields: [F(p.lvl.toLowerCase(), p.lvl, 60, 'title'), p.sub === 'да' && F('sub', 'Подзаголовок', 140, 'lead'), ...btns(p)]})},
@@ -69,11 +75,12 @@ const nameOf = (type, p, t) => {
   if (p.n && (+p.n > 1 || type === 'Шахматка' && +p.n > 0)) part.push('X' + p.n);
   if (p.media && p.media !== 'нет') part.push(p.media + (['L', 'M', 'S'].includes(p.media) && p.ratio ? p.ratio.replace(':', 'x') : ''));
   if (p.photo === 'да') part.push('A');
+  if (p.meta === 'да') part.push('Факты');
   if (p.icon === 'да') part.push('I');
   if (p.mark && p.mark !== 'номер') part.push(p.mark === 'время' ? 'Время' : 'Дата');
   const txt = [...(t.fields || []), ...((t.items && t.items.fields) || [])].filter(f => ['text', 'lead', 'itemFull'].includes(f.role)).reduce((a, f) => Math.max(a, f.max), 0);
   if (txt > 400) part.push('TextM'); else if (txt > 150 && type !== 'Цитата' && type !== 'Текст' && type !== 'Врезка') part.push('TextS');
-  if (+p.btn || p.ibtn === 'да') part.push('Кн');
+  if (+p.btn || p.ibtn === 'да') part.push(+p.btn === 2 ? 'Кн2' : 'Кн');
   return part.join('-');
 };
 G.buildTpl = (type, p, limits = {}) => {

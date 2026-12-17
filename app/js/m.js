@@ -511,6 +511,8 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
   p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
+  /* зерно разнообразия: среди одинаково подходящих шаблонов у каждой страницы свой выбор */
+  p.seed = 1 + Math.floor(Math.random() * 9973);
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? `Страница собрана · гость застрянет в ${G.num(miss.length, 'месте', 'местах', 'местах')} — что дополнить, видно в «Поделиться»` : '';
@@ -518,7 +520,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   /* пересборка: оформление, картинки и закреплённые шаблоны остаются; блок, поправленный руками, не перезаписывается — если его ответы изменились, автор решит сам */
   const sigOf = b => JSON.stringify((b.aids || []).map(id => (D.answers.find(a => a.id === id) || {}).lines || []));
   const old = S.page ? await G.store.get(S.page) : null, oi = old && old.intake; let fresh = 0;
-  if (old && old.blocks && old.blocks.length) { p.created = old.created || p.created; p.look = old.look || p.look; const keyOf = x => x.role === 'hero' || x.role === 'cta' ? x.role : JSON.stringify(x.aids || []);
+  if (old && old.blocks && old.blocks.length) { p.created = old.created || p.created; p.look = old.look || p.look; if (old.seed) { p.seed = old.seed; G.autoPick(p); } const keyOf = x => x.role === 'hero' || x.role === 'cta' ? x.role : JSON.stringify(x.aids || []);
     p.blocks = p.blocks.map(nb => { const ob = old.blocks.find(x => keyOf(x) === keyOf(nb)); if (!ob) return nb;
       if (ob.look) nb.look = ob.look; if (ob.images) nb.images = ob.images; if (ob.tplLock) { nb.tpl = ob.tpl; nb.tplLock = true; }
       const manual = oi && oi.built && oi.built[ob.id] !== undefined && oi.built[ob.id] !== ob.text && nb.role !== 'hero' && nb.role !== 'cta';
@@ -528,11 +530,12 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   G.autoImages(p); p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b._gen !== undefined ? b._gen : b.text])); p.intake.sig = Object.fromEntries(p.blocks.map(b => [b.id, sigOf(b)])); p.blocks.forEach(b => delete b._gen);
   PK = null; G.ls.set('intakeDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = fresh ? 'page' : 'prev'; done(p, note); };
+/* регистрация без внешней ссылки — форма на странице: «Узнать…» и регистрация на месте ведут сюда */
 /* первый экран и регистрация — кодом из «Главного»: правка фактов меняет страницу сразу, без модели. «Сейчас» меняет кнопку и строку с датой */
 const STATES = ['Идёт набор', 'Мест нет', 'Перенесли', 'Прошло'];
 /* лимиты первого экрана — самые строгие среди шаблонов админки: заголовок и подзаголовок не обрезаются */
-const HLIM = () => { const T = G.lib.all('templates').filter(t => G.isLive(t) && /Первый экран/.test(t.type || t.name)), m = role => Math.min(...T.map(t => ((t.fields || []).find(x => x.role === role) || {}).max || 999));
-  return T.length ? {title: m('title'), subtitle: m('lead')} : {title: 40, subtitle: 70}; };
+const HLIM = () => { const T = G.lib.all('templates').filter(t => t.type === 'Первый экран' && (t.fields || []).some(f => f.role === 'meta')), m = role => Math.min(...T.map(t => ((t.fields || []).find(x => x.role === role) || {}).max || 999));
+  return T.length ? {title: m('title'), meta: m('meta'), subtitle: m('lead')} : {title: 40, meta: 60, subtitle: 70}; };
 /* заголовок первого экрана: от модели — если влез; иначе суть события до двоеточия или тире, остальное — в подзаголовок */
 const pkTitle = (what, title) => { const L0 = HLIM(); what = String(what || 'Мероприятие').trim(); if (title) return {t: title, rest: ''}; if (what.length <= L0.title) return {t: what, rest: ''};
   const m = what.match(/^(.{6,}?)\s*[:—–]\s*(.+)$/); if (m && m[1].length <= L0.title) return {t: m[1], rest: m[2][0].toUpperCase() + m[2].slice(1)};
@@ -556,10 +559,12 @@ const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.stat
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
   const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = '', full = st === 'Мест нет' ? 'Мест нет' : '';
   const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
-  const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.subtitle) || date;
-  const T0 = pkTitle(f.what, title);
-  return {act, href, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].join('\n')}; };
-const pkCta = (f, act, ct, href) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n');
+  const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.meta) || date;
+  /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
+  const T0 = pkTitle(f.what, title), sb = [sub, T0.rest, meta && meta.who].find(x => x && x.length <= L0.subtitle) || '';
+  return {act, href, hero: [`[h1] ${T0.t}`, line, sb, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].filter(Boolean).join('\n')}; };
+const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : String(f.place || '').split(',')[0]].filter(Boolean).join(' · ');
+  return [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, ...(ln ? [ln] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
 const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
   const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');

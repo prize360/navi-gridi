@@ -96,11 +96,15 @@ const isCtaRole = r => r === 'cta' || r === 'subscribe';
 G.pool = (b, page) => {
   const sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role), all = G.tpls();
   const allowed = G.refTpls(role.templates || role.tpl);
+  /* регистрация: кнопка ведёт на внешний сайт — шаблоны с кнопкой; ссылки нет — форма на странице */
+  if (allowed.length && isCtaRole(b.role)) { const ext = G.src(b).urls.some(u => /^https?:/i.test(u)), form = allowed.filter(t => t.layout === 'naviform'), rest = allowed.filter(t => t.layout !== 'naviform');
+    return ext ? (rest.length ? rest : allowed) : (form.length ? form : allowed); }
   if (allowed.length) return allowed;
   const hero = isHeroRole(b), bi = G.blockInfo(b), prefer = G.refTpls(role.prefer);
   return all.filter(t => {
     const ti = G.tplInfo(t);
     if (t.heading) return false;
+    if (t.type === 'Регистрация' && !isCtaRole(b.role)) return false; /* семейство вопроса «Как записаться» — только для регистрации */
     if (t.scope === 'article' && sc.kind !== 'article') return false;
     if (t.component && t.roles) return t.roles.includes(b.role) && (!t.scenarios || t.scenarios.includes(sc.id));
     if (t.component) return prefer.includes(t) || (t.id === 'table' && bi.table) || (t.id === 'accordion' && bi.faq);
@@ -229,7 +233,8 @@ G.score = (b, t, page) => {
 const tieW = (x, b) => (x.t.component && x.t.roles && x.t.roles.includes(b.role) ? 2 : 0) + (x.why[0] === 'рекомендован сценарием' ? 1 : 0) + (x.t.status.prod ? 1 : 0);
 G.rank = (b, page) => G.pool(b, page).map(t => ({t, ...G.score(b, t, page)})).sort((a, c) => (a.tier || 0) - (c.tier || 0) || (a.flat || 0) - (c.flat || 0) || (a.lostN || 0) - (c.lostN || 0) || c.score - a.score || tieW(c, b) - tieW(a, b) || a.over - c.over);
 G.TIERS = ['Подходит', 'Сократить текст', 'Переписать в поля', 'Изменить число пунктов', 'Изменить текст под дизайн'];
-G.isLive = t => !!(t && (t.status.prod || t.component));
+/* все шаблоны считаются доступными: выбор — по вопросу гостя и тексту, а не по тому, заведён ли шаблон в админке */
+G.isLive = t => !!t;
 
 /* назначить лучший шаблон, если не закреплён вручную */
 G.autoPick = (page, force) => {

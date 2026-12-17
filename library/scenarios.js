@@ -65,7 +65,7 @@ const ROLES = [
 /* старые id ролей → общие: страницы, собранные до 2026-10-26, открываются без потерь */
 Gridi.ROLE_ALIAS = {results: 'benefits', author: 'speakers'};
 Gridi.ROLES = ROLES;
-const OWN = ['req', 'items', 'example'], EDGE = ['meaning', 'prefer'];
+const OWN = ['req', 'items', 'example', 'templates'], EDGE = ['meaning', 'prefer'];
 const pack = kind => (id, o = {}) => { const base = ROLES.find(r => r.id === id && r.kind === kind); if (!base) throw new Error('Нет общей роли ' + id);
   const r = {...base}; delete r.kind; for (const k in o) if (OWN.includes(k) || ((id === 'hero' || id === 'cta' || k === 'prefer') && EDGE.includes(k))) r[k] = o[k]; return r; };
 const L = pack('landing'), A = pack('article');
@@ -114,10 +114,11 @@ Gridi.library.add('scenarios', [
    'Между первым экраном и целевым действием — блоки в порядке текста. Блок получает роль из списка, только если заголовок прямо о ней; иначе — «Свободный блок». Он может повторяться.',
   ],
   roles: [
-   L('hero', {req: 1, meaning: 'заголовок-ответ, ключевые условия и главное действие',
+   /* семейства по вопросу гостя: первый экран — со строкой фактов, регистрация — повтор даты и места или форма */
+   L('hero', {req: 1, templates: [{type: 'Первый экран', meta: 'да'}], meaning: 'заголовок-ответ, ключевые условия и главное действие',
     example: '[h1] Ответ на главный вопрос\n12 ноября · Москва\n[кнопка] Зарегистрироваться | #cta'}),
    L('block'),
-   L('cta', {req: 1, meaning: 'главное действие: форма или кнопка', example: '[h2] Ждём вас\n[кнопка] Зарегистрироваться'}),
+   L('cta', {req: 1, templates: [{type: 'Регистрация'}, 'tf-reg'], meaning: 'главное действие: форма или кнопка', example: '[h2] Ждём вас\n[кнопка] Зарегистрироваться'}),
   ]},
 
  {id: 'article', name: 'Статья', kind: 'article', prompt: 'parse', button: '', action: 'Целевого действия нет', maxText: 60000, rhythm: {maxRun: 1000},
