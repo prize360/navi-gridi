@@ -563,7 +563,7 @@ const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.stat
   /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
   const T0 = pkTitle(f.what, title), sb = [sub, T0.rest, meta && meta.who].find(x => x && x.length <= L0.subtitle) || '';
   return {act, href, hero: [`[h1] ${T0.t}`, line, sb, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].filter(Boolean).join('\n')}; };
-const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : String(f.place || '').split(',')[0]].filter(Boolean).join(' · ');
+const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ/i.test(act) ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : String(f.place || '').split(',')[0]].filter(Boolean).join(' · ');
   return [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, ...(ln ? [ln] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
 const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
