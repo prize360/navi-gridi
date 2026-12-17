@@ -964,3 +964,14 @@ label.row.pimg{cursor:pointer}
 .cb .nv-name{cursor:default}.cb .nv-name::after{content:none}
 body.shell #eDock>#eDockMain{max-width:780px}
 @media (max-width:700px){.nvd button{min-width:54px;padding:0 2px;font-size:11px}}
+/* текст блока — форма по строкам */
+.tf{display:flex;flex-direction:column;gap:12px}
+.tf-r{display:flex;flex-direction:column;gap:4px}
+.tf-l{font:500 12px/1 var(--ui);color:var(--ink2)}
+.tf-f{display:flex;gap:6px;align-items:flex-start}
+.tf-f .in{flex:1;resize:none;overflow:hidden;min-height:44px;line-height:1.4;padding-top:11px;padding-bottom:11px}
+.tf-h1,.tf-h2{font-weight:600;font-size:17px}
+.tf-btn{flex:1;display:grid;grid-template-columns:1fr 1.4fr;gap:6px}
+.tf-x{flex:none;width:36px;height:44px;color:var(--mute)}
+.tf-add{align-self:flex-start;margin-top:-4px}
+.tf-r[data-k=li]+.tf-r[data-k=li]{margin-top:-6px}

@@ -4,7 +4,7 @@
 'use strict';
 (() => {
 const G = window.Gridi, e = G.esc;
-const A = {page: null, view: 'home', mode: 'note', sel: null, line: null};
+const A = {page: null, view: 'home', mode: 'prev', sel: null, line: null};
 const $app = document.getElementById('app');
 
 /* ---------- иконки ---------- */
@@ -58,14 +58,9 @@ const parseLine = l => G.lineKind(l);
 const md = (k, t) => { if (!t) return ''; return /^h[1-4]$/.test(k) ? `[${k}] ${t}` : k === 'meta' ? '@ ' + t : k === 'btn' ? '[кнопка] ' + t : k === 'img' ? '[картинка] ' + t : k === 'li' ? '- ' + t : t; };
 const tidy = arr => arr.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
 const lines = text => { const t = tidy(String(text || '').split('\n').map(x => x.trim())); return t ? t.split('\n').map(l => l ? parseLine(l) : {k: 'p', t: ''}) : []; };
-const noLink = (k, t) => k === 'btn' && t && !/\s\|\s+\S/.test(t) ? ' data-nolink' : '';
 
 /* гиперссылка внутри абзаца — «[текст](адрес)», это не кнопка; метатеги — «@дата», «@время», «@тип», «@чтение» */
-const MTAGS = [['дата', 'Дата'], ['время', 'Время'], ['тип', 'Тип страницы'], ['чтение', 'Время чтения']];
 const MT_RX = /@(дата|время|тип|чтение)(?![а-яё])/g, LINK_RX = /\[([^\]\n]+)\]\(((?:https?:\/\/|www\.|\/|#|mailto:|tel:)[^)\s]+)\)/g;
-const richLine0 = t => e(t).replace(LINK_RX, (m, a, u) => `<a class="il" data-u="${u}">${a}</a>`).replace(MT_RX, (m, k) => `<span class="mt" contenteditable="false" data-t="${k}">${(MTAGS.find(x => x[0] === k) || [k, k])[1]}</span>`);
-const richLine = (t, k = 'p') => richLine0(t);
-const lineMd = d => [...d.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType !== 1 ? '' : n.classList.contains('mt') ? '@' + n.dataset.t : n.classList.contains('tsep') ? ' | ' : n.classList.contains('burl') ? ' | ' + n.dataset.u : n.tagName === 'A' ? `[${lineMd(n)}](${n.dataset.u || n.getAttribute('href') || ''})` : n.tagName === 'BR' ? '' : lineMd(n)).join('');
 const MON2 = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const mtVal = (k, p = A.page) => { const d = new Date(); if (k === 'дата') return `${d.getDate()} ${MON2[d.getMonth()]} ${d.getFullYear()}`;
   if (k === 'время') return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -73,9 +68,6 @@ const mtVal = (k, p = A.page) => { const d = new Date(); if (k === 'дата') r
 /* на странице (Шаблоны, превью): метатеги — реальные значения, гиперссылки — ссылки */
 const pageRich = (html, p = A.page) => String(html).replace(MT_RX, (m, k) => e(mtVal(k, p))).replace(/\[([^\]<\n]+)\]\(((?:https?:\/\/|www\.|\/|#|mailto:|tel:)[^)\s<]+)\)/g, '<a href="$2" style="color:inherit;text-decoration:underline;text-underline-offset:3px">$1</a>');
 
-const lineHTML = (k, t) => `<div class="ln"${k === 'p' && t && t.includes(' | ') ? ' data-tr' : ''} data-k="${k}" data-g="${e((KIND[k] || KIND.p).g)}"${noLink(k, t)}>${t ? richLine(t, k) : '<br>'}</div>`;
-const mkLine = (k, t) => { const d = document.createElement('div'); d.className = 'ln'; d.dataset.k = k; d.dataset.g = (KIND[k] || KIND.p).g; if (t) d.textContent = t; else d.innerHTML = '<br>'; return d; };
-const setKind = (d, k) => { d.dataset.k = k; d.dataset.g = (KIND[k] || KIND.p).g; };
 
 /* ---------- замечания: одна причина — одна строка ----------
    stop — блок не выгрузится; fit — поправить под шаблон (всё по блоку одной строкой); page — про страницу целиком; hint — подсказки */
@@ -185,17 +177,8 @@ const roleName = b => { const p = A.page, D = p && p.intake && p.intake.D;
   const h = headOf(b); return h ? (h.length > 28 ? h.slice(0, 27) + '…' : h) : roleName0(b); };
 /* замечание блока — в его названии рядом с номером и ролью; видно, когда блок выделен */
 const blockNote = () => '';
-const blockNote0 = (b, p, T = A.mode === 'note') => { const R = report(p).rows, pick = l => (l.find(x => x.b === b) || {}).text || '';
-  return T ? pick(R.stop) || pick(R.rule) : pick(R.stop) || pick(R.rule) || pick(R.fit); };
 /* подсказки модели и рекомендации по блоку — плашкой прямо под блоком, в обоих режимах: видно без выбора блока */
 const tipPlate = () => '';
-const tipPlate1 = (b, p) => { const H = report(p).rows.hint.filter(x => x.b === b), GE = guestErr(p).filter(c => c.block === b);
-  const ge = GE.length ? `<div class="tips" data-tips="${e(b.id)}">${GE.map(c => `<div class="tip err"><span class="tip-t">${e(c.text)}</span><button class="pill sm" data-reopen>Править ответы</button></div>`).join('')}</div>` : '';
-  if (!H.length) return ge; return ge + tipPlate0(b, p, H); };
-const tipPlate0 = (b, p, H) => {
-  /* рекомендация по структуре: раздела сценария нет совсем — кнопка «Добавить раздел» ставит пустой блок-маску */
-  const addOf = x => { const c = (report(p).checks || []).find(c => c.text === x.text); return c && c.fix && c.fix.addRole; };
-  return `<div class="tips" data-tips="${e(b ? b.id : 'page')}">${H.map(x => `<div class="tip"><span class="tip-i">${I.ai}</span><span class="tip-t">${e(x.text)}</span>${addOf(x) ? `<button class="pill sm" data-tipadd="${e(addOf(x))}">Добавить раздел</button>` : ''}<button class="tip-x" data-tipx="${e(x.text)}" aria-label="Скрыть подсказку" title="Скрыть">${I.x}</button></div>`).join('')}</div>`; };
 const bindTips = main => { main.querySelectorAll('[data-reopen]').forEach(x => x.onclick = ev => { ev.stopPropagation(); pkReopen(A.page); }); main.querySelectorAll('[data-tipadd]').forEach(x => x.onclick = ev => { ev.stopPropagation(); addRoleBlock(x.dataset.tipadd); });
   main.querySelectorAll('[data-tipx]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const p = A.page; p.dismissed = p.dismissed || []; p.dismissed.push(x.dataset.tipx); save();
   const box = x.closest('.tips'), tip = x.closest('.tip'); tip.remove(); if (box && !box.children.length) box.remove(); toast('Подсказка скрыта'); }); };
@@ -213,26 +196,13 @@ const verdict = b => {
 };
 let saveT = null;
 /* история правок страницы: снимок на каждое сохранение, серия быстрых правок — один шаг */
-const H = {past: [], fut: [], last: null, at: 0, id: null, lock: false};
-const snap = () => JSON.stringify({name: A.page.name, scenario: A.page.scenario, seed: A.page.seed, blocks: A.page.blocks});
-const histMark = () => { if (!A.page || H.lock) return; if (H.id !== A.page.id) { H.past = []; H.fut = []; H.last = snap(); H.id = A.page.id; return; }
-  const s1 = snap(); if (s1 === H.last) return; const now = Date.now();
-  if (now - H.at > 800 || !H.past.length) H.past.push(H.last); H.at = now; H.last = s1; H.fut = []; if (H.past.length > 80) H.past.shift(); histBtns(); };
-const histBtns = () => { const u = document.getElementById('eUndo'), r = document.getElementById('eRedo'); if (u) u.disabled = !H.past.length; if (r) { r.disabled = !H.fut.length; r.classList.toggle('nv-hide', !H.fut.length); } };
-const histGo = d => { const from = d < 0 ? H.past : H.fut, to = d < 0 ? H.fut : H.past; if (!from.length) return;
-  to.push(H.last); H.last = from.pop(); const v = JSON.parse(H.last); H.lock = true; Object.assign(A.page, v); H.lock = false; H.at = 0;
-  A.sel = null; clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); editor(); toast(d < 0 ? 'Отменено' : 'Возвращено'); };
-addEventListener('keydown', ev => { if (A.view !== 'edit' || !(ev.metaKey || ev.ctrlKey) || ev.key.toLowerCase() !== 'z') return;
-  const t = ev.target; if (t && (t.isContentEditable || /INPUT|TEXTAREA/.test(t.tagName))) { setTimeout(histMark, 0); return; }
-  });
-const save = () => { const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); histMark(); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
+const save = () => { const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
 
 /* текст страницы для чата: блоки через границы с ролью; вставка такого текста восстанавливает страницу */
 /* в строке блока — роль, выбранный шаблон и иконки: «--- Роль · шаблон: id · иконки: i0=id, i1=id». Картинки в чат не идут — только в архив */
 const shareMeta = b => { const t = b.tpl ? ' · шаблон: ' + b.tpl : '', ic = Object.entries(b.images || {}).filter(([, v]) => v && v.icon).map(([k, v]) => k + '=' + v.icon).join(', '), im = Object.entries(b.images || {}).filter(([, v]) => v && v.lib && !v.data).map(([k, v]) => k + '=' + v.lib).join(', ');
   return t + (ic ? ' · иконки: ' + ic : '') + (im ? ' · картинки: ' + im : ''); };
 const shareText = p => [`=== ${p.name} · ${G.scenario(p.scenario).name}`, ...p.blocks.map(b => `--- ${G.roleOf(G.scenario(p.scenario), b.role).name}${shareMeta(b)}\n${b.text}`)].join('\n');
-const isShare = t => /^---\s+\S/m.test(t);
 /* названия ролей до общего набора (2026-10-26) — чтобы старый текст из «Поделиться» собирался так же */
 const OLD_NAMES = {'что это': 'about', 'кому подходит': 'audience', 'спикеры': 'speakers', 'автор курса': 'speakers', 'чему научитесь': 'benefits', 'что получите': 'benefits', 'почему это нужно': 'why', 'как это работает': 'how', 'как подключить': 'how', 'как попасть': 'how', 'кто уже пользуется': 'proof', 'стоимость': 'pricing'};
 const fromShare = (p, text) => {
@@ -313,12 +283,11 @@ const manualAsk = (label, prompt) => new Promise((res, rej) => {
 Object.assign(G.ui = G.ui || {}, {toast, busy, manualAsk});
 
 /* подтверждение на месте: первая нажатая кнопка меняет подпись, вторая — выполняет */
-const sure = (btn, label, run) => { if (btn.dataset.sure) return run(); btn.dataset.sure = 1; btn.textContent = label + ' — нажмите ещё раз'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; } }, 4000); };
 /* вопросы промта (например, тон или тема интеграции) — шторкой */
 const askVals = pr => new Promise(res => {
   const s = sheet(`<div class="sh-h"><h2>${e(pr.name)}</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b">${pr.ask.map(a => `<label class="lbl" for="ask-${e(a.k)}">${e(a.label)}</label><textarea class="ta" rows="3" id="ask-${e(a.k)}" placeholder="${e(a.placeholder || '')}"></textarea>${a.chips ? `<div class="chips rw-q">${a.chips.map(c => `<button class="chip sm" data-ac="${e(a.k)}">${e(c)}</button>`).join('')}</div>` : ''}`).join('')}</div>
-    <div class="sh-f"><button class="pill pri wide" id="askOk">Запустить</button></div>`, {onClose: () => res(null)});
+    <div class="sh-f"><button class="pill pri wide" id="askOk">Переписать</button></div>`, {onClose: () => res(null)});
   s.$$('[data-ac]').forEach(x => x.onclick = () => { const q = s.$('#ask-' + CSS.escape(x.dataset.ac)); q.value = [q.value.trim(), x.textContent.toLowerCase()].filter(Boolean).join(', '); q.focus(); });
   setTimeout(() => { const q = s.$('textarea'); if (q) q.focus(); }, 60);
   s.$('#askOk').onclick = () => { const o = {}; pr.ask.forEach(a => o[a.k] = s.$('#ask-' + CSS.escape(a.k)).value.trim()); s.close(true); res(o); };
@@ -328,12 +297,11 @@ const askVals = pr => new Promise(res => {
 const empty = (title, text, acts = []) => `<div class="es"><b>${e(title)}</b>${text ? `<p>${e(text)}</p>` : ''}${acts.length ? `<div class="es-a">${acts.map(([id, label, pri]) => `<button class="pill sm ${pri ? 'pri' : ''}" data-es="${e(id)}">${e(label)}</button>`).join('')}</div>` : ''}</div>`;
 /* ---------- экраны ---------- */
 /* смена экрана — короткое проявление, без снимков страницы (они тормозили на длинных страницах) */
-const morph = fn => fn();
 const appear = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $app.animate([{opacity: .4}, {opacity: 1}], {duration: 140, easing: 'ease-out'}); };
 const render = () => { A.view === 'home' ? home() : A.view === 'chat' ? chat() : A.view === 'lib' ? libView() : editor(); };
 const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
-  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = A.page.blocks.length ? 'prev' : 'note'; } }
+  if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = 'prev'; if (!A.page.blocks.length) { const pg = A.page; A.page = null; if (pg.intake && pg.intake.D) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } A.view = 'home'; } } }
   location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
   document.body.classList.toggle('shell', A.view === 'edit'); render(); appear(); scrollTo(0, 0);
 };
@@ -342,13 +310,6 @@ const go = async (view, id) => {
 const cover = p => { const b = p.blocks.find(x => x.role === 'hero') || p.blocks[0]; if (p.draft) return `<div class="tl-empty">${e(p.name)}</div>`;
   if (!b) return `<div class="tl-empty">${e((p.text || p.name).slice(0, 60))}</div>`;
   return `<div class="tl-pv">${blockHTML(b, p, undefined, true)}</div>`; };
-const seed = async () => {
-  if (G.ls.get('seeded', false)) return; G.ls.set('seeded', true);
-  for (const x of G.examples) { const p = G.fromExample(x); p.name = p.name.replace(/\s*\([^)]*\)\s*$/, ''); if (!p.blocks.length && p.text) G.assemble(p);
-    /* первый экран: подзаголовок и кнопка — шаблоны первого экрана в админке с кнопкой */
-    const h = p.blocks.find(b => b.role === 'hero'); if (h) h.text = '[h1] Как работает Гриди\nСобрать страницу из текста: вставить, разобрать, проверить и передать.\n[кнопка] Создать страницу | https://prize360.github.io/navi-gridi/\n[кнопка] Открыть Нави | https://prize360.github.io/navi-gridi/navi.html';
-    G.autoPick(p, true); await G.store.put(p); }
-};
 const home = async () => {
   const raw = await G.store.list();
   for (const x of raw) if (x.guide) await G.store.del(x.id); /* старая инструкция-страница */
@@ -529,7 +490,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if (b.shape === 'time' && o.items) { o.item_text = x.iTitle && x.iTitle.max; delete o.item_title; } /* «9:00 — Тема»: до тире — время, лимит у темы */
     return o; });
   S.wait = 'Пишу текст страницы под шаблоны'; chat(); let j = null;
-  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, plan: blocks.map(({id, title, shape, from}, i) => ({id, title, shape, from, limits: limits[i]}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
+  if (blocks.length) for (let k = 0; k < 2 && !j; k++) { try { j = await G.ask('Текст страницы', G.fill(G.prompt('compose').text, {'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, hero: HLIM(), plan: blocks.map(({id, title, shape, from}, i) => ({id, title, shape, from, limits: limits[i]}))}, null, 1)}), {noManual: true}); if (!Array.isArray(j.blocks)) j = null; }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } if (k) toast('Модель не ответила (' + err.message + ') — текст из ваших ответов как есть.'); } }
   if (PK !== S) return;
   /* факты не выдумываются: время, которого нет в ответах, или лишние пункты у людей и программы — блок берётся из ответов как есть */
@@ -538,8 +499,9 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if ((b.shape === 'people' || b.shape === 'time') && items > n) return false;
     if (/в материалах|не указан|нет данных|уточняется у организатор/i.test(t)) return false; return true; };
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
-  const sub = (j && String(j.subtitle || '').trim()) || '', ctT = (j && String(j.cta_title || '').trim()) || '';
-  const H0 = pkHero(f, meta, sub), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT);
+  const L0 = HLIM(), sub0 = (j && String(j.subtitle || '').trim()) || '', sub = sub0.length <= L0.subtitle ? sub0 : '', ctT = (j && String(j.cta_title || '').trim()) || '';
+  const t0 = (j && String(j.title || '').trim()) || '', title = t0 && t0.length <= L0.title ? t0 : '';
+  const H0 = pkHero(f, meta, sub, title), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT);
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
   /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
@@ -547,7 +509,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     const rest = L.filter(l => l !== btn && '[кнопка] ' + l !== btn); return [`[h2] ${rest[0] || 'Что ещё полезного'}`, ...rest.slice(1), btn || ''].filter(Boolean).join('\n'); };
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
   p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
-  p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT}; p.look = {anim: {type: 'auto', trig: 'scroll'}};
+  p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
   G.fixByCode(p); G.autoPick(p, true);
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? `Страница собрана · гость застрянет в ${G.num(miss.length, 'месте', 'местах', 'местах')} — что дополнить, видно в «Поделиться»` : '';
@@ -567,16 +529,27 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = fresh ? 'page' : 'prev'; done(p, note); };
 /* первый экран и регистрация — кодом из «Главного»: правка фактов меняет страницу сразу, без модели. «Сейчас» меняет кнопку и строку с датой */
 const STATES = ['Идёт набор', 'Мест нет', 'Перенесли', 'Прошло'];
-const pkHero = (f, meta, sub) => { const st = f.state || ''; let act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
+/* лимиты первого экрана — самые строгие среди шаблонов админки: заголовок и подзаголовок не обрезаются */
+const HLIM = () => { const T = G.lib.all('templates').filter(t => G.isLive(t) && /Первый экран/.test(t.type || t.name)), m = role => Math.min(...T.map(t => ((t.fields || []).find(x => x.role === role) || {}).max || 999));
+  return T.length ? {title: m('title'), subtitle: m('lead')} : {title: 40, subtitle: 70}; };
+/* заголовок первого экрана: от модели — если влез; иначе суть события до двоеточия или тире, остальное — в подзаголовок */
+const pkTitle = (what, title) => { const L0 = HLIM(); what = String(what || 'Мероприятие').trim(); if (title) return {t: title, rest: ''}; if (what.length <= L0.title) return {t: what, rest: ''};
+  const m = what.match(/^(.{6,}?)\s*[:—–]\s*(.+)$/); if (m && m[1].length <= L0.title) return {t: m[1], rest: m[2][0].toUpperCase() + m[2].slice(1)};
+  return {t: what, rest: ''}; };
+const pkHero = (f, meta, sub, title) => { const st = f.state || ''; let act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
   if (st === 'Мест нет') { act = 'Узнать о следующем'; href = '#cta'; }
   if (st === 'Прошло') { act = f.link && /запис|трансляц|смотреть/i.test(f.action) ? 'Смотреть запись' : 'Узнать о следующем'; href = act === 'Смотреть запись' ? f.link : '#cta'; }
   const rec = /запись/i.test(act), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
-  const line = [date, rec || st === 'Прошло' ? '' : f.time, ...((meta && meta.line) || []), f.format === 'Онлайн' ? 'Онлайн' : f.place, st === 'Прошло' ? '' : pkPriceText(f.price), st === 'Мест нет' ? 'Мест нет' : ''].filter(Boolean).join(' · ');
-  return {act, hero: [`[h1] ${f.what || 'Мероприятие'}`, line, sub || (meta && meta.who), `[кнопка] ${act} | ${href}`].filter(Boolean).join('\n')}; };
+  /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
+  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = st === 'Прошло' ? '' : pkPriceText(f.price), full = st === 'Мест нет' ? 'Мест нет' : '';
+  const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
+  const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.subtitle) || date;
+  const T0 = pkTitle(f.what, title);
+  return {act, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`].join('\n')}; };
 const pkCta = (f, act, ct) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${act !== 'Узнать о следующем' && f.link ? ' | ' + f.link : ''}`].join('\n');
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
-const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub), cta = pkCta(f, H0.act, I0.ctaTitle);
+const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle);
   const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');
   if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
   if (f.what && !p.nameOwn) p.name = String(f.what).slice(0, 80); };
@@ -637,26 +610,19 @@ const GUIDE = [
   ["vrez", "- Сценарий — Памятка: какие блоки обычно есть на такой странице. Роли блоков общие для всех страниц. Свой сценарий появится вкладкой на главной.\n- Промт — Свои промты позволяют менять поведение, появляются в доступных ИИ командах.\n- Иконки — Подбираются по словам в пункте, но любую иконку можно заменить для автоподбора.", "n-46", {"i0": {"icon": "sdds-SortAlphabetAsc"}, "i1": {"icon": "sdds-Edit"}, "i2": {"icon": "sdds-StarCircle"}}]];
 G.guidePage = () => G.unpack({page: {name: 'Как работает Гриди', scenario: 'article', blocks: GUIDE.map(([role, text, tpl, images]) => ({role, text, tpl: tpl || undefined, lock: 1, images: images || undefined}))}, templates: [], scenario: null}).page;
 /* открывается превью — читать, а не править */
-const openGuide = () => { G.ls.set('guideSeen', 1); document.querySelector('.hello')?.remove(); preview(G.guidePage()); };
 
 /* настройки: модель и импорт */
 /* что Гриди понял из строки Krea app */
-const kreaNote = raw => { const a = G.parseKrea(raw); if (!a) return 'Не задан — у картинок будет только «Текст для Krea»';
-  return [a.api ? `API: app ${a.id.slice(0, 8)}…, поле «${a.input}»` : a.id ? 'Нет имени поля текста — вставьте пример запроса целиком' : '', a.url ? 'ссылка для ручного режима' : ''].filter(Boolean).join(' · ') || 'Не похоже на ссылку Krea'; };
 /* настройки — пунктами: модель текста, картинки Krea, библиотека, сброс. Модель и Krea открываются своими шторками */
 const settings = () => {
-  const st = G.llmSettings(), ks = G.kreaSettings(), kn = (G.lib.settings().krea || []).filter(k => G.parseKrea(k.url)).length;
+  const st = G.llmSettings();
   const s = sheet(`<div class="sh-h"><h2>Настройки</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="list">
-        <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Вручную — промт копируется в свою модель'}</small></span></button>
-        <button class="row ic" id="sKreaR">${I.img}<span><b>Картинки — Krea</b><small>${ks.mode === 'api' && ks.key ? 'Свой ключ' : 'Вручную'} · ${kn ? G.num(kn, 'app задан', 'app задано', 'app задано') : 'app не заданы'}</small></span></button>
-        <label class="row ic file">${I.plus}<span><b>Страница от коллеги</b><small>Архив или page.json</small></span><input type="file" id="sImp" accept=".zip,.json,application/zip,application/json"></label>
+        <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Не подключена'}</small></span></button>
         <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы, ключи, правки библиотеки — всё, что Гриди хранит здесь</small></span></button>
       </div></div>`, {cls: 'tall'});
   s.$('#sModelR').onclick = () => { s.close(true); modelSheet(); };
-  s.$('#sKreaR').onclick = () => { s.close(true); kreaSheet(); };
   s.$('#sReset').onclick = () => { s.close(true); resetSheet(); };
-  s.$('#sImp').onchange = async ev => { try { await G.importProject(ev.target.files[0]); s.close(); toast('Страница добавлена'); home(); } catch (err) { toast(err.message); } };
 };
 const back2set = s => { s.close(true); settings(); };
 const modelSheet = (after) => { const st = G.llmSettings(); let mode = st.mode === 'api' ? 'api' : 'manual';
@@ -670,17 +636,6 @@ const modelSheet = (after) => { const st = G.llmSettings(); let mode = st.mode =
     <div class="sh-f"><button class="pill pri wide" id="sOk">Сохранить</button></div>`, {cls: 'tall'});
   s.$$('#sMode button').forEach(b => b.onclick = () => { mode = b.dataset.v; s.$$('#sMode button').forEach(x => x.classList.toggle('on', x === b)); s.$('#sApi').hidden = mode !== 'api'; });
   s.$('#sOk').onclick = () => { G.ls.set('llm', {mode, base: s.$('#sBase').value.trim(), model: s.$('#sModel').value.trim(), key: s.$('#sKey').value.trim()}); G._modelOkAt = 0; toast('Сохранено'); if (after) { s.close(true); after(); } else { back2set(s); if (A.view === 'chat') chat(); } }; };
-const kreaSheet = () => { const ks = G.kreaSettings(); let kmode = ks.mode;
-  const s = sheet(`<div class="sh-h"><div><h2>Картинки — Krea</h2><p class="sub">Вручную — Гриди скопирует текст для картинки и откроет app. Свой ключ — сам запустит app и положит картинку в блок</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><div class="seg wide" id="sKMode"><button data-v="manual" class="${kmode !== 'api' ? 'on' : ''}">Вручную</button><button data-v="api" class="${kmode === 'api' ? 'on' : ''}">Свой ключ</button></div>
-      <div id="sKApi" ${kmode === 'api' ? '' : 'hidden'}><label class="lbl" for="sKKey">Ключ API Krea — хранится только в этом браузере</label><input class="in" id="sKKey" type="password" value="${e(ks.key)}" autocomplete="off"></div>
-      ${(G.lib.settings().krea || []).map(k => `<label class="lbl" for="sK${e(k.size)}">${e(k.name)} · ${e(k.size)}</label><textarea class="ta krea-in" id="sK${e(k.size)}" data-kr="${e(k.size)}" rows="2" placeholder="Ссылка на app или пример запроса со страницы API app">${e(k.url || '')}</textarea><p class="hint krea-st" data-krs="${e(k.size)}"></p>`).join('')}</div>
-    <div class="sh-f"><button class="pill pri wide" id="sOk">Сохранить</button></div>`, {cls: 'tall'});
-  s.$$('#sKMode button').forEach(b => b.onclick = () => { kmode = b.dataset.v; s.$$('#sKMode button').forEach(x => x.classList.toggle('on', x === b)); s.$('#sKApi').hidden = kmode !== 'api'; });
-  s.$$('[data-kr]').forEach(x => { const st0 = s.$(`[data-krs="${x.dataset.kr}"]`), upd = () => { st0.textContent = kreaNote(x.value); }; upd(); x.oninput = upd; });
-  s.$('#sOk').onclick = () => { G.ls.set('krea', {mode: kmode, key: s.$('#sKKey').value.trim()});
-    const urls = {}; s.$$('[data-kr]').forEach(x => { if (x.value.trim()) urls[x.dataset.kr] = x.value.trim(); }); G.ls.set('settings', {...G.ls.get('settings', {}), kreaUrls: urls});
-    toast('Сохранено'); back2set(s); }; };
 /* сброс: всё, что Гриди хранит в этом браузере. Перед сбросом можно скачать итоги пилота */
 const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбросить данные?</h2><p class="sub">Удалятся страницы, ключи модели и Krea, свои шаблоны, сценарии и промты в этом браузере. Встроенная библиотека останется. Отменить нельзя</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="list"><button class="row ic" id="rPilot">${I.out}<span><b>Сначала скачать итоги пилота</b><small>Архив без текстов страниц</small></span></button></div></div>
@@ -693,7 +648,6 @@ const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбро�
 /* 2. Редактор */
 const editor = () => {
   if (PVX) { PVX(); PVX = null; }
-  if (H.id !== (A.page && A.page.id)) histMark();
   if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking');
   const sc0 = document.getElementById('eMain'), y0 = sc0 ? sc0.scrollTop : 0, p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), v = b && verdict(b);
   const miss = p.blocks.length ? report(p).count : 0;
@@ -707,14 +661,14 @@ const editor = () => {
     <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (!A.sel) pageSettings(); };
-  $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); fmtSync(); };
+  $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
   const ee = $app.querySelector('#eEdit'); if (ee) ee.onclick = () => setMode(A.mode === 'prev' ? 'page' : 'prev');
 
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
   if (A.mode === 'prev') { A.sel = null; const pm = $app.querySelector('#eMain'); pm.classList.add('pvhost'); preview(A.page, null, pm); $app.querySelector('#eDockMain').innerHTML = ''; return; }
-  A.mode === 'note' ? notes() : canvas();
+  canvas();
   island();
   if (A.sel) { select(A.sel); if (A.openCat && A.mode === 'page') catalog(); } A.openCat = false;
   /* перерисовка не сбрасывает положение; прокрутка к блоку — только когда к нему переходят */
@@ -732,7 +686,7 @@ const setMode = m => { if (m === 'prev') { A.sel = null; A.mode = 'prev'; save()
 /* док: в «Шаблонах» — подписанные свойства (ИИ, Шаблоны, Картинки, Анимации, Цвет), в «Тексте» — ИИ и действия абзаца */
 /* тулбар выбранного блока — в порядке того, как часто им пользуются; без выбора — то, что меняется у всей страницы */
 const DOCK_B = [['text', 'Текст', () => sd('Text', I.note)], ['img', 'Картинка', () => sd('PictureCopy', I.img)], ['tpl', 'Шаблон', () => sd('CardstackHoriz', I.grid)], ['anim', 'Анимация', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
-const DOCK_P = [['anim', 'Анимации', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
+const DOCK_P = [['anim', 'Анимации', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)]];
 /* удалить блок: ответы, из которых он собран, уходят в «Не вошло» — вопрос гостя снова в чипсах, шкала честно падает */
 const delBlock = b => { const p = A.page, i = p.blocks.indexOf(b); if (i < 0) return; p.blocks.splice(i, 1);
   const D = p.intake && p.intake.D; let back = 0;
@@ -746,30 +700,15 @@ const island = () => {
     dock.dataset.ndk = '';
     dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}"><span class="nvd-c"><i>${b ? 'Блок' : 'Страница'}</i>${b ? `<b>${e(roleName(b))}</b>` : `<b>${e(p.name)}</b>`}</span>${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
-      if (k === 'ai') return aiSheet();
+      if (k === 'ai' && b) return aiRun(b, 'rewrite').catch(err => { if (err.message !== 'cancel') toast('Не получилось: ' + err.message); });
       if (k === 'tpl') return catalog();
       if (k === 'text' && b) return textSheet(b);
       if (k === 'img' && b) return imageSheet(b);
       return propSheet(k, b ? 'block' : 'page'); };
     return; }
-  if (A.mode === 'note') return noteDock();
-  if (!dock.querySelector('#eSw')) dock.innerHTML = '<div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div>';
-  const sw = dock.querySelector('#eSw');
-  sw.innerHTML = `<button class="ib sw-ai" id="eAI" aria-label="ИИ" title="ИИ: пересобрать страницу, свой запрос">${sd('Ai', I.ai)}</button>`;
-  sw.querySelector('#eAI').onclick = ev => { ev.stopPropagation(); aiSheet(); };
-  if (!A.sel) dock.querySelector('#eAct').innerHTML = '';
-  dock.querySelector('.bar').classList.toggle('solo', !A.sel);
 };
 /* к тексту блока: режим Текст, курсор в конце этого блока */
-const toText = b => { unselect(); A.mode = 'note'; A.jump = b.id; save(); editor();
-  const ed = $app.querySelector(`.ed[data-id="${b.id}"]`); if (ed) { const last = ed.lastElementChild; caretTo(last, last ? last.textContent.length : 0); } };
 /* новый блок — чипсами ролей в конце страницы */
-const addChips = () => { const s0 = sc(), roles = (s0.roles || []).filter(r => r.id !== 'hero' || !A.page.blocks.some(b => b.role === 'hero'));
-  return `<div class="add"><p class="lbl">Добавить блок</p><div class="chips">${roles.map(r => `<button class="chip" data-add="${e(r.id)}">${I.plus}${e(r.name.split(':')[0])}</button>`).join('')}</div></div>`; };
-const bindAdd = main => main.querySelectorAll('[data-add]').forEach(c => c.onclick = () => {
-  const nb = G.newBlock(c.dataset.add, ''); A.page.blocks.push(nb); save();
-  if (A.mode === 'note') { notes(); const ed = $app.querySelector(`.ed[data-id="${nb.id}"]`); if (ed) { ed.scrollIntoView({block: 'center'}); caretTo(ed.firstChild, 0); } }
-  else toText(nb); });
 /* превью: страница в прототипе Нави, три ширины экрана */
 const GOAL = {event: 'event', article: 'info', course: 'course', sale: 'sale', product: 'sale'};
 const naviPayload = (p, notes) => { const GE = notes ? guestErr(p) : [], gn = b => GE.filter(c => c.block === b).map(c => `<div class="g-note">${e(c.text)}</div>`).join(''); const s0 = G.scenario(p.scenario), goal = GOAL[s0.id] || (s0.kind === 'article' ? 'info' : 'event');
@@ -781,7 +720,6 @@ const naviPayload = (p, notes) => { const GE = notes ? guestErr(p) : [], gn = b 
       hero: {title: hs.title || '', lead: hs.lead || '', badge: (hs.meta || [])[0] || '', btn: (hs.cta || [])[0] || ''},
       cta: {title: cs.title || '', text: cs.lead || '', btn: (cs.cta || [])[0] || ''}},
     css: G.WIRE_CSS + '.wf-miss,.wf-item-miss{display:none!important}.g-note{margin:12px 16px;padding:10px 14px;border-radius:12px;background:#fde8e6;color:#8a1c12;font:500 14px/1.4 system-ui,sans-serif}' + LOOK_CSS}; };
-const naviPayload0 = naviPayload;
 const DEV = [['mob', 375, 'Телефон', '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>'], ['desk', 1440, 'Компьютер', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6"/></svg>']];
 const preview = (p = A.page, shared = null, host = null) => {
   G.autoPick(p);
@@ -876,59 +814,6 @@ const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.inta
    вид строки правится той же панелью. Памятка по разметке не нужна — неверную разметку поправит модель при сборке */
 /* 2а'. Разбор — экран загрузки. Модель не подключена — промт и ответ здесь же, вторым шагом.
    Страница сохраняется только после разбора; отмена — назад к тексту, текст на месте. */
-const build = async text => {
-  const p = A.page; text = String(text || '').trim(); if (!text) return toast('Сначала напишите или вставьте текст.');
-  /* пересборка: отмена возвращает страницу как была */
-  const prev = G.clone(p.blocks), back = () => { p.blocks = prev; editor(); };
-  p.text = text;
-  if (isShare(text)) { fromShare(p, text); return done(p); }
-  /* В-правила: разметка по форме строк при вставке — один раз, видна в «Тексте» */
-  const pm = G.premark(text); p.text = text = pm.text;
-  /* сборка — три шага: разбор (модель), шаблоны (код, по семейству роли), укладка (модель; не нужна, если текст сохраняется как есть) */
-  const main = $app.querySelector('#eMain'), dock = $app.querySelector('#eDock'); dock.innerHTML = '';
-  /* «Сохранить текст как есть» больше нет: пересборка всегда укладывает текст в шаблоны */
-  delete p.verbatim; const asks = 2; let askN = 0;
-  main.innerHTML = `<div class="ld"><h2>Собираем страницу</h2><ol class="ld-st">
-      <li data-s="1" class="on">Разбираем текст на блоки <small class="ldT"></small></li><li data-s="2">Подбираем шаблоны</li><li data-s="3">Укладываем текст в шаблоны <small class="ldT"></small></li></ol>
-    <div id="ldX"></div><button class="pill ghost" id="ldCancel">Отменить</button></div>`;
-  const st = (n, cls) => { const li = main.querySelector(`[data-s="${n}"]`); if (li) li.className = cls; };
-  let ctl = new AbortController(), manualRej = null, cancelled = false;
-  main.querySelector('#ldCancel').onclick = () => { cancelled = true; ctl.abort(); if (manualRej) manualRej(new Error('cancel')); };
-  const ui = G.ui, keep = {busy: ui.busy, manualAsk: ui.manualAsk};
-  ui.busy = () => { G._askEl = main.querySelector('.ld'); const el = main.querySelector('.ld-st .on .ldT'), t0 = Date.now(), tm = setInterval(() => { if (el) el.textContent = Math.round((Date.now() - t0) / 1000) + ' с'; }, 1000);
-    ctl = new AbortController(); const h = {signal: ctl.signal, timedOut: false, done: () => clearInterval(tm)}; setTimeout(() => { if (!h.signal.aborted) { h.timedOut = true; ctl.abort(); } }, 240000); return h; };
-  ui.manualAsk = (label, prompt) => new Promise((res, rej) => { manualRej = rej; askN++; const x = main.querySelector('#ldX'); G._askEl = main.querySelector('.ld');
-    x.innerHTML = `<div class="ld-man"><p><b>Шаг ${askN} из ${asks}.</b> Модель не подключена: скопируйте промт, отправьте в свою модель и вставьте ответ.</p>
-      <button class="pill pri" id="mCopy">Скопировать промт</button> <span class="hint">${prompt.length.toLocaleString('ru-RU')} зн.</span>
-      <textarea class="ta" id="mAns" rows="5" placeholder="Ответ модели целиком"></textarea><p class="hint err" id="mErr"></p>
-      <button class="pill pri wide" id="mOk">Продолжить</button></div>`;
-    x.querySelector('#mCopy').onclick = async () => { await G.copy(prompt); toast('Промт скопирован'); };
-    x.querySelector('#mOk').onclick = () => { const v = x.querySelector('#mAns').value; if (!G.parseJSON(v)) { x.querySelector('#mErr').textContent = 'В ответе нет JSON. Попросите модель: «верни только JSON».'; return; } x.innerHTML = ''; res(v); }; });
-  const mine = {busy: ui.busy, manualAsk: ui.manualAsk};
-  let j = null, note = '', parseErr = false;
-  try { j = await G.ask('Разбор: ' + sc().name, G.parsePrompt(p)); }
-  catch (err) { if (cancelled || err.message === 'cancel') { Object.assign(ui, keep); return back(); } parseErr = true; note = `Модель не разобрала текст: ${err.message} Страница собрана по разметке — можно собрать заново.`; }
-  if (cancelled) { Object.assign(ui, keep); return back(); }
-  st(1, 'done'); st(2, 'on');
-  const r = G.applyParse(p, j);
-  /* что чинится без модели — сразу: только порядок блоков и разметка, слова не меняются (Ф1–Ф5); шаблоны — по семейству роли (П9) */
-  const fixed = G.fixByCode(p); G.autoPick(p);
-  st(2, 'done'); st(3, 'on');
-  /* укладка — один запрос на страницу; отмена или ошибка не теряют разбор: текст можно уложить позже из меню ИИ */
-  let fitNote = '';
-  if (!parseErr) { Object.assign(ui, mine); cancelled = false;
-    try { await G.runAdapt(p, 'fit'); }
-    catch (err) { fitNote = cancelled || err.message === 'cancel' ? 'Текст не уложен в шаблоны — уложить можно в меню ИИ.' : `Текст не уложен: ${err.message} Уложить можно в меню ИИ.`; } }
-  Object.assign(ui, keep);
-  if (j && !r.byModel) note = 'Модель разобрала плохо — страница собрана по разметке. Можно собрать заново другой моделью.';
-  if (!r.byModel && !/^\s*\[h[12]\]/im.test(text)) note = (note ? note + ' ' : '') + 'Разметки разделов в тексте нет, поэтому без модели страница собрана почти одним блоком. Соберите заново или отметьте заголовки разделов.';
-  else if (pm.used.length && !note) note = 'Гриди разметил при вставке: ' + pm.used.map(k => ({'В2': 'списки без маркеров', 'В3': 'кнопки со ссылкой'})[k]).join(', ') + ' — проверьте в «Тексте».';
-  if (r.markFixes) note = (note ? note + ' ' : '') + `Модель поправила разметку в ${G.num(r.markFixes, 'строке', 'строках', 'строках')} — замечание сверху.`;
-  if (fixed) note = (note ? note + ' ' : '') + `Гриди сам поправил ${G.num(fixed, 'место', 'места', 'мест')}: порядок блоков и то, что не встало в шаблон, — без изменения текста.`;
-  if (r.lost) note = (note ? note + ' ' : '') + `Модель пропустила ${G.num(r.lost, 'строку', 'строки', 'строк')} — Гриди вернул их на место, к соседним строкам.`;
-  if (fitNote) note = (note ? note + ' ' : '') + fitNote;
-  done(p, note);
-};
 const done = async (p, note) => {
   if (p.name === 'Без названия') { const h = p.blocks.find(b => b.role === 'hero'); const t = h && G.src(h).title; if (t) p.name = t.slice(0, 80); }
   A.mode = A.after || 'page'; A.after = null; await G.store.put(p); editor();
@@ -937,238 +822,29 @@ const done = async (p, note) => {
 
 /* 2б. Заметки: блоки — линии с ролью, строки — разметка */
 /* серый пример в пустом блоке — что сюда писать по роли; в «Шаблонах» тот же пример виден в шаблоне */
-const ghostPh = b => G.ghostText(G.roleOf(sc(), b.role), sc()).split('\n').map(l => { const x = G.lineKind(l); return x.k === 'li' ? '• ' + x.t : x.k === 'btn' ? '▸ ' + x.t : x.k === 'img' ? '▣ ' + x.t : x.t; }).join('\n');
 /* пустой блок начинается с той строки, что в примере: первый экран — с H1, раздел — с H2 */
-const firstKind = b => { const k = G.lineKind(G.ghostText(G.roleOf(sc(), b.role), sc()).split('\n')[0]).k; return /^h[123]$/.test(k) ? k : 'p'; };
-const notes = () => {
-  const p = A.page, main = $app.querySelector('#eMain'), iss = report(p).byBlock;
-  if (!p.blocks.length) { main.innerHTML = `<div class="note">${empty('На странице нет блоков', 'Добавьте первый блок ниже или вставьте текст заново.')}${addChips()}</div>`; bindAdd(main); return; }
-  main.innerHTML = `<div class="note">${p.blocks.map((b, i) => `<section class="nb" data-id="${e(b.id)}">
-      <div class="nb-head"><button class="nb-tag" data-role="${e(b.id)}" title="Сменить роль"><b>${i + 1}</b><span>${e(roleName(b))}</span><i class="nb-chev"></i>${blockNote(b, p, true) ? `<i class="nv-warn ${noteLv(b, p) === 'stop' ? 'stop' : ''}" data-warn="${e(b.id)}" title="${e(blockNote(b, p, true))}">!</i>` : ''}</button>${G.isEmpty(b) ? '<em class="nb-empty">пусто — на страницу не попадёт</em>' : ''}
-        <span class="nb-bar" role="toolbar" aria-label="Блок ${i + 1}">${[['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['add', sd('Plus', I.plus), 'Добавить блок ниже'], ['more', sd('DotsHorizontal', I.dots), 'Ещё']].map(([k, ic, n, dis]) => `<button data-nba="${k}" data-id="${e(b.id)}" aria-label="${n}" title="${n}" ${dis ? 'disabled' : ''}>${ic}</button>`).join('')}</span></div>
-      <div class="ed ${G.isEmpty(b) ? 'is-empty' : ''}" contenteditable="true" spellcheck="true" data-id="${e(b.id)}" data-ph="${e(ghostPh(b))}">${(lines(b.text).length ? lines(b.text) : [{k: firstKind(b), t: ''}]).map(l => lineHTML(l.k, l.t)).join('')}</div>${tipPlate(b, p)}</section>`).join('')}
-    ${tipPlate(null, p)}</div>`;
-  main.querySelectorAll('.ed').forEach(bindEd); bindTips(main);
-  main.querySelectorAll('[data-role]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.role); if (ev.target.closest('[data-warn]')) return warnSheet(b); roleSheet(b); });
-  main.querySelectorAll('[data-nba]').forEach(x => x.onmousedown = ev => ev.preventDefault()); bindMedia(main);
-  main.querySelectorAll('[data-nba]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.id), i = p.blocks.indexOf(b), k = x.dataset.nba;
-    if (k === 'more') return blockMenu(b.id);
-    if (k === 'del') return delBlock(b);
-    if (k === 'add') return addSheet(i + 1);
-    const j = i + (k === 'up' ? -1 : 1); p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); A.jump = b.id; editor(); });
-  main.addEventListener('focusin', ev => { if (A.sel && ev.target.closest('.ed')) unselect(); });
-  main.onclick = ev => { if (A.sel && !ev.target.closest('.nb-line,.add,.sel-float')) unselect(); };
-  fmtBar();
-};
 
 /* картинка из шаблона: в тексте её нет, слот даёт шаблон — подпись на линии блока, чтобы не было сюрприза на странице */
-const mediaHint = b => { const t = G.tpl(b.tpl); if (G.isEmpty(b)) return '<em class="nb-m">пусто — на страницу не попадёт</em>'; if (!t || !t.media || lines(b.text).some(l => l.k === 'img')) return '';
-  const what = t.media.kind === 'icon' ? 'иконки' : t.media.kind === 'photo' ? 'фото' : 'картинки'; return `<em class="nb-m">${what} из шаблона</em>`; };
 /* редактор строк: один блок — один contenteditable, строка — div с видом разметки */
-const blockOf = ed => A.page.blocks.find(b => b.id === ed.dataset.id);
-const sync = ed => {
-  [...ed.childNodes].forEach(n => {
-    if (n.nodeType === 3) { if (n.textContent.trim()) ed.replaceChild(mkLine('p', n.textContent), n); else n.remove(); }
-    else if (n.nodeType === 1 && !n.classList.contains('ln')) { if (n.tagName === 'BR') n.remove(); else { n.className = 'ln'; setKind(n, n.dataset.k || 'p'); } }
-  });
-  if (!ed.children.length) ed.appendChild(mkLine('p', ''));
-  const b = blockOf(ed); if (!b) return;
-  [...ed.children].forEach(d => { const m0 = lineMd(d).trim(); d.toggleAttribute('data-nolink', !!noLink(d.dataset.k, m0)); d.toggleAttribute('data-tr', d.dataset.k === 'p' && m0.includes(' | ')); });
-  b.text = tidy([...ed.children].map(d => md(d.dataset.k, lineMd(d).replace(/\u00a0/g, ' ').trim())));
-  ed.classList.toggle('is-empty', G.isEmpty(b));
-  b.values = null; save();
-};
-const curLine = () => { const s = getSelection(); if (!s.rangeCount) return null; const n = s.anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el ? el.closest('.ln') : null; };
 const caretTo = (node, off) => { if (!node) return; const r = document.createRange(), s = getSelection(); const tn = node.firstChild && node.firstChild.nodeType === 3 ? node.firstChild : node; r.setStart(tn, Math.min(off, tn.nodeType === 3 ? tn.length : 0)); r.collapse(true); s.removeAllRanges(); s.addRange(r); node.closest('.ed') && node.closest('.ed').focus(); };
-const splitAt = ln => { const s = getSelection(), r = s.getRangeAt(0); const a = document.createRange(); a.selectNodeContents(ln); a.setEnd(r.startContainer, r.startOffset); const z = document.createRange(); z.selectNodeContents(ln); z.setStart(r.endContainer, r.endOffset); return {before: a.toString(), after: z.toString()}; };
 
 /* метатеги: «@» — список у каретки, выбор вставляет тег-чип; в Шаблонах и превью — значение */
-let mtEl = null;
-const mtClose = () => { if (mtEl) { mtEl.remove(); mtEl = null; } };
-const mtMenu = ed => { mtClose(); const sl = getSelection(); if (!sl.rangeCount) return; const rg = sl.getRangeAt(0), n = rg.startContainer, o = rg.startOffset;
-  if (n.nodeType !== 3 || n.textContent[o - 1] !== '@' || (o > 1 && !/\s/.test(n.textContent[o - 2]))) return;
-  const r = rg.getBoundingClientRect(); mtEl = document.createElement('div'); mtEl.className = 'mt-pop'; mtEl.setAttribute('role', 'listbox');
-  mtEl.innerHTML = MTAGS.map(([k, n2], i) => `<button role="option" data-mt="${k}" class="${i ? '' : 'on'}"><span class="mt">${n2}</span><small>${e(mtVal(k))}</small></button>`).join('');
-  document.body.appendChild(mtEl); mtEl.style.left = Math.min(innerWidth - mtEl.offsetWidth - 12, r.left) + 'px'; mtEl.style.top = (r.bottom + 6) + 'px';
-  mtEl.addEventListener('mousedown', x => x.preventDefault());
-  const pick = k => { mtClose(); const t = n; if (!t.isConnected) return; const at = Math.min(o, t.length); t.deleteData(at - 1, 1);
-    const sp = document.createElement('span'); sp.className = 'mt'; sp.contentEditable = 'false'; sp.dataset.t = k; sp.textContent = MTAGS.find(x => x[0] === k)[1];
-    const tail = t.splitText(at - 1); tail.before(sp); sp.after(document.createTextNode(' ')); const rr = document.createRange(); rr.setStart(sp.nextSibling, 1); rr.collapse(true); sl.removeAllRanges(); sl.addRange(rr); sync(ed); };
-  mtEl.onclick = x => { const b = x.target.closest('[data-mt]'); if (b) pick(b.dataset.mt); };
-  const key = ev => { if (!mtEl) { document.removeEventListener('keydown', key, true); return; } const bs = [...mtEl.querySelectorAll('[data-mt]')], i = bs.findIndex(b => b.classList.contains('on'));
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); const j = (i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length; bs.forEach((b, x) => b.classList.toggle('on', x === j)); }
-    else if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); ev.stopImmediatePropagation(); document.removeEventListener('keydown', key, true); pick(bs[i].dataset.mt); }
-    else if (ev.key === 'Escape') { mtClose(); document.removeEventListener('keydown', key, true); } };
-  document.addEventListener('keydown', key, true); };
 
-const SHORT = [[/^###\s$/, 'h3'], [/^##\s$/, 'h2'], [/^#\s$/, 'h1'], [/^[-*•]\s$/, 'li']];
-const shortcut = ed => { const ln = curLine(); if (!ln || !ed.contains(ln)) return false; const t = ln.textContent.replace(/\u00a0/g, ' ');
-  if (t.trim() === '---' && ln.previousElementSibling) { ln.innerHTML = '<br>'; A.line = ln; splitBlock(); return true; }
-  for (const [rx, k] of SHORT) if (rx.test(t)) { if (k === 'h1' && (blockOf(ed) || {}).role !== 'hero') return false; setKind(ln, k); ln.innerHTML = '<br>'; caretTo(ln, 0); sync(ed); noteDock(); if (k === 'meta') metaSheet(ln); return true; }
-  return false; };
-const bindEd = ed => {
-  ed.addEventListener('input', ev => { if (shortcut(ed)) return; sync(ed); if (ev.data === '@') mtMenu(ed); else mtClose(); });
 
-  ed.addEventListener('keydown', ev => {
-    const ln = curLine(); if (!ln || !ed.contains(ln)) return;
-    if (ev.key === 'Enter' && ev.altKey) { ev.preventDefault(); A.line = ln; return splitBlock(); }
-    if (ev.key === 'Tab' && ln.hasAttribute('data-tr') && ln.childNodes.length === 1 && ln.firstChild.nodeType === 3) { ev.preventDefault();
-      const tn = ln.firstChild, t = tn.textContent, at = getSelection().getRangeAt(0).startOffset, rr = document.createRange();
-      const nx = ev.shiftKey ? t.lastIndexOf(' | ', Math.max(0, at - 4)) : t.indexOf(' | ', at); if (nx < 0) return;
-      const st = ev.shiftKey ? (t.lastIndexOf(' | ', nx - 1) < 0 ? 0 : t.lastIndexOf(' | ', nx - 1) + 3) : nx + 3, en = ev.shiftKey ? nx : (t.indexOf(' | ', st) < 0 ? t.length : t.indexOf(' | ', st));
-      rr.setStart(tn, st); rr.setEnd(tn, en); const sl2 = getSelection(); sl2.removeAllRanges(); sl2.addRange(rr); return; }
-    if (ev.key === 'Enter' && !ev.shiftKey) {
-      ev.preventDefault(); const {before, after} = splitAt(ln), k = ln.dataset.k;
-      /* выход из списка: пустая строка остаётся разделителем — дальше текст и кнопки относятся к блоку, а не к пункту */
-      if (k === 'li' && !before.trim() && !after.trim()) { setKind(ln, 'p'); const nl = mkLine('p', ''); ln.after(nl); caretTo(nl, 0); sync(ed); fmtSync(); return; }
-      const sl0 = getSelection(), r0 = sl0.getRangeAt(0); if (!r0.collapsed) r0.deleteContents();
-      const tl = document.createRange(); tl.selectNodeContents(ln); tl.setStart(r0.endContainer, r0.endOffset); const frag = tl.extractContents();
-      if (!ln.textContent.trim() && !ln.querySelector('.mt')) ln.innerHTML = '<br>';
-      const nl = mkLine(k === 'li' ? 'li' : 'p', ''); if (frag.textContent.trim() || (frag.querySelector && frag.querySelector('.mt'))) { nl.innerHTML = ''; nl.appendChild(frag); }
-      ln.after(nl); const rr = document.createRange(); rr.setStart(nl, 0); rr.collapse(true); sl0.removeAllRanges(); sl0.addRange(rr); nl.closest('.ed').focus(); sync(ed); return;
-    }
-    if (ev.key === 'Backspace') {
-      const s = getSelection(); if (!s.isCollapsed) return; const {before, after} = splitAt(ln); if (before) return;
-      if (ln.dataset.k !== 'p') { ev.preventDefault(); setKind(ln, 'p'); sync(ed); fmtSync(); return; }
-      const prev = ln.previousElementSibling; if (!prev) return;
-      ev.preventDefault(); [...prev.childNodes].forEach(n => { if (n.nodeName === 'BR') n.remove(); }); const mark = document.createTextNode(''); prev.appendChild(mark);
-      [...ln.childNodes].forEach(n => { if (n.nodeName !== 'BR') prev.appendChild(n); }); if (!prev.textContent && !prev.querySelector('.mt')) prev.innerHTML = '<br>'; ln.remove();
-      const rr = document.createRange(); if (mark.isConnected) rr.setStartAfter(mark); else rr.setStart(prev, 0); rr.collapse(true); const sl1 = getSelection(); sl1.removeAllRanges(); sl1.addRange(rr); sync(ed);
-    }
-  });
-  ed.addEventListener('paste', ev => {
-    ev.preventDefault(); const cd = ev.clipboardData || window.clipboardData, html = cd.getData('text/html'); const txt = (html && /<(h[1-6]|li|table|a\s)/i.test(html) && G.htmlToMarkup(html)) || cd.getData('text/plain') || '';
-    /* вставка размечается как при сборке: списки без маркеров, кнопки со ссылкой, подписи — в пункты */
-    const ls = G.premark(txt).text.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (!ls.length) return;
-    /* первая строка в пустую строку — с её разметкой: «[h1] Заголовок» становится заголовком, а не текстом со скобками */
-    const c0 = curLine(), x0 = parseLine(ls[0]);
-    if (c0 && !c0.textContent.trim() && x0.k !== 'p') { setKind(c0, x0.k); document.execCommand('insertText', false, x0.t); } else document.execCommand('insertText', false, ls[0]);
-    let at = curLine(); ls.slice(1).forEach(l => { const x = parseLine(l), nl = mkLine(x.k, x.t); at.after(nl); at = nl; });
-    if (ls.length > 1) caretTo(at, at.textContent.length);
-    sync(ed);
-    /* вставили документ с разделами — сразу блоки по заголовкам, без модели; пустые блоки маски уходят */
-    if (ls.filter(l => /^h[12]$/.test(G.lineKind(l).k)).length >= 2) splitPasted(ed);
-  });
-};
-
-const splitPasted = ed => { const p = A.page, b = blockOf(ed); if (!b) return;
-  const tmp = G.newPage('', p.scenario, b.text); G.assemble(tmp); if (tmp.blocks.length < 2) return;
-  const i = p.blocks.indexOf(b); p.blocks.splice(i, 1, ...tmp.blocks);
-  if (tmp.blocks.length >= 3) p.blocks = p.blocks.filter(x => !G.isEmpty(x));
-  if (!p.text) p.text = tmp.text; if (p.name === 'Без названия') { const h = p.blocks.find(x => x.role === 'hero'), t = h && G.src(h).title; if (t) p.name = t.slice(0, 80); }
-  G.autoPick(p); save(); A.sel = null; editor();
-  toast(`Текст разделён на ${G.num(tmp.blocks.length, 'блок', 'блока', 'блоков')} по заголовкам. Точнее — «ИИ → Пересобрать страницу»`); };
 /* панель разметки над клавиатурой: вид строки и разделить блок */
-let fmtEl = null;
-const fmtBar = (into) => {
-  if (fmtEl) fmtEl.remove();
-  fmtEl = document.createElement('div'); fmtEl.className = 'fmt'; fmtEl.hidden = true;
-  /* роли строки — в шапке на месте названия, рядом ✓: клавиатура их не закрывает */
-fmtEl.innerHTML = `<div class="fmt-in pt"><button data-pa="ai" title="ИИ для блока" aria-label="ИИ">${sd('Ai', I.ai)}</button><i class="pt-d"></i>
-    <button data-pa="type" class="pt-dd" title="Тип абзаца" aria-label="Тип абзаца"><b class="pt-k">Аа</b><i class="nb-chev"></i></button>
-    <button data-pa="li" title="Пункт списка" aria-label="Пункт списка">${sd('ListView', I.note)}</button><i class="pt-d"></i>
-    <button data-pa="table" title="Вставить таблицу" aria-label="Вставить таблицу">${sd('Table', I.grid)}</button>
-    <button data-pa="img" title="Вставить картинку" aria-label="Вставить картинку">${sd('Picture', I.img)}</button><i class="pt-d"></i>
-    <button data-pa="split" title="Разделить блок здесь · Alt+Enter" aria-label="Разделить блок">${I.cut}</button></div><div class="pt-pop" hidden></div>`;
-  const host = into || document.querySelector('#eMain .note'); (host || document.body).appendChild(fmtEl); fmtEl.classList.add('float-fmt');
-  fmtEl.addEventListener('pointerdown', ev => { if (!ev.target.closest('input,select')) ev.preventDefault(); });
-  fmtEl.onclick = ev => { const x = ev.target.closest('[data-pa],[data-pk]'); if (!x) return; ev.stopPropagation(); paraAct(x); };
-  if (!fmtBar.bound) { fmtBar.bound = true; document.addEventListener('focusout', () => setTimeout(fmtSync, 50)); }
-};
-const touch = matchMedia('(pointer: coarse)').matches;
 /* клавиатура на телефоне: оболочка редактора занимает ровно видимую область, окно держим в нуле —
    iOS не на что сдвигать страницу, шапка остаётся на месте, прокручивается только текст */
-const fitShell = () => { const vv = window.visualViewport; if (!vv) return;
-  const r = document.documentElement.style; r.setProperty('--vh', vv.height + 'px'); r.setProperty('--vt', Math.max(0, vv.offsetTop) + 'px');
-  if (document.body.classList.contains('shell') && window.scrollY) window.scrollTo(0, 0); };
 /* пока клавиатура выезжает, iOS пытается сдвинуть страницу — возвращаем её на место и сами прокручиваем текст к каретке */
-const caretIntoView = () => { const M = document.getElementById('eMain'), s0 = getSelection(); if (!M || !s0.rangeCount) return;
-  let r = s0.getRangeAt(0).getBoundingClientRect(); if (!r.height) { const ln = curLine(); if (!ln) return; r = ln.getBoundingClientRect(); }
-  const box = M.getBoundingClientRect(), bottom = box.top + M.clientHeight - 24;
-  if (r.bottom > bottom) M.scrollTop += r.bottom - bottom + 40; else if (r.top < box.top + 8) M.scrollTop -= box.top + 8 - r.top + 40; };
-document.addEventListener('focusin', ev => { if (!document.body.classList.contains('shell') || !ev.target.closest || !ev.target.closest('.ed')) return;
-  const t0 = performance.now(); const tick = () => { fitShell(); if (performance.now() - t0 < 900) requestAnimationFrame(tick); else caretIntoView(); }; requestAnimationFrame(tick); });
-const pin = fitShell;
-if (window.visualViewport) { visualViewport.addEventListener('resize', () => { fitShell(); caretIntoView(); }); visualViewport.addEventListener('scroll', fitShell); fitShell(); }
-const keyboardOpen = () => { if (!touch) return true; const vv = window.visualViewport; return !!vv && innerHeight - vv.height > 120; };
-const fmtSync = () => {
-  if (!fmtEl || !fmtEl.isConnected) return;
-  const ln = curLine(), ed = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ed');
-  /* панель — только пока редактируешь: курсор в тексте и, на телефоне, открыта клавиатура */
-  const on = !!(ln && ed && ed.contains(ln) && A.view === 'edit');
-  if (on) A.line = ln;
-  const hasSel = !getSelection().isCollapsed && !!String(getSelection()).trim();
-  fmtEl.hidden = !on || hasSel; document.body.classList.toggle('typing', on); noteDock(); selBarText();
-  const dock = document.getElementById('eDock'); if (dock) dock.classList.toggle('typing', on); pin();
-  const cur = (A.line && A.line.isConnected) ? A.line.dataset.k : '';
-  const KL = {p: 'Аа', h1: 'H1', h2: 'H2', h3: 'H3', h4: 'H4', meta: '@', li: 'Аа', btn: 'Аа', img: 'Аа'}; const pk = fmtEl.querySelector('.pt-k'); if (pk) pk.textContent = KL[cur] || 'Аа';
-  fmtEl.querySelectorAll('[data-pa]').forEach(x => x.classList.toggle('on', (x.dataset.pa === 'li' && cur === 'li') || (x.dataset.pa === 'img' && cur === 'img')));
-  if (!on) { const pp = fmtEl.querySelector('.pt-pop'); if (pp) pp.hidden = true; }
-  placeFmt();
-};
 /* панель ролей — над строкой с курсором (под ней, если строка у самого верха); она часть текста и едет вместе с ним */
-const placeFmt = () => { if (!fmtEl || fmtEl.hidden || !A.line || !A.line.isConnected) return;
-  const host = fmtEl.parentElement, M = document.getElementById('eMain'); if (!host || !M) return;
-  const hr = host.getBoundingClientRect(), lr = A.line.getBoundingClientRect(), top = M.getBoundingClientRect().top + (parseFloat(getComputedStyle(M).paddingTop) || 0), h = fmtEl.offsetHeight || 52;
-  fmtEl.style.top = Math.round(lr.top - top < h + 12 || !A.line.previousElementSibling ? lr.bottom - hr.top + 8 : lr.top - hr.top - h - 8) + 'px'; };
-document.addEventListener('selectionchange', () => { const ln = curLine(), live = !!(ln && ln.closest('.ed') && document.activeElement && document.activeElement.contains(ln)); document.querySelectorAll('.ln.cur').forEach(x => (x !== ln || !live) && x.classList.remove('cur')); if (live) { A.line = ln; ln.classList.add('cur'); } fmtSync(); });
 
 
-let selTb = null;
-const selBarText = () => { if (touch) return; const sel = getSelection(), ln = curLine(), ed = ln && ln.closest('.ed');
-  if (!ed || sel.isCollapsed || A.mode !== 'note' || !String(sel).trim()) { if (selTb) { selTb.remove(); selTb = null; } return; }
-if (!selTb) { selTb = document.createElement('div'); selTb.className = 'stb one'; selTb.setAttribute('role', 'toolbar');
-    selTb.innerHTML = `<button data-st="link" title="Сделать ссылкой-кнопкой" aria-label="Ссылка">${sd('Link', I.out)}</button>`;
-    selTb.addEventListener('mousedown', ev => ev.preventDefault()); document.body.appendChild(selTb);
-    selTb.onclick = ev => { if (!ev.target.closest('[data-st]')) return; const sel0 = getSelection(); if (!sel0.rangeCount) return; const rg = sel0.getRangeAt(0).cloneRange(), l = A.line; selTb.remove(); selTb = null; linkSheet(l, rg); }; }
-  const r = sel.getRangeAt(0).getBoundingClientRect(); selTb.style.left = Math.max(12, Math.min(innerWidth - selTb.offsetWidth - 12, r.left + r.width / 2 - selTb.offsetWidth / 2)) + 'px'; selTb.style.top = Math.max(84, r.top - selTb.offsetHeight - 10) + 'px'; };
-document.addEventListener('selectionchange', () => { if (A.mode !== 'note') return; selBarText(); if (fmtEl) { const hs = !getSelection().isCollapsed && !!String(getSelection()).trim(); if (hs) fmtEl.hidden = true; } });
 
 /* ссылка на фрагменте: в Гриди ссылка — кнопка. Строка делится: текст до · [кнопка] фрагмент | адрес · текст после */
-const linkSheet = (ln, rg) => { const ed = ln && ln.closest('.ed'); if (!ed) return; const mid = rg.toString().trim();
-  const s = sheet(`<div class="sh-h"><div><h2>Ссылка</h2><p class="sub">«${e(mid.slice(0, 60))}» — подчёркнутый текст со ссылкой. Кнопка — это тип всего абзаца.</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><label class="lbl" for="lUrl">Адрес</label><input class="in" id="lUrl" placeholder="https://" inputmode="url"></div>
-    <div class="sh-f"><button class="pill pri wide" id="lOk">Готово</button></div>`);
-  setTimeout(() => s.$('#lUrl').focus(), 50);
-  const go = () => { const u = s.$('#lUrl').value.trim(); if (!/^(https?:\/\/|www\.|\/|#|mailto:|tel:)/.test(u)) return toast('Адрес начинается с https://, www., / или #');
-    const a = document.createElement('a'); a.className = 'il'; a.dataset.u = u; try { a.appendChild(rg.extractContents()); rg.insertNode(a); } catch (err) { return toast('Выделите текст внутри одного абзаца'); }
-    sync(ed); s.close(true); toast('Ссылка добавлена'); };
-  s.$('#lOk').onclick = go; s.$('#lUrl').onkeydown = ev => { if (ev.key === 'Enter') go(); }; };
-document.addEventListener('click', ev => { const u = ev.target.closest && ev.target.closest('.ed .burl'); if (!u) return; ev.preventDefault(); const ln = u.closest('.ln'); A.line = ln; btnSheet(ln); });
 /* клик по ссылке в тексте — сменить или убрать */
-document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('.ed a.il'); if (!a) return; ev.preventDefault(); const ed = a.closest('.ed');
-  const s = sheet(`<div class="sh-h"><div><h2>Ссылка</h2><p class="sub">«${e(a.textContent.slice(0, 60))}»</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><label class="lbl" for="lUrl2">Адрес</label><input class="in" id="lUrl2" value="${e(a.dataset.u || '')}"></div>
-    <div class="sh-f"><button class="pill ghost" id="lDel">Убрать ссылку</button><button class="pill pri wide" id="lOk2">Готово</button></div>`);
-  s.$('#lOk2').onclick = () => { a.dataset.u = s.$('#lUrl2').value.trim(); sync(ed); s.close(true); };
-  s.$('#lDel').onclick = () => { a.replaceWith(document.createTextNode(a.textContent)); sync(ed); s.close(true); }; });
 
 /* разделить блок по текущей строке: эта строка и ниже — новый блок */
-const splitBlock = () => {
-  const ln = A.line; if (!ln || !ln.isConnected) return toast('Поставьте курсор в строку, с которой начнётся новый блок.');
-  const ed = ln.closest('.ed'), b = blockOf(ed), p = A.page; if (!ln.previousElementSibling) return toast('Это уже начало блока.');
-  const tail = []; let n = ln; while (n) { tail.push(n); n = n.nextElementSibling; }
-  const nb = G.newBlock(b.role === 'hero' ? defRole() : b.role, tidy(tail.map(d => md(d.dataset.k, lineMd(d).trim()))));
-  tail.forEach(d => d.remove()); sync(ed); b.tplLock = false;
-  p.blocks.splice(p.blocks.indexOf(b) + 1, 0, nb); save(); editor();
-  const ned = $app.querySelector(`.ed[data-id="${nb.id}"]`); ned && caretTo(ned.firstChild, 0);
-};
 
 /* «Ещё»: добавить сверху, снизу, удалить — везде; объединить — в тексте, подобрать заново — в шаблонах */
-const blockMenu = id => {
-  const p = A.page, b = p.blocks.find(x => x.id === id), i = p.blocks.indexOf(b), T = A.mode === 'note';
-  const s = sheet(`<div class="sh-h"><h2>${i + 1}. ${e(roleName(b))}</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><div class="list"><button class="row ic" id="bmNewU">${I.addUp}<b>Добавить блок сверху</b></button><button class="row ic" id="bmNewD">${I.addDown}<b>Добавить блок снизу</b></button>
-      ${T ? (i ? `<button class="row ic" id="bmMerge">${I.merge}<b>Объединить с блоком выше</b></button>` : '') : `<button class="row ic" id="bmAuto">${I.grid}<span><b>Подобрать шаблон заново</b><small>Гриди выберет лучший под текст блока</small></span></button>`}
-      <button class="row ic danger" id="bmDel">${I.trash}<b>Удалить блок</b></button></div></div>`);
-  const ins = d => { const nb = G.newBlock(b.role === 'hero' ? defRole() : b.role, ''); p.blocks.splice(i + d, 0, nb); save(); s.close(true);
-    if (T) { unselect(); render(); const ed = $app.querySelector(`.ed[data-id="${nb.id}"]`); if (ed) { ed.scrollIntoView({block: 'center'}); caretTo(ed.firstChild, 0); } }
-    else { A.sel = nb.id; A.jump = nb.id; render(); } };
-  s.$('#bmNewU').onclick = () => ins(0); s.$('#bmNewD').onclick = () => ins(1);
-  s.$('#bmDel').onclick = () => { s.close(); delBlock(b); };
-  const mg = s.$('#bmMerge'); if (mg) mg.onclick = () => { const pr0 = p.blocks[i - 1]; pr0.text = [pr0.text, b.text].filter(Boolean).join('\n'); pr0.tips = [...(pr0.tips || []), ...(b.tips || [])]; pr0.tplLock = false; pr0.values = null; p.blocks.splice(i, 1); repick(pr0); save(); s.close(true); A.sel = pr0.id; render(); toast('Блоки объединены'); };
-  const au = s.$('#bmAuto'); if (au) au.onclick = () => { b.tplLock = false; b.tpl = null; b.values = null; repick(b); save(); s.close(); redrawBlock(b); toast('Шаблон подобран заново'); };
-};
 
 /* ---------- ряды: больше 4 пунктов — несколько шаблонов подряд, меньший ряд первым ----------
    В тексте блок один; на странице он раскладывается на ряды по 2–4 пункта. */
@@ -1200,7 +876,7 @@ const canvas = () => {
   main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) unselect(); };
-  bindAdd(main); bindTips(main); bindFresh(main);
+  bindFresh(main);
 };
 let cat = null;
 const BK = () => A.mode === 'note' ? '.nb' : '.cb';
@@ -1216,13 +892,8 @@ const visArea = M => { const b = M.getBoundingClientRect(), hd = document.getEle
   return {top, bottom: Math.min(b.bottom, dt) - 8}; };
 /* панель блока — у самого блока: под ним, если помещается, иначе над ним; длинный блок — панель у края экрана внутри блока */
 let selEl = null;
-const placeSel = () => { if (!selEl || !selEl.isConnected || !A.sel) return; const M = document.getElementById('eMain'), el = $app.querySelector(`${BK()}[data-id="${A.sel}"]`); if (!M || !el) return;
-  const host = selEl.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect(), v = visArea(M), h = selEl.offsetHeight, g = 10;
-  let y = r.bottom + g + h <= v.bottom ? r.bottom + g : r.top - g - h >= v.top ? r.top - g - h : Math.min(Math.max(v.bottom - h, r.top + g), r.bottom - h - g);
-  y = Math.max(v.top, Math.min(y, v.bottom - h));
-  selEl.style.top = Math.round(y - host.top) + 'px'; };
 const unselect = () => { A.sel = null; $app.querySelectorAll('.nvb').forEach(x => x.remove()); $app.querySelectorAll('.nv-tag').forEach(x => { x.classList.remove('nv-tag'); x.onclick = null; x.querySelectorAll('.nv-warn').forEach(y => y.remove()); }); if (selEl) { selEl.remove(); selEl = null; } document.body.classList.remove('picking'); const ea = $app.querySelector('#eAct'); if (ea) ea.innerHTML = ''; $app.querySelectorAll('.cb.sel,.nb.sel').forEach(x => x.classList.remove('sel')); if (cat) { const h = cat; cat = null; h.close(true); } if (A.view === 'edit' && A.page && A.page.blocks.length) island(); };
-const redrawBlock = b => { if (A.mode === 'note') { const id = A.sel; notes(); if (id) select(id); const bd = $app.querySelector('#eOut .badge'), r = report(A.page); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; } return; } const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
+const redrawBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
   el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); syncScore();
   const nx = el.nextElementSibling; if (nx && nx.classList.contains('tips')) nx.remove(); el.insertAdjacentHTML('afterend', tipPlate(b, A.page)); bindTips(el.parentElement);
   const bd = $app.querySelector('#eOut .badge'); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; }
@@ -1250,7 +921,7 @@ const runPrompt = async (b, id) => { const p = A.page, P = G.prompt(id); let val
     if (free) { G.tpl('__x'); G._tplIndex.__free = VT; b.tpl = '__free'; G.adaptable = () => true; }
     const n = await G.runAdapt(p, P.id, [b.id], vals);
     if (free) { G.adaptable = adp; delete G._tplIndex.__free; b.tpl = keep.tpl; b.tplLock = keep.lock; }
-    if (n) { repick(b); save(); A.mode === 'note' ? (notes(), select(b.id)) : redrawBlock(b); toast(`«${P.name}»: текст блока обновлён — и в заметке тоже`); }
+    if (n) { repick(b); save(); redrawBlock(b); toast('Текст блока обновлён'); }
     else toast(`«${P.name}»: модель не вернула изменений для этого блока — попробуйте ещё раз или другую модель`);
   } catch (err) { if (err.message !== 'cancel') toast(err.message); }
   finally { G.adaptable = adp; if (G._tplIndex) delete G._tplIndex.__free; if (b.tpl === '__free') { b.tpl = keep.tpl; b.tplLock = keep.lock; } } };
@@ -1258,28 +929,7 @@ const runPrompt = async (b, id) => { const p = A.page, P = G.prompt(id); let val
 
 /* панель выделенного блока — иконки в общей плашке с переключателем.
    Везде: ИИ, выше, ниже, «Ещё» (добавить сверху, снизу, удалить). Текст — роль; Шаблоны — каталог и картинки, если они есть в шаблоне. */
-const selBar = () => {
-  if (A.mode === 'page') return blkBar();
-  if (A.mode === 'note') return noteDock();
-  const p = A.page, b = p.blocks.find(x => x.id === A.sel), dock = $app.querySelector('#eAct'); if (!b || !dock) return;
-  document.body.classList.add('has-sel'); dock.closest('.bar') && dock.closest('.bar').classList.remove('solo');
-  const i = p.blocks.indexOf(b), slots = G.imageSlots(b, p), icons = iconSlots(b), T = A.mode === 'note', hot = G.fixNotes(b, p).length;
-  const acts = [...(T ? [['role', I.tag, 'Роль']] : [['cat', sd('CardstackHoriz', I.grid), 'Шаблон'], ...(slots.length ? [['img', I.img, 'Картинки']] : icons.length ? [['img', sd('StarCircle', I.icons), 'Иконки']] : [])]),
-    ['up', I.up, 'Выше', !i], ['down', I.down, 'Ниже', i >= p.blocks.length - 1], ['more', I.dots, 'Ещё']];
-  dock.innerHTML = `<div class="bacts" role="toolbar" aria-label="Блок ${i + 1}">${acts.map(([k, ic, n, dis, cls]) => `<button data-a="${k}" aria-label="${n}" title="${n}" class="${cls || ''}" ${dis ? 'disabled' : ''}>${ic}</button>`).join('')}</div>`;
-  dock.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a) return; ev.stopPropagation();
-    const k = a.dataset.a;
-    if (k === 'ai') aiSheet(b);
-    if (k === 'img') imageSheet(b);
-    if (k === 'role') roleSheet(b);
-    if (k === 'cat') catalog();
-    if (k === 'more') blockMenu(b.id);
-    if (k === 'up' || k === 'down') { const M = document.getElementById('eMain'), el0 = $app.querySelector(`${BK()}[data-id="${b.id}"]`), y0 = el0 ? el0.getBoundingClientRect().top : 0;
-      const j = i + (k === 'up' ? -1 : 1); p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); A.mode === 'note' ? notes() : canvas();
-      const el1 = $app.querySelector(`${BK()}[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0;
-      A.sel = b.id; document.body.classList.add('picking'); $app.querySelectorAll(BK()).forEach(x => x.classList.toggle('sel', x.dataset.id === b.id)); selBar(); }
-  };
-};
+const selBar = () => blkBar();
 
 /* ===== свойства: Шаблоны, Картинки, Анимации, Цвет. Выделен блок — сверху «блок / вся страница», как у ИИ ===== */
 const PAL = {"steps":["50","100","150","200","250","300","400","500","600","700","800","850","900","950","1000"],"hues":["gray","coolGray","warmGray","red","orange","amber","gold","sunny","spring","herbal","green","malachite","arctic","skyBlue","blue","electricBlue","orchid","fuchsia","pink"],"c":{"gray":["#F9F9F9","#F5F5F5","#ECECEC","#DDDDDD","#C7C7C7","#B3B3B3","#949494","#858585","#7A7A7A","#707070","#4E4E4E","#363636","#262626","#171717","#080808"],"coolGray":["#F7F9FB","#F2F5F8","#E8EEF2","#D5DFE6","#C0CBD3","#ADB9C2","#8A959D","#7B868E","#707C84","#657179","#485056","#30373C","#23292D","#13181B","#060A0C"],"warmGray":["#F7F8FB","#F4F5FB","#ECEDF4","#D8DCE8","#C4C7D4","#AEB2C2","#9194A1","#828592","#777A88","#6C707F","#4B4C58","#32353E","#25262D","#16181D","#07080B"],"red":["#FFFFFF","#FFF5F6","#FFE0E3","#FECDD2","#FEB3BB","#FF8F9A","#FF3D51","#FF293E","#F31B31","#E31227","#9C1422","#6B1019","#4A0D13","#2E090D","#120809"],"orange":["#FFFFFF","#FFF5F0","#FEE2D2","#FFD1B8","#FFB38A","#FD9C68","#FF7024","#FA5F05","#E85702","#D14D00","#85380C","#5C2709","#3D1D0A","#291205","#100904"],"amber":["#FFFFFF","#FFF6E5","#FFE4AE","#FFD37A","#F7BA40","#F3A912","#CC8800","#BB7F07","#AF7604","#A16B00","#694907","#493203","#332200","#211807","#0F0A01"],"gold":["#FFFFFF","#FFF7D6","#FFE88A","#FFD83D","#F0C105","#DCB104","#B79201","#A68503","#997B06","#8F7200","#5E4D08","#403507","#2B2408","#1F1903","#0D0B03"],"sunny":["#FFFFFF","#FDFBC9","#F9EE2F","#EBDF00","#DBD000","#C3B904","#A29A07","#918A0D","#847E0B","#7B7609","#55510C","#39370F","#28260B","#1C1B03","#0C0B04"],"spring":["#FFFFFF","#EEFCD4","#C5FC5F","#A8F31B","#93E006","#83C804","#6FA706","#629405","#588604","#567D0C","#3C570A","#2B3C0B","#1E290A","#151C08","#080A05"],"herbal":["#FFFFFF","#E0FFE0","#94FF94","#69F769","#3CE73C","#17D317","#15B015","#0C9C0C","#0B8C0B","#108210","#055C05","#084008","#082B08","#071F07","#050A05"],"green":["#FFFFFF","#E0FFE9","#9EFAAF","#77F38E","#45E362","#28D247","#24B23E","#1A9E32","#108E26","#0D8523","#095C18","#0A4014","#0A2B10","#071F0C","#050A06"],"malachite":["#FFFFFF","#E6FCFC","#88F9FB","#18EFF2","#00DDE0","#04C6C9","#0DA8AB","#0C9597","#0C8688","#007D80","#0C585A","#0A3D3D","#0D2A2B","#0A1C1C","#040A0A"],"arctic":["#FFFFFF","#DBFFF5","#8DFBDC","#52F2C5","#3FE0B1","#14CC98","#00AC7B","#05996F","#0A8A66","#197D61","#0E5944","#093E2F","#072B21","#041F17","#040A08"],"skyBlue":["#FFFFFF","#E8FAFF","#B8F0FF","#8AE6FF","#4AD6FC","#12C2F3","#00A4D1","#0492B9","#0382A6","#007899","#04566C","#073C4B","#052933","#061B21","#020B0D"],"blue":["#FFFFFF","#EDF8FF","#CFECFF","#B0DFFF","#85CEFF","#52BAFF","#199AF0","#118CDF","#0B7ECB","#0C72B6","#0D5382","#0D3B59","#0C283B","#0A1924","#030A0E"],"electricBlue":["#FFFFFF","#F2F7FF","#DEE9FF","#C7DAFF","#A9C7FE","#8BB2FC","#528EFF","#3F81FD","#2A72F8","#2969E3","#1549AB","#0C327A","#082254","#0A162B","#010712"],"orchid":["#FFFFFF","#FBF5FF","#F4E3FF","#EAD0FB","#DEB7F7","#D39CF7","#C46BFF","#B559F3","#AD42F5","#A139E5","#722BA1","#501A74","#36154C","#200F2B","#0B080D"],"fuchsia":["#FFFFFF","#FFF2FD","#FDE3F8","#F9CDF2","#F7B0EB","#F391E2","#F155D7","#E833CA","#D62BBA","#C427AA","#8A2178","#5E1A53","#450E3C","#290923","#0D050B"],"pink":["#FFFFFF","#FFF5F9","#FFE0ED","#FFCCE0","#FFADCE","#FF8FBC","#FF4791","#FF1F78","#F00563","#DB0D60","#9B0D46","#6C0931","#4B0B25","#2B0A17","#0D080A"]}};
@@ -1288,7 +938,6 @@ const PAL_LBL = {gray: 'Серый', coolGray: 'Холодный серый', wa
    Тёмный фон (от 700) — текст светлый того же оттенка, и наоборот */
 const TONE = ['50', '150', '250', '400', '600', '800', '900', '1000'];
 const animOf = v => v === true ? {type: 'fade', trig: 'scroll'} : v && typeof v === 'object' ? v : null;
-const RHYTHM = [['none', 'Без ритма'], ['alt', 'Через один'], ['accent', 'Акценты'], ['up', 'Светлый → тёмный'], ['down', 'Тёмный → светлый']];
 const rhythmBg = (b, p) => { const pl = p.look || {}, r = pl.rhythm; if (!r || r === 'none' || !b) return undefined; const base = pl.bg || {hue: 'gray', step: '150'}, i = p.blocks.indexOf(b);
   if (r === 'alt') return i % 2 ? base : null;
   if (r === 'accent') return b.role === 'hero' || G.isCta(b) ? {hue: base.hue, step: '900'} : pl.bg || null;
@@ -1334,15 +983,12 @@ const propSheet = (k, scope) => {
     if (k === 'anim') { const own = b ? animOf(b.look && b.look.anim) : animOf(p.look && p.look.anim), a = own || lookOf(b, p).anim;
       body = `<p class="lbl">Анимация</p>${`<div class="opts" id="aType">${ANIMS.map(([v, n]) => `<button class="${a.type === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
         <p class="hint">«Авто» — по роли блока: первый экран проявляется, программа выезжает слева, карточки поднимаются, регистрация увеличивается. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
-        <div class="es-a">${b ? `<button class="pill sm" id="aOff" ${own ? '' : 'disabled'}>Как у страницы</button>` : '<button class="pill sm" id="aAll">Сбросить у всех</button>'}</div>`; }
+        <div class="es-a">${b ? `<button class="pill sm" id="aOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="aAll">Сбросить</button>'}</div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
-      const Q = [['none', 'Без фона', null], ['light', 'Светлый', {hue: 'gray', step: '50'}], ['accent', 'Акцент', {hue: 'green', step: '150'}], ['dark', 'Тёмный', {hue: 'gray', step: '900'}]], qOn = q => q[2] ? !!l && l.hue === q[2].hue && l.step === q[2].step : !l;
-      body = `<p class="lbl">Фон</p><div class="opts" id="cQ">${Q.map(q => `<button class="${qOn(q) ? 'on' : ''}" data-q="${q[0]}">${q[1]}</button>`).join('')}</div>
-        <details class="more-c" ${l && !Q.some(q => q[2] && qOn(q)) ? 'open' : ''}><summary>Другие цвета</summary><p class="lbl">Цвет · ${hue ? PAL_LBL[hue] : 'нет'}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
-        <p class="lbl">Тон${step ? ' · токен ' + step : ''}</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'токен ' + st]), step)}
-        <p class="hint">Цвета — токены палитры. На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
-        </details>${b ? '' : `<p class="lbl">Ритм</p><div class="opts" id="cRh">${RHYTHM.map(([v, n]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
-        <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Как у страницы</button>` : '<button class="pill sm" id="cAll">Сбросить у всех</button>'}</div>`; }
+      body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
+        <p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}
+        <p class="hint">На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own && l ? ' Сейчас — как у страницы.' : ''}</p>
+        <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="cAll">Сбросить</button>'}</div>`; }
     s.set(head() + body + '</div>');
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
@@ -1357,7 +1003,6 @@ const propSheet = (k, scope) => {
     s.$$('#cHue button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: x.dataset.v, step: cur ? cur.step : '150'}); });
     s.$$('#cStep button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: cur ? cur.hue : 'gray', step: x.dataset.v}); });
     s.$$('#cRh button').forEach(x => x.onclick = () => setLook('rhythm', x.dataset.v));
-    s.$$('#cQ button').forEach(x => x.onclick = () => setLook('bg', {light: {hue: 'gray', step: '50'}, accent: {hue: 'green', step: '150'}, dark: {hue: 'gray', step: '900'}}[x.dataset.q] || null));
     const cO = s.$('#cOff'); if (cO) cO.onclick = () => setLook('bg', null);
     const cA = s.$('#cAll'); if (cA) cA.onclick = () => { p.blocks.forEach(x => { if (x.look) x.look.bg = null; }); p.look = {...(p.look || {}), rhythm: 'none'}; setLook('bg', null); toast('Цвет и ритм сброшены у всех блоков'); };
   };
@@ -1365,131 +1010,20 @@ const propSheet = (k, scope) => {
 
 
 /* ===== Текст: док по месту курсора; тип строки, кнопка, картинка, разделить. Разметка та же — G.lineKind ===== */
-const TKINDS = () => { const b = A.line && A.line.isConnected && blockOf(A.line.closest('.ed')); return [['p', 'Текст', 'Аа'], ...(b && b.role === 'hero' ? [['h1', 'Заголовок H1', 'H1']] : []), ['h2', 'Заголовок H2', 'H2'], ['h3', 'Заголовок H3', 'H3'], ['btn', 'Кнопка: «Текст | ссылка»', '▸']]; };
-const lineOn = () => !!(A.line && A.line.isConnected && document.activeElement && document.activeElement.closest && document.activeElement.closest('.ed'));
-const NDOCK_PAGE = [['ai', 'ИИ', () => sd('Ai', I.ai)], ['add', 'Добавить блок', () => sd('Plus', I.plus)], ['sc', 'Сценарий', () => I.tune]];
-const NDOCK_LINE = [['ai', 'ИИ', () => sd('Ai', I.ai)], ['type', 'Тип', () => sd('Text', I.note)], ['btn', 'Кнопка', () => sd('Link', I.out)], ['img', 'Картинка', () => sd('Picture', I.img)], ['split', 'Разделить', () => I.cut]];
-const noteDock = () => { const dock = $app.querySelector('#eDockMain'); if (!dock || A.mode !== 'note') return; dock.innerHTML = ''; dock.dataset.ndk = ''; return; if (!dock.querySelector('.nvd')) dock.dataset.ndk = '';
-  const on = false, items = NDOCK_PAGE, key = 'page';
-  if (dock.dataset.ndk !== key) { dock.dataset.ndk = key;
-    dock.innerHTML = `<nav class="nvd" aria-label="${on ? 'Строка' : 'Страница'}">${items.map(([k, n, ic]) => `<button data-nd="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
-    dock.querySelectorAll('[data-nd]').forEach(x => x.onmousedown = ev => ev.preventDefault());
-    dock.onclick = ev => { const x = ev.target.closest('[data-nd]'); if (!x) return; ev.stopPropagation(); noteAct(x.dataset.nd); }; }
-  const cur = on ? A.line.dataset.k : ''; dock.querySelectorAll('[data-nd]').forEach(x => x.classList.toggle('on', (x.dataset.nd === 'btn' && cur === 'btn') || (x.dataset.nd === 'img' && cur === 'img'))); };
-const blockAt = () => A.line && A.line.isConnected ? blockOf(A.line.closest('.ed')) : null;
-const noteAct = k => { const ln = A.line && A.line.isConnected ? A.line : null, ed = ln && ln.closest('.ed'), b = blockAt();
-  if (k === 'ai') { const keep = A.sel; A.sel = b ? b.id : null; aiSheet(); A.sel = keep; return; }
-  if (k === 'add') return addSheet(A.page.blocks.length);
-  if (k === 'sc') return pageSettings();
-  if (!ln) return;
-  if (k === 'type') return typeMenu(ln);
-  if (k === 'split') return splitBlock();
-  if (k === 'img') { if (ln.dataset.k === 'img') setKind(ln, 'p'); else if (!ln.textContent.trim()) setKind(ln, 'img'); else { const nl = mkLine('img', ''); ln.after(nl); caretTo(nl, 0); A.line = nl; } sync(ed); noteDock(); return; }
-  if (k === 'btn') return btnSheet(ln); };
 /* тип строки — меню над доком; та же разметка, что и раньше */
-const typeMenu = ln => { const ed = ln.closest('.ed'), cur = ln.dataset.k;
-  const s = sheet(`<div class="sh-h"><h2>Тип строки</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><div class="list">${TKINDS().map(([k, n, g]) => `<button class="row tk ${cur === k ? 'on' : ''}" data-tk="${k}"><i class="tk-g">${g}</i><b>${n}</b>${cur === k ? I.check : ''}</button>`).join('')}</div>
-    <p class="hint">Быстрее с клавиатуры: «## » — H2, «### » — H3, «- » — пункт, «@ » — данные, «---» — разделить блок.</p></div>`);
-  s.$$('[data-tk]').forEach(x => x.onclick = () => { setKind(ln, x.dataset.tk); sync(ed); s.close(true); caretTo(ln, ln.textContent.length); noteDock(); }); };
 /* кнопка: текст строки + адрес; в разметке — «[кнопка] Текст | адрес» */
-const btnSheet = ln => { const ed = ln.closest('.ed'), was = ln.dataset.k === 'btn', sp = G.splitBtn(lineMd(ln).trim());
-  const s = sheet(`<div class="sh-h"><h2>Кнопка</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><label class="lbl" for="bTx">Текст кнопки</label><input class="in" id="bTx" value="${e(sp.txt)}">
-    <label class="lbl" for="bUrl">Ссылка</label><input class="in" id="bUrl" value="${e(sp.url)}" placeholder="https://" inputmode="url">
-    <p class="hint">Ссылки в Гриди — это кнопки: на странице они встанут в кнопку шаблона.</p></div>
-    <div class="sh-f">${was ? '<button class="pill ghost" id="bOff">Сделать текстом</button>' : ''}<button class="pill pri wide" id="bOk">Готово</button></div>`);
-  s.$('#bOk').onclick = () => { const t = s.$('#bTx').value.trim(), u = s.$('#bUrl').value.trim(); if (!t) return toast('Напишите текст кнопки');
-    setKind(ln, 'btn'); ln.textContent = u ? `${t} | ${u}` : t; sync(ed); s.close(true); noteDock(); };
-  const off = s.$('#bOff'); if (off) off.onclick = () => { setKind(ln, 'p'); ln.textContent = sp.txt; sync(ed); s.close(true); noteDock(); }; };
 /* добавить: роль блока или компонент — таблица, аккордеон. Разметка: таблица — строки «a | b», аккордеон — блок роли «Вопросы» */
-const addSheet = at => { const p = A.page, roles = roleList().filter(r => r.id !== 'hero' || !p.blocks.some(b => b.role === 'hero')), faq = roles.find(r => r.id === 'faq');
-  const s = sheet(`<div class="sh-h"><h2>Добавить блок</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><p class="lbl">Компоненты</p><div class="list">
-      <button class="row" data-ad="table"><b>Таблица</b><small>Строки и столбцы — на сайте компонент таблицы</small></button>
-      ${faq ? '<button class="row" data-ad="faq"><b>Аккордеон</b><small>Вопросы и ответы, раскрываются по нажатию</small></button>' : ''}
-      <button class="row" data-ad="img"><b>Картинка</b><small>Слот под картинку с подписью</small></button></div>
-      <p class="lbl">По смыслу</p><div class="chips">${roles.map(r => `<button class="chip" data-ar="${e(r.id)}">${I.plus}${e(r.name.split(':')[0])}</button>`).join('')}</div></div>`);
-  const put = (role, text) => { const nb = G.newBlock(role, text); p.blocks.splice(at, 0, nb); save(); s.close(true); A.jump = nb.id; editor();
-    const ned = $app.querySelector(`.ed[data-id="${nb.id}"]`); if (ned) caretTo(ned.firstElementChild, 0); };
-  s.$$('[data-ar]').forEach(x => x.onclick = () => put(x.dataset.ar, ''));
-  s.$$('[data-ad]').forEach(x => x.onclick = () => { const k = x.dataset.ad;
-    if (k === 'table') return put(defRole(), '[h2] Таблица\nСтолбец 1 | Столбец 2 | Столбец 3\nЗначение | Значение | Значение\nЗначение | Значение | Значение');
-    if (k === 'faq') return put('faq', '[h2] Частые вопросы\n- Вопрос — ответ\n- Вопрос — ответ');
-    if (k === 'img') return put(defRole(), '[картинка] Подпись к картинке'); }); };
 
 
 /* ===== тулбар абзаца: всё, кроме ссылки, действует на абзац целиком. Разметка — та же ===== */
-const paraAct = x => { const ln = A.line && A.line.isConnected ? A.line : null; if (!ln) return; const ed = ln.closest('.ed'), b = blockOf(ed), pop = fmtEl.querySelector('.pt-pop');
-  if (x.dataset.pk) { const k = x.dataset.pk; pop.hidden = true;
-    if (k === 'meta') { setKind(ln, 'meta'); sync(ed); return metaSheet(ln); }
-    setKind(ln, k); sync(ed); caretTo(ln, ln.textContent.length); fmtSync(); return; }
-  const a = x.dataset.pa;
-  if (a === 'type') { if (!pop.hidden) { pop.hidden = true; return; } const cur = ln.dataset.k;
-    pop.innerHTML = TKINDS().map(([k, n, g]) => `<button data-pk="${k}" class="${cur === k ? 'on' : ''}"><i>${g}</i>${n}</button>`).join(''); pop.hidden = false; return; }
-  pop.hidden = true;
-  if (a === 'ai') return noteAct('ai');
-  if (a === 'li') { setKind(ln, ln.dataset.k === 'li' ? 'p' : 'li'); sync(ed); fmtSync(); return; }
-  if (a === 'img') { const nl = mkLine('img', ''); ln.after(nl); sync(ed); caretTo(nl, 0); A.line = nl; fmtSync(); return; }
-  if (a === 'table') { /* таблица — компонент на весь блок: отдельный блок сразу после текущего */
-    const p0 = A.page, nb = G.newBlock(b.role === 'hero' ? defRole() : b.role, 'Столбец 1 | Столбец 2 | Столбец 3\nЗначение | Значение | Значение\nЗначение | Значение | Значение');
-    p0.blocks.splice(p0.blocks.indexOf(b) + 1, 0, nb); save(); A.jump = nb.id; editor();
-    const ned = $app.querySelector(`.ed[data-id="${nb.id}"]`), first = ned && ned.firstElementChild; if (first) { ned.focus(); const rg = document.createRange(), c0 = first.firstChild; if (c0 && c0.nodeType === 3) { rg.setStart(c0, 0); rg.setEnd(c0, c0.length); } else rg.selectNodeContents(first); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
-    return toast('Таблица — отдельным блоком. Строка — ряд, « | » — граница столбцов'); }
-  if (a === 'split') return splitBlock();
-  if (a === 'add') return addSheet(A.page.blocks.indexOf(b) + 1);
-  if (a === 'more') return blockMenu(b.id); };
 
 /* метаданные «@»: чипы складываются в одну строку «@ 12 ноября · 15:00 · Онлайн» — разметка прежняя */
-const META = [['date', 'Дата', 'date'], ['time', 'Время', 'time'], ['format', 'Формат', ['Онлайн', 'Офлайн', 'Гибрид']], ['place', 'Место', 'text'], ['dur', 'Длительность', 'text'], ['price', 'Цена', 'text'], ['age', 'Возраст', ['0+', '6+', '12+', '16+', '18+']], ['cat', 'Категория', 'text'], ['author', 'Автор', 'text']];
-const MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const metaAuto = () => { const p = A.page, sc0 = sc(), txt = p.blocks.map(x => x.text).join(' '), words = txt.split(/\s+/).filter(Boolean).length, d = new Date();
-  return [['kind', 'Тип страницы', sc0.name], ...(sc0.kind === 'article' ? [['read', 'Время чтения', Math.max(1, Math.round(words / 180)) + ' мин']] : []), ['pub', 'Дата публикации', `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`]]; };
-const metaSheet = ln => { const ed = ln.closest('.ed'); let chips = ln.textContent.split(' · ').map(x => x.trim()).filter(Boolean);
-  const s = sheet('', {cls: 'tall'});
-  const put = () => { setKind(ln, 'meta'); ln.textContent = chips.join(' · '); if (!chips.length) ln.innerHTML = '<br>'; sync(ed); };
-  const draw = (k) => { const f = META.find(m => m[0] === k);
-    s.set(`<div class="sh-h"><div><h2>Данные</h2><p class="sub">Встанут в шапку блока одной строкой</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-      <div class="sh-b"><div class="mchips">${chips.length ? chips.map((c, n) => `<span class="mchip">${e(c)}<button data-rm="${n}" aria-label="Убрать">${I.x}</button></span>`).join('') : '<span class="hint">Пока пусто</span>'}</div>
-      ${f ? `<label class="lbl" for="mV">${f[1]}</label>${Array.isArray(f[2]) ? `<div class="opts">${f[2].map(o => `<button data-mo="${e(o)}">${e(o)}</button>`).join('')}</div>` : `<div class="mrow"><input class="in" id="mV" type="${f[2]}" ${f[2] === 'text' ? `placeholder="${f[1]}"` : ''}><button class="pill pri" id="mAdd">Добавить</button></div>`}<button class="pill ghost sm" id="mBack">← Другие</button>`
-        : `<p class="lbl">Добавить</p><div class="opts">${META.map(([k2, n]) => `<button data-mk="${k2}">${n}</button>`).join('')}</div>
-           <p class="lbl">Подставить автоматически</p><div class="opts">${metaAuto().map(([k2, n, v]) => `<button data-ma="${e(v)}" class="auto" title="${e(n)}">${e(n)}: ${e(v)}</button>`).join('')}</div>`}
-      </div>`);
-    s.$$('[data-rm]').forEach(x => x.onclick = () => { chips.splice(+x.dataset.rm, 1); put(); draw(k); });
-    s.$$('[data-mk]').forEach(x => x.onclick = () => draw(x.dataset.mk));
-    s.$$('[data-ma]').forEach(x => x.onclick = () => { if (!chips.includes(x.dataset.ma)) chips.push(x.dataset.ma); put(); draw(); });
-    s.$$('[data-mo]').forEach(x => x.onclick = () => { chips.push(x.dataset.mo); put(); draw(); });
-    const mb = s.$('#mBack'); if (mb) mb.onclick = () => draw();
-    const ad = s.$('#mAdd'); if (ad) { const inp = s.$('#mV'); inp.focus();
-      const go = () => { let v = inp.value.trim(); if (!v) return; if (f[2] === 'date') { const [y, m, d0] = v.split('-').map(Number); v = `${d0} ${MON[m - 1]}${y !== new Date().getFullYear() ? ' ' + y : ''}`; } chips.push(v); put(); draw(); };
-      ad.onclick = go; inp.onkeydown = ev => { if (ev.key === 'Enter') go(); }; } };
-  draw(); };
 
 
 /* картинки и иконки шаблона — в тексте под блоком: видно, что шаблон их ждёт, загрузка — прямо отсюда */
-const mediaStrip = (b, p) => { if (G.isEmpty(b)) return ''; const sl = G.imageSlots(b, p), ic = iconSlots(b); if (!sl.length && !ic.length) return '';
-  return `<div class="nb-media" contenteditable="false">${sl.map(o => `<label class="nm ${o.data ? 'has' : ''}" title="${o.data ? 'Заменить' : 'Загрузить'} · ${e(o.ratio)}" style="aspect-ratio:${o.ratio.replace(':', '/')}"><input type="file" accept="image/*" hidden data-upb="${e(b.id)}" data-key="${e(o.key)}">${o.data ? `<img src="${o.data}" alt="${e(o.alt || '')}">` : `<span>${sd('Picture', I.img)}<small>${e(o.ratio)}</small></span>`}</label>`).join('')}
-    ${ic.map(o => { const f = G.iconFor(b, o.key); return `<button class="nm ic" data-icb="${e(b.id)}" data-ick="${e(o.key)}" title="Сменить иконку">${f ? f.ic.svg : sd('StarCircle', I.icons)}</button>`; }).join('')}<span class="nm-cap">${sl.length ? 'картинки в шаблоне блока' : 'иконки в шаблоне блока'}</span></div>`; };
-const bindMedia = root => {
-  root.querySelectorAll('.nb-media [data-icb]').forEach(x => x.onclick = ev => { ev.preventDefault(); const bb = A.page.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => notes()); });
-  root.querySelectorAll('.nb-media [data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
-    const bb = A.page.blocks.find(y => y.id === x.dataset.upb), o = G.imageSlots(bb, A.page).find(y => y.key === x.dataset.key); if (!o) return;
-    try { const r = await webImage(f, o.ratio, o.size, o.kind); bb.images = bb.images || {}; bb.images[o.key] = {...(bb.images[o.key] || {}), data: r.data}; save(); notes(); toast(`Картинка ${r.w}×${r.h}${r.cropped ? ' — обрезана под ' + o.ratio : ''}`); }
-    catch (err) { toast('Не удалось открыть картинку: ' + err.message); } }); };
 
 /* замечание к блоку — коротко и с действием */
 /* как в выгрузке: ошибки и правила Нави — красные, лимиты текста — оранжевые */
-const noteLv = (b, p) => { const R = report(p).rows; return R.stop.some(x => x.b === b) || R.rule.some(x => x.b === b) ? 'stop' : 'warn'; };
-const warnSheet = b => { const p = A.page, i = p.blocks.indexOf(b), note = blockNote(b, p), hero = b.role === 'hero' && i > 0;
-  const acts = [...(hero ? [['first', 'Поставить первым', true]] : []), ...(!hero && G.adaptable(b, G.prompt('fit'), p) && /не влез|длинн|символ|знак|лимит/i.test(note) ? [['fit', 'Уложить в шаблон', true]] : []), ['role', 'Сменить роль'], ['tpl', 'Выбрать шаблон']];
-  const s = sheet(`<div class="sh-h"><div><h2>${hero ? 'Первый экран не первым' : 'Замечание'}</h2><p class="sub">${i + 1}. ${e(roleName(b))}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><p class="warn-t">${hero ? 'Первый экран с H1 должен стоять в начале страницы. Поставьте его первым или смените роль блока.' : e(note)}</p>
-    <div class="es-a">${acts.map(([k, n, pri]) => `<button class="pill sm ${pri ? 'pri' : ''}" data-w="${k}">${n}</button>`).join('')}</div></div>`);
-  s.$$('[data-w]').forEach(x => x.onclick = () => { const k = x.dataset.w; s.close(true);
-    if (k === 'first') { p.blocks.splice(i, 1); p.blocks.unshift(b); save(); A.sel = b.id; A.jump = b.id; editor(); return toast('Первый экран — в начале страницы'); }
-    if (k === 'fit') return runPrompt(b, 'fit');
-    if (k === 'role') return roleSheet(b);
-    if (k === 'tpl') return catalog(); }); };
 
 /* бар на блоке (Шаблоны): ↑ ↓ ＋ ⋯; тип и замечание — в плашке блока слева */
 const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel); island(); $app.querySelectorAll('.nvb').forEach(x => x.remove()); if (!b) return;
@@ -1501,9 +1035,7 @@ const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel);
   const tag = el.querySelector('.bn'); if (tag) { const cs = getComputedStyle(tag); bar.style.top = cs.top; bar.style.transform = cs.transform === 'none' ? '' : cs.transform; }
   if (tag) tag.classList.add('nv-tag', 'nv-name');
   bar.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a) return; ev.stopPropagation(); const k = a.dataset.a;
-    if (k === 'more') return blockMenu(b.id);
     if (k === 'del') return delBlock(b);
-    if (k === 'add') { const nb = G.newBlock(defRole(), ''); p.blocks.splice(i + 1, 0, nb); save(); return toText(nb); }
     const M = document.getElementById('eMain'), y0 = el.getBoundingClientRect().top, j = i + (k === 'up' ? -1 : 1);
     p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas();
     const el1 = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0;
@@ -1511,27 +1043,8 @@ const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel);
 /* ИИ: список улучшений блока — системные и свои промты; у каждого — что он сделает */
 /* ИИ — одно окно из переключателя. Мало действий: пересобрать страницу, свой запрос, уложить в шаблоны, свои промты.
    Если блок выделен — сверху выбор: вся страница или этот блок. Данные для запроса спрашиваются при запуске */
-const aiSheet = () => {
-  const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = selB;
-  const own = G.lib.all('prompts').filter(y => y.stage === 'adapt' && !y.system).map(y => [y.id, y.name, y.description || '']);
-  const list = () => b ? [['rewrite', 'Свой запрос', 'Напишите, что сделать с текстом блока: короче, проще, другой тон…'],
-      ...(!G.isEmpty(b) && G.adaptable(b, G.prompt('fit'), p) ? [['fit', 'Уложить в шаблон', 'Сократит и разложит текст по полям шаблона']] : []),
-      ['write', 'Придумать текст', G.isEmpty(b) ? 'Напишет текст блока по смыслу остальной страницы' : 'Напишет текст блока заново по смыслу страницы'], ...own]
-    : [['rebuild', 'Пересобрать страницу', 'Модель заново разделит весь текст на блоки, подберёт шаблоны и уложит текст — порядок и шаблоны могут поменяться', 'hot'],
-      ['rewrite', 'Свой запрос', 'Напишите, что сделать с текстом страницы: короче, проще, другой тон…'],
-      ['fit', 'Уложить в шаблоны', 'Сократит и разложит текст блоков, которые не влезают'], ...own];
-  const s = sheet('', {cls: 'tall'});
-  const draw = () => { s.set(`<div class="sh-h"><div><h2>ИИ</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b">${selB ? `<div class="seg wide" id="aiSc" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}
-      <div class="list">${list().map(([id, n, d, cls]) => `<button class="row ${cls || ''}" data-p="${e(id)}"><b>${e(n)}</b>${d ? `<small>${e(d)}</small>` : ''}</button>`).join('')}</div>
-      <p class="hint">Свои промты — в библиотеке, раздел «Промты».</p></div>`);
-    s.$$('#aiSc button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
-    s.$$('[data-p]').forEach(x => x.onclick = () => { const id = x.dataset.p; s.close(true);
-      aiRun(b, id).catch(err => { console.error(err); if (err.message !== 'cancel') toast('Не получилось: ' + err.message); }); }); };
-  draw(); };
 /* запуск одного действия ИИ: свой запрос и промты по разметке — для любого блока; поля шаблона — только fit и write */
 const aiRun = async (b, id) => { const p = A.page, P = G.prompt(id);
-  if (id === 'rebuild') return build(p.blocks.map(x => x.text).filter(t => t.trim()).join('\n'));
   if (b && (id === 'fit' || id === 'write' || P.input === 'fields')) return runPrompt(b, id);
   let vals = {}; if (P && P.ask && P.ask.length) { vals = await askVals(P); if (!vals) return; }
   if (id === 'rewrite' || P.input === 'markup') {
@@ -1542,16 +1055,7 @@ const aiRun = async (b, id) => { const p = A.page, P = G.prompt(id);
   toast(n ? `«${P.name}»: обновлено ${G.num(n, 'блок', 'блока', 'блоков')}` : `«${P.name}»: модель ничего не изменила`); };
 /* роль блока в режиме текста: что это за часть страницы — от неё зависят подходящие шаблоны */
 /* роли для выбора: сначала роли сценария, потом общие роли того же вида страницы */
-const roleList = () => G.allRoles ? G.allRoles(sc()) : (sc().roles || []);
-const setRole = (b, r) => { if (b.role === r) return false; b.role = r; b.tpl = null; b.tplLock = false; b.values = null; repick(b); save(); return true; };
 /* роль — что это за часть страницы. Сначала роли сценария, остальные общие — свёрнуты в «Другие» */
-const roleSheet = b => { const p = A.page, roles = roleList(), own = (sc().roles || []).length;
-  const row = r => `<button class="row rr ${r.id === b.role ? 'on' : ''}" data-r="${e(r.id)}"><span><b>${e(r.name.split(':')[0])}</b>${r.meaning ? `<small>${e(r.meaning)}</small>` : ''}</span>${r.id === b.role ? I.check : ''}</button>`;
-  const more = roles.slice(own), moreOn = more.some(r => r.id === b.role);
-  const s = sheet(`<div class="sh-h"><div><h2>Роль блока</h2><p class="sub">Что это за часть страницы. От роли зависят шаблоны и проверка «чего не хватает»</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-    <div class="sh-b"><p class="lbl">Обычно на странице «${e(sc().name)}»</p><div class="list">${roles.slice(0, own).map(row).join('')}</div>
-    ${more.length ? `<details class="more-roles" ${moreOn ? 'open' : ''}><summary class="lbl">Другие · ${more.length}</summary><div class="list">${more.map(row).join('')}</div></details>` : ''}</div>`, {cls: 'tall'});
-  s.$$('[data-r]').forEach(x => x.onclick = () => { setRole(b, x.dataset.r); s.close(); A.mode === 'note' ? notes() : canvas(); select(b.id); }); };
 /* каталог шаблонов: категории по типу, сначала подходящие, у каждого — почему не подходит */
 const catalog = () => {
   const p = A.page, b = p.blocks.find(x => x.id === A.sel); if (!b) return;
@@ -1578,14 +1082,13 @@ const catalog = () => {
   draw();
   cat.root.addEventListener('click', ev => {
     const tb = ev.target.closest('[data-tab]'), tp = ev.target.closest('[data-t]'), es = ev.target.closest('[data-es]');
-    if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') toText(b); if (k === 'role') roleSheet(b); return; }
+    if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') textSheet(b); return; }
     if (tb) { tab = tb.dataset.tab; draw(); cat.$('.sh-b').scrollTop = 0; }
     if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Сбросить выбор</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
       cat.$$('.tc').forEach(x => { x.classList.toggle('on', x === tp); const o = x.querySelector('.tc-ok'); if (o) o.remove(); });
       tp.querySelector('.tc-pv').insertAdjacentHTML('beforeend', `<i class="tc-ok">${I.check}</i>`); }
   });
 };
-const blockSheet = selBar;
 /* картинки блока: своя или ТЗ для Krea */
 /* иконки шаблона: у каждого пункта (или у блока) — своя, Гриди подбирает по словам, редактор может сменить */
 const iconSlots = b => { const t = G.tpl(b.tpl); if (!t || !t.media || t.media.kind !== 'icon') return [];
@@ -1653,13 +1156,26 @@ const webImage = (file, ratio = '16:9', size = '', kind = '') => new Promise((re
   im.src = url; });
 
 /* правка текста блока со страницы: тот же редактор строк — правка разметки */
-const textSheet = b => {
-  const s = sheet(`<div class="sh-h ts-h"><div class="ts-field"><h2>${e(roleName(b))}</h2></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-    <div class="sh-b"><div class="ed solo" contenteditable="true" spellcheck="true" data-id="${e(b.id)}">${(lines(b.text).length ? lines(b.text) : [{k: 'p', t: ''}]).map(l => lineHTML(l.k, l.t)).join('')}</div></div>`,
-    {onClose: () => { if (!b.text.trim()) A.page.blocks = A.page.blocks.filter(x => x.id !== b.id); else repick(b); save(); if (fmtEl) fmtEl.hidden = true; document.body.classList.remove('typing'); canvas(); if (b.text.trim()) select(b.id); else unselect(); }, cls: 'full text'});
-  const ed = s.$('.ed'); bindEd(ed); fmtBar(s.$('.ts-field'));
-  setTimeout(() => caretTo(ed.lastElementChild, ed.lastElementChild.textContent.length), 120);
-};
+/* текст блока — форма по строкам: заголовок, абзацы, пункты, кнопка. Таблиц, картинок в тексте и деления блока нет: структуру держит код */
+const TLAB = {h1: 'Заголовок', h2: 'Заголовок', h3: 'Подзаголовок', h4: 'Подзаголовок', meta: 'Над заголовком', p: 'Текст', li: 'Пункт', btn: 'Кнопка'};
+const textSheet = b => { const p = A.page, src = lines(b.text), keep = src.filter(l => l.k === 'img').map(l => md(l.k, l.t));
+  let R = src.filter(l => l.k !== 'img' && l.t).map(l => ({k: KIND[l.k] || l.k === 'h4' ? l.k : 'p', t: l.t}));
+  if (!R.length) R = [{k: 'h2', t: ''}, {k: 'p', t: ''}];
+  const auto = x => { x.style.height = 'auto'; x.style.height = x.scrollHeight + 'px'; };
+  const s = sheet('', {cls: 'tall text', onClose: () => { const t = tidy([...R.filter(r => r.t.trim()).map(r => md(r.k, r.t.trim().replace(/\s*\n\s*/g, ' '))), ...keep]);
+      if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; if (!b.tplLock) repick(b); save(); }
+      canvas(); select(b.id); }});
+  const row = (r, i) => { const last = r.k === 'li' && (R[i + 1] || {}).k !== 'li';
+    const field = r.k === 'btn' ? (() => { const [t, u = ''] = r.t.split(/\s+\|\s+/); return `<div class="tf-btn"><input class="in" data-bt="${i}" value="${e(t)}" placeholder="Текст кнопки"><input class="in" data-bu="${i}" value="${e(u)}" placeholder="Ссылка: https://… или #cta"></div>`; })()
+      : `<textarea class="in ta tf-${r.k}" rows="1" data-i="${i}" placeholder="${e(TLAB[r.k] || 'Текст')}">${e(r.t)}</textarea>`;
+    return `<div class="tf-r" data-k="${r.k}"><span class="tf-l">${TLAB[r.k] || 'Текст'}</span><div class="tf-f">${field}${r.k === 'li' || r.k === 'p' ? `<button class="ib tf-x" data-rm="${i}" aria-label="Убрать строку">${I.x}</button>` : ''}</div></div>${last ? `<button class="chip tf-add" data-add="${i}">${I.plus} Пункт</button>` : ''}`; };
+  const draw = () => { s.set(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    <div class="sh-b"><div class="tf">${R.map(row).join('')}</div></div>`);
+    s.$$('[data-i]').forEach(x => { auto(x); x.oninput = () => { R[+x.dataset.i].t = x.value; auto(x); }; });
+    s.$$('[data-bt],[data-bu]').forEach(x => x.oninput = () => { const i = +(x.dataset.bt || x.dataset.bu), t = s.$(`[data-bt="${i}"]`).value.trim(), u = s.$(`[data-bu="${i}"]`).value.trim(); R[i].t = u ? `${t} | ${u}` : t; });
+    s.$$('[data-rm]').forEach(x => x.onclick = () => { R.splice(+x.dataset.rm, 1); draw(); });
+    s.$$('[data-add]').forEach(x => x.onclick = () => { const i = +x.dataset.add + 1; R.splice(i, 0, {k: 'li', t: ''}); draw(); const n = s.$(`[data-i="${i}"]`); if (n) n.focus(); }); };
+  draw(); setTimeout(() => { const f = s.$('textarea'); if (f) f.focus(); }, 120); };
 
 /* 3. «Поделиться»: шкала готовности, на чём гость застрянет и в чём сомневается, три способа передать. Технических ошибок автор не видит: шаблоны и лимиты — забота сборки */
 const exportView = () => {
@@ -1730,5 +1246,5 @@ const openLink = async () => {
 addEventListener('hashchange', () => { if (/^#[szj]=/.test(location.hash)) openLink(); });
 addEventListener('hashchange', route);
 const m0 = location.hash.match(/^#\/p\/(.+)$/); if (/^#[szj]=/.test(location.hash)) openLink(); else if (m0) go('edit', m0[1]); else if (libRoute()) route(); else if (location.hash === '#/new') go('chat'); else render();
-G.m = {A, shareText, fromShare, build, lines, parseLine, imageSheet, exportView};
+G.m = {A, shareText, fromShare, lines, parseLine, imageSheet, exportView};
 })();
