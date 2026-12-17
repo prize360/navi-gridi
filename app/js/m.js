@@ -148,7 +148,6 @@ const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D || !I0.built) r
     const aid = /^a-/.test(tag) ? tag.slice(2) : null, b = aid ? p.blocks.find(x => (x.aids || []).includes(aid)) || hero : hero;
     if (live(b)) out.push({level: 'error', text, label: text, block: b, guest: 1}); }
   return out; };
-const guestErr = p => report(p).checks.filter(c => c.guest);
 /* шкала готовности: блокеры (гость застрянет) и вопросы гостя по весу для решения прийти. Конверсию не обещает — только сколько барьеров страница снимает */
 const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, place_how: 1};
 const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, что получит', program: 'Гость не знает, что будет', speakers: 'Гость не знает, кто выступает', price_includes: 'Гость не поймёт, за что платит', place_how: 'Гость не знает, как добраться'};
@@ -234,15 +233,20 @@ const toast = text => {
   let box = document.querySelector('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; box.appendChild(t); setTimeout(() => t.remove(), 4200);
 };
+/* в редакторе окна — панель снизу вместо тулбара: страница остаётся видна и работает */
+const closeDk = () => document.querySelectorAll('.sh-wrap.dkw').forEach(x => x._sheet ? x._sheet.close() : x.remove());
 const sheet = (html, {onClose, cls = '', free = false, onFull} = {}) => {
-  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '');
-  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls}" role="dialog" aria-modal="${free ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
+  const dk = A.view === 'edit' && !free; if (dk) closeDk();
+  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '');
+  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls}${dk ? ' dk' : ''}" role="dialog" aria-modal="${free || dk ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
+  if (dk) { document.body.classList.add('dk-open'); requestAnimationFrame(() => { const M = document.getElementById('eMain'), el = A.sel && M && M.querySelector(`.cb[data-id="${A.sel}"]`); if (!el) return;
+    const r = el.getBoundingClientRect(), lim = innerHeight - Math.min(460, innerHeight * .62) - 24; if (r.top < 84 || r.top > lim - 120) M.scrollBy({top: r.top - 96, behavior: 'smooth'}); }); }
   document.body.appendChild(root); requestAnimationFrame(() => root.classList.add('on'));
   const sh = root.querySelector('.sh');
   const h = {root, sh, $: s => root.querySelector(s), $$: s => [...root.querySelectorAll(s)], closed: false,
     set: html2 => { root.querySelector('.sh-in').innerHTML = html2; },
     full: on => { sh.classList.toggle('full', on); if (onFull) onFull(on); },
-    close: (silent) => { if (h.closed) return; h.closed = true; root.classList.remove('on'); setTimeout(() => root.remove(), 200); if (!silent && onClose) onClose(); }};
+    close: (silent) => { if (h.closed) return; h.closed = true; root.classList.remove('on'); root.classList.remove('dkw'); if (dk && !document.querySelector('.sh-wrap.dkw')) document.body.classList.remove('dk-open'); setTimeout(() => root.remove(), 200); if (!silent && onClose) onClose(); }};
   root._sheet = h; /* смена экрана закрывает шторку как крестик: ожидание ответа модели отменяется, а не висит */
   root.querySelector('.sh-dim').onclick = () => free && sh.classList.contains('full') ? h.full(false) : h.close();
   const esc = ev => { if (ev.key !== 'Escape' || h.closed || document.querySelector('.sh-wrap:last-of-type') !== root) return; free && sh.classList.contains('full') ? h.full(false) : h.close(); };
@@ -664,7 +668,6 @@ const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбро�
 
 /* 2. Редактор */
 const editor = () => {
-  if (PVX) { PVX(); PVX = null; }
   if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking');
   const sc0 = document.getElementById('eMain'), y0 = sc0 ? sc0.scrollTop : 0, p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), v = b && verdict(b);
   const miss = p.blocks.length ? report(p).count : 0;
@@ -672,10 +675,10 @@ const editor = () => {
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
     <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}<i class="ttl-set" aria-hidden="true">${I.tune}</i></button></div>
     <span class="grow"></span>
-    <div class="seg nv-mode" role="tablist" aria-label="Режим"><button role="tab" data-m="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-selected="${A.mode === 'prev'}">${sd('Eye', I.eye)}<span>Превью</span></button><button role="tab" data-m="page" class="${A.mode === 'prev' ? '' : 'on'}" aria-selected="${A.mode !== 'prev'}">${sd('Pencil', I.note)}<span>Редактирование</span></button></div>
+    <div class="seg nv-mode ic" role="tablist" aria-label="Режим"><button role="tab" data-m="page" class="${A.mode === 'prev' ? '' : 'on'}" aria-selected="${A.mode !== 'prev'}" title="Редактирование" aria-label="Редактирование">${sd('Edit', I.pen)}</button><button role="tab" data-m="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-selected="${A.mode === 'prev'}" title="Превью — как увидит гость" aria-label="Превью">${sd('Eye', I.eye)}</button></div>
     <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
     <span class="nv-grp"><button class="nv-share" id="eOut">Поделиться</button></span></header>
-    <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
+    <main id="eMain"></main><button class="pvh" id="eW" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — 1440"></button><span class="pvw" id="eWl" hidden></span><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (A.sel) unselect(); pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
@@ -685,8 +688,9 @@ const editor = () => {
 
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
-  if (A.mode === 'prev') { A.sel = null; const pm = $app.querySelector('#eMain'); pm.classList.add('pvhost'); preview(A.page, null, pm); $app.querySelector('#eDockMain').innerHTML = ''; return; }
-  canvas();
+  if (A.mode === 'prev') A.sel = null;
+  canvas(); widthHandle();
+  if (A.mode === 'prev') { $app.querySelector('#eDockMain').innerHTML = ''; const M0 = document.getElementById('eMain'); if (M0) M0.scrollTop = y0; return; }
   island();
   if (A.sel) { select(A.sel); if (A.openCat && A.mode === 'page') catalog(); } A.openCat = false;
   /* перерисовка не сбрасывает положение; прокрутка к блоку — только когда к нему переходят */
@@ -696,16 +700,8 @@ const editor = () => {
 /* нижний островок: только Текст ↔ Шаблоны; на экране остаётся тот же блок */
 /* нижняя панель как в Фигме: слева — действия выделенного блока, справа — всегда переключатель «Текст | Шаблоны».
    Выделение при переключении сохраняется. */
-let PVX = null;
-/* при смене режима на экране остаётся тот же блок */
-const setMode = m => { if (m === 'prev') { const t0 = A.sel || ((([...$app.querySelectorAll('#eMain .cvp .cb')].find(el => el.getBoundingClientRect().bottom > 140)) || {}).dataset || {}).id;
-    A.pvJump = t0 || ''; clearTimeout(setMode.t); setMode.t = setTimeout(() => { A.pvJump = ''; }, 3000); A.sel = null; A.mode = 'prev'; save(); editor(); appear(); return; }
-  const p = A.page, keep = A.sel; let top = null;
-  try { const fr = $app.querySelector('#eMain iframe'), d = fr && fr.contentDocument; top = d && [...d.querySelectorAll('section.blk[data-bid]')].find(el => el.getBoundingClientRect().bottom > 120); top = top && {dataset: {id: top.dataset.bid}}; } catch (err) { top = null; }
-  if (!top) top = [...$app.querySelectorAll('#eMain [data-id]')].find(el => el.getBoundingClientRect().bottom > 120);
-  A.mode = m; if (A.mode === 'page') G.autoPick(p); save();
-  if (keep) { A.sel = keep; A.jump = keep; } else { A.jump = top && top.dataset.id; A.jumpTop = true; }
-  editor(); appear(); };
+/* превью и редактирование — одна страница: в превью работают анимации, параллакс, якоря и кнопки, выбора блоков нет */
+const setMode = m => { if (A.mode === m) return; closeDk(); if (m === 'prev' && A.sel) unselect(); A.mode = m; if (m === 'page') G.autoPick(A.page); save(); editor(); };
 /* док: в «Шаблонах» — подписанные свойства (ИИ, Шаблоны, Картинки, Анимации, Цвет), в «Тексте» — ИИ и действия абзаца */
 /* тулбар выбранного блока — в порядке того, как часто им пользуются; без выбора — то, что меняется у всей страницы */
 const DOCK_B = [['text', 'Текст', () => sd('Text', I.note)], ['img', 'Картинка', () => sd('PictureCopy', I.img)], ['tpl', 'Шаблон', () => sd('CardstackHoriz', I.grid)], ['anim', 'Анимация', () => sd('PlayCircle', I.eye)], ['color', 'Цвет', () => sd('Palette', I.star)], ['ai', 'ИИ', () => sd('Ai', I.ai)]];
@@ -734,56 +730,16 @@ const island = () => {
 /* к тексту блока: режим Текст, курсор в конце этого блока */
 /* новый блок — чипсами ролей в конце страницы */
 /* превью: страница в прототипе Нави, три ширины экрана */
-const GOAL = {event: 'event', article: 'info', course: 'course', sale: 'sale', product: 'sale'};
-const naviPayload = (p, notes) => { const GE = notes ? guestErr(p) : [], gn = b => GE.filter(c => c.block === b).map(c => `<div class="g-note">${e(c.text)}</div>`).join(''); const s0 = G.scenario(p.scenario), goal = GOAL[s0.id] || (s0.kind === 'article' ? 'info' : 'event');
-  const hero = p.blocks.find(b => b.role === 'hero'), hs = hero ? G.src(hero) : {};
-  const blocks = p.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map(b => { const t = G.tpl(b.tpl), s = G.src(b); return {kind: b.role === 'hero' ? 'hero' : G.isCta(b) ? 'cta' : 'grid', navi: false, title: s.level === 'h3' || s.level === 'h1' ? '' : s.title || '', html: `${gn(b)}<section class="blk${lookCls(b, p)}" data-bid="${e(b.id)}" ${lookAttr(b, p)}>${blockHTML(b, p, undefined, true)}</section>`}; });
-  const cta = p.blocks.find(b => G.isCta(b)), cs = cta ? G.src(cta) : {};
-  return {type: 'gridi:page', cat: {id: 'g-' + p.id, name: hs.title || p.name, goal, lead: hs.lead || '', meta: (hs.meta || [])[0] || ''},
-    fill: {overlay: true, name: hs.title || p.name, goal, blocks, program: [], programTitle: '',
-      hero: {title: hs.title || '', lead: hs.lead || '', badge: (hs.meta || [])[0] || '', btn: (hs.cta || [])[0] || ''},
-      cta: {title: cs.title || '', text: cs.lead || '', btn: (cs.cta || [])[0] || ''}},
-    jump: A.pvJump || '', css: G.WIRE_CSS + 'section.blk{scroll-margin-top:72px}.wf-miss,.wf-item-miss{display:none!important}.g-note{margin:12px 16px;padding:10px 14px;border-radius:12px;background:#fde8e6;color:#8a1c12;font:500 14px/1.4 system-ui,sans-serif}' + LOOK_CSS}; };
-const DEV = [['mob', 375, 'Телефон', '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>'], ['desk', 1440, 'Компьютер', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6"/></svg>']];
-const preview = (p = A.page, shared = null, host = null) => {
+
+/* превью по ссылке: та же страница, что в Гриди, как её увидит гость — во весь экран */
+const preview = (p = A.page, shared = null) => {
   G.autoPick(p);
-  let dev = G.ls.get('dev', innerWidth >= 900 ? 'desk' : 'mob'); if (!DEV.some(x => x[0] === dev)) dev = 'mob';
-  const el = document.createElement('div'); el.className = 'pv pvn' + (host ? ' pvin' : '');
-  el.innerHTML = host ? `<span class="pvw" id="pvW" aria-live="polite"></span><div class="pvn-stage"><div class="pvn-dev"><iframe title="Прототип Нави" src="navi.html?embed"></iframe></div><button class="pvh" id="pvH" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — во всю ширину"></button></div>` : `<header class="hd">${shared ? '<button class="pill sm pri" id="pvOpen" title="Сохранить страницу себе и открыть в редакторе">Открыть в Гриди</button><span class="grow"></span>' : `<button class="ib round" id="pvX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Превью</b><small>${e(p.name)}</small></div>`}
-    <span class="pvw" id="pvW" aria-live="polite"></span></header>
-    <div class="pvn-stage"><div class="pvn-dev"><iframe title="Прототип Нави" src="navi.html?embed"></iframe></div><button class="pvh" id="pvH" aria-label="Ширина страницы: тяните или стрелками" title="Тяните, чтобы менять ширину · двойной клик — во всю ширину"></button></div>`;
-  if (host) { host.innerHTML = ''; host.appendChild(el);
-    /* над превью — на чём гость застрянет; клик по строке — к блоку, кнопка — назад к ответам */
-    const GX = []; if (GX.length) { const g = document.createElement('div'); g.className = 'pv-guest';
-      g.innerHTML = `<b>Гость застрянет · ${GX.length}</b>${GX.map(c => `<button class="pvg-r" data-go="${e(c.block.id)}">${e(c.text)}<small>блок ${p.blocks.indexOf(c.block) + 1}</small></button>`).join('')}<button class="pill sm pri" data-reopen>Править ответы</button>`;
-      el.prepend(g); g.querySelector('[data-reopen]').onclick = () => pkReopen(p);
-      g.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { A.mode = 'page'; A.sel = x.dataset.go; A.jump = x.dataset.go; A.jumpTop = true; editor(); }); } } else { document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140}); }
-  const fr = el.querySelector('iframe'), box = el.querySelector('.pvn-dev'), stage = el.querySelector('.pvn-stage');
-  /* iframe — ровно нужной ширины (сайт Нави переключает вёрстку по ширине окна), уменьшаем рамку целиком.
-     На телефоне «компьютер» — 1024 и высота с ограничением: огромная картинка 1440 роняла вкладку */
-  const CHROME = 'html.embed .stage{padding:0!important;background:none!important;background-image:none!important;overflow:hidden!important}html.embed .device-wrap{width:100%!important;height:100%!important;transform:none!important;margin:0!important;box-shadow:none!important;border:0!important;border-radius:0!important}html.embed .device{border-radius:0!important;box-shadow:none!important}html.embed .resize-h,html.embed .shell__bar,html.embed .pop,html.embed .pop-bg{display:none!important}html.embed .hstage,html.embed #naviRoot,html.embed .nvr,html.embed .shell,html.embed .shell__body,html.embed body{background:none!important;background-image:none!important;padding:0!important}';
-  let PW = G.ls.get('pvw', dev === 'mob' ? 375 : 1440); const SNAP = [360, 375, 768, 1024, 1280, 1440];
-  const widthOf = () => Math.max(320, Math.min(1600, PW));
-  const strip = () => { try { const d = fr.contentDocument; if (d && d.head && !d.getElementById('gridi-chrome')) { const st = d.createElement('style'); st.id = 'gridi-chrome'; st.textContent = CHROME; d.head.appendChild(st); }
-    if (fr.contentWindow.NV && !strip.done) { strip.done = true; fr.contentWindow.NV.size('fit'); } } catch (err) {} };
-  const fit = () => { const w = widthOf(), k = Math.min(1, (stage.clientWidth - 16) / w), h = Math.min((stage.clientHeight - 16) / k, innerWidth < 600 ? 2000 : 4000);
-    box.style.width = w + 'px'; box.style.height = h + 'px'; box.style.transform = k < 1 ? `scale(${k})` : '';
-    const wl = el.querySelector('#pvW'); if (wl) wl.textContent = w + ' px';
-    const hd = el.querySelector('#pvH'); if (hd) { const br = box.getBoundingClientRect(), sr = stage.getBoundingClientRect(); hd.style.left = Math.min(br.right - sr.left + 6, stage.clientWidth - 16) + 'px'; } };
-  const send = () => { strip(); try { fr.contentWindow.postMessage(JSON.parse(JSON.stringify(naviPayload(p, false)).replace(/@(дата|время|тип|чтение)(?![а-яё])/g, (m, k) => mtVal(k, p).replace(/"/g, '\\"'))), '*'); } catch (err) {} setTimeout(strip, 400); };
-  const onMsg = ev => { if (ev.source === fr.contentWindow && ev.data && ev.data.type === 'navi:ready') send(); };
-  addEventListener('message', onMsg); fr.addEventListener('load', () => setTimeout(send, 200));
-  let rt = null; const onRes = () => { clearTimeout(rt); rt = setTimeout(fit, 150); };
-  addEventListener('resize', onRes); fit();
-  const setW = (w, snap) => { if (snap) { const s0 = SNAP.find(x => Math.abs(x - w) <= 24); if (s0) w = s0; } PW = Math.round(w); G.ls.set('pvw', PW); fit(); clearTimeout(setW.t); setW.t = setTimeout(() => { try { fr.contentWindow.NV && fr.contentWindow.NV.size('fit'); } catch (err) {} }, 80); };
-  const hdl = el.querySelector('#pvH');
-  hdl.onpointerdown = ev => { ev.preventDefault(); hdl.setPointerCapture(ev.pointerId); el.classList.add('drag'); const x0 = ev.clientX, w0 = PW, k = Math.min(1, (stage.clientWidth - 16) / w0);
-    hdl.onpointermove = mv => setW(w0 + (mv.clientX - x0) * 2 / k, true);
-    hdl.onpointerup = () => { hdl.onpointermove = null; el.classList.remove('drag'); }; };
-  hdl.ondblclick = () => setW(1440);
-  hdl.onkeydown = ev => { if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); const st = ev.shiftKey ? 1 : 0; const nx = ev.key === 'ArrowRight' ? (st ? PW + 10 : SNAP.find(x => x > PW) || 1600) : (st ? PW - 10 : [...SNAP].reverse().find(x => x < PW) || 320); setW(nx); } };
-  const shut = () => { removeEventListener('message', onMsg); removeEventListener('resize', onRes); el.remove(); document.body.classList.remove('noscroll'); };
-  if (host) PVX = shut;
+  const el = document.createElement('div'); el.className = 'pv pvg';
+  el.innerHTML = `<header class="hd">${shared ? '<button class="pill sm pri" id="pvOpen" title="Сохранить страницу себе и открыть в редакторе">Открыть в Гриди</button><span class="grow"></span>' : `<button class="ib round" id="pvX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Превью</b><small>${e(p.name)}</small></div>`}</header><div class="pv-sc" id="pvSc">${sheetHTML(p, true)}</div>`;
+  document.body.appendChild(el); document.body.classList.add('noscroll');
+  const sc = el.querySelector('#pvSc'); fitCv(sc); const off = guestOn(sc, p);
+  const onRes = () => fitCv(sc); addEventListener('resize', onRes);
+  const shut = () => { off(); removeEventListener('resize', onRes); el.remove(); document.body.classList.remove('noscroll'); };
   const px = el.querySelector('#pvX'); if (px) px.onclick = shut;
   const po = el.querySelector('#pvOpen'); if (po) po.onclick = async () => { const r = shared(); shut(); await G.store.put(r.page); history.replaceState(null, '', '#/p/' + r.page.id); await go('edit', r.page.id);
     toast(['Страница сохранена у вас — можно править', r.scAdded ? 'сценарий автора добавлен в библиотеку' : '', r.tpls ? G.num(r.tpls, 'шаблон', 'шаблона', 'шаблонов') + ' автора — только для этой страницы' : ''].filter(Boolean).join(' · ')); };
@@ -902,9 +858,10 @@ const blockHTML0 = (b, p, t, bare) => {
 
 /* 2в. Страница: тот же текст в шаблонах */
 /* ширина листа — как в превью; не влезает — уменьшаем лист целиком, рамки выбора остаются своего размера */
-const fitCv = () => { const M = document.getElementById('eMain'), cv = M && M.querySelector('.cvp'); if (!cv) return;
+const fitCv = (M = document.getElementById('eMain')) => { const cv = M && M.querySelector('.cvp'); if (!cv) return;
   const w = Math.max(320, Math.min(1600, G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375))), k = Math.min(1, (M.clientWidth - 24) / w);
-  cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k); };
+  cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k);
+  const h = M.id === 'eMain' && document.getElementById('eW'); if (h) { const r = cv.getBoundingClientRect(); h.style.left = Math.min(r.right + 8, innerWidth - 18) + 'px'; } };
 addEventListener('resize', () => { clearTimeout(fitCv.t); fitCv.t = setTimeout(fitCv, 120); });
 /* вопросы и ответы в редактировании раскрыты — текст ответов видно сразу */
 const openDet = root => root.querySelectorAll('details').forEach(d => { d.open = true; });
@@ -914,16 +871,50 @@ const replayAnim = b => requestAnimationFrame(() => { const M = document.getElem
   els.forEach(s => { if (!s || s.dataset.anim === 'none') return; const tog = s.dataset.ord === 'together';
     s.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5)));
     s.classList.remove('lk-in'); void s.offsetWidth; s.classList.add('lk-in'); clearTimeout(s._lk); s._lk = setTimeout(() => s.classList.remove('lk-in'), 1800); }); });
-const canvas = () => {
-  const p = A.page, main = $app.querySelector('#eMain'), iss = report(p).byBlock;
-  /* редактирование = та же страница, что в превью: та же ширина, блоки встык; нет навигации, анимаций и переходов по клику */
-  main.innerHTML = `<div class="cvw"><div class="cv cvp">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div></div>`;
-  fitCv(); openDet(main);
-  main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
+/* лист страницы: в редактировании — номер блока и выбор; в превью — как у гостя */
+const sheetHTML = (p, guest) => `<div class="cvw"><div class="cv cvp${guest ? ' guest' : ''}">${p.blocks.filter(b => !guest || (b.role !== 'unparsed' && !G.isEmpty(b))).map((b, i) => guest
+  ? `<div class="cb${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${blockHTML(b, p)}</div>`
+  : `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div></div>`;
+let GOFF = null;
+const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
+  const p = A.page, main = $app.querySelector('#eMain'), guest = A.mode === 'prev';
+  main.innerHTML = sheetHTML(p, guest); fitCv(main);
+  if (guest) { GOFF = guestOn(main, p); return; }
+  openDet(main);
+  main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); closeDk(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
   /* клик мимо блока снимает выбор */
-  main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) unselect(); };
+  main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) { closeDk(); unselect(); } };
   bindFresh(main);
 };
+/* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
+const guestOn = (M, p) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    cv.classList.add('lk-armed');
+    const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('lk-in'); io.unobserve(x.target); } }), {root: M, rootMargin: '0px 0px -8% 0px'});
+    cv.querySelectorAll('[data-anim]').forEach(s0 => { const tog = s0.dataset.ord === 'together'; s0.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5))); io.observe(s0); });
+    offs.push(() => io.disconnect());
+    /* параллакс: картинка движется медленнее страницы, запас по краям — 115% */
+    let pt = 0; const plx = () => { pt = 0; const m = M.getBoundingClientRect(); cv.querySelectorAll('[data-plx=on] [data-img] img').forEach(im => { const r = im.parentElement.getBoundingClientRect(); if (r.bottom < m.top - 100 || r.top > m.bottom + 100) return; im.style.scale = '1.15'; im.style.translate = `0 ${((r.top + r.height / 2 - (m.top + m.height / 2)) * -.15).toFixed(1)}px`; }); };
+    const onSc = () => { if (!pt) pt = requestAnimationFrame(plx); }; M.addEventListener('scroll', onSc, {passive: true}); plx(); offs.push(() => M.removeEventListener('scroll', onSc)); }
+  /* якоря: точки справа по разделам с заголовком, кроме первого экрана */
+  const items = [...cv.querySelectorAll('.cb')].map(el => ({el, b: p.blocks.find(x => x.id === el.dataset.id)})).filter(x => x.b && x.b.role !== 'hero' && G.src(x.b).title);
+  if (items.length > 1) { const nav = document.createElement('nav'); nav.className = 'anc'; nav.setAttribute('aria-label', 'Разделы страницы');
+    nav.innerHTML = items.map((x, i) => `<button data-i="${i}" aria-label="${e(G.src(x.b).title)}"><span>${e(G.src(x.b).title)}</span></button>`).join('');
+    M.appendChild(nav);
+    nav.onclick = ev => { const x = ev.target.closest('[data-i]'); if (!x) return; const el = items[+x.dataset.i].el; M.scrollTo({top: M.scrollTop + el.getBoundingClientRect().top - M.getBoundingClientRect().top - 84, behavior: 'smooth'}); };
+    const act = () => { const lim = M.getBoundingClientRect().top + M.clientHeight * .4; let k = -1; items.forEach((x, i) => { if (x.el.getBoundingClientRect().top <= lim) k = i; }); nav.querySelectorAll('button').forEach((bt, i) => bt.classList.toggle('on', i === k)); };
+    M.addEventListener('scroll', act, {passive: true}); act(); offs.push(() => { M.removeEventListener('scroll', act); nav.remove(); }); }
+  return () => offs.forEach(f => f()); };
+/* ширина страницы: ручка справа от листа, как была в превью; на телефоне не нужна */
+const widthHandle = () => { const h = document.getElementById('eW'), lb = document.getElementById('eWl'); if (!h) return;
+  const SNAP = [360, 375, 768, 1024, 1280, 1440];
+  const cur = () => Math.max(320, Math.min(1600, G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375)));
+  const setW = (w, snap) => { if (snap) { const s0 = SNAP.find(x => Math.abs(x - w) <= 24); if (s0) w = s0; } w = Math.max(320, Math.min(1600, Math.round(w))); G.ls.set('pvw', w); fitCv(); lb.textContent = w + ' px'; };
+  h.onpointerdown = ev => { ev.preventDefault(); h.setPointerCapture(ev.pointerId); const x0 = ev.clientX, w0 = cur(), M = document.getElementById('eMain'), k = Math.min(1, (M.clientWidth - 24) / w0); lb.hidden = false; lb.textContent = w0 + ' px';
+    h.onpointermove = mv => setW(w0 + (mv.clientX - x0) * 2 / k, true);
+    h.onpointerup = () => { h.onpointermove = null; setTimeout(() => { lb.hidden = true; }, 600); }; };
+  h.ondblclick = () => { setW(1440); lb.hidden = false; setTimeout(() => { lb.hidden = true; }, 800); };
+  h.onkeydown = ev => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); const w = cur(); setW(ev.key === 'ArrowRight' ? SNAP.find(x => x > w) || 1600 : [...SNAP].reverse().find(x => x < w) || 320); }; };
 let cat = null;
 const BK = () => A.mode === 'note' ? '.nb' : '.cb';
 const select = id => { A.sel = id; document.body.classList.add('picking');

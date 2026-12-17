@@ -1031,3 +1031,73 @@ body.shell #eDock>#eDockMain{max-width:780px}
 .cvp .cb.sel{overflow:visible}
 .cvp .cb.sel .bn{top:10px}
 body.picking .cvp .cb:not(.sel){opacity:1}
+
+/* ===== превью = та же страница: кнопки режима — иконки ===== */
+.seg.nv-mode.ic button{width:40px;min-width:0;padding:0}
+.seg.nv-mode.ic button svg{width:20px;height:20px}
+.cvp.guest .cb{cursor:default}
+.cvp.guest .cb::before{display:none}
+.cvp.guest .cb .wf-page{pointer-events:auto}
+/* якоря — точки справа */
+.anc{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:2px;padding:6px 4px;border-radius:14px;background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(8px)}
+.anc button{position:relative;width:20px;height:18px;display:grid;place-items:center}
+.anc button::before{content:'';width:6px;height:6px;border-radius:3px;background:var(--soft2);transition:height .18s var(--ease),background .18s}
+.anc button.on::before{height:16px;background:var(--ink)}
+.anc button span{position:absolute;right:28px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:6px 10px;border-radius:8px;background:var(--ink);color:#fff;font:500 12px/1 var(--ui);opacity:0;pointer-events:none;transition:opacity .12s}
+.anc button:hover span{opacity:1}
+@media (max-width:700px){ .anc{display:none} }
+/* ширина — ручка справа от листа */
+#eW{position:fixed;top:50%;z-index:6}
+#eWl{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:6;margin:0}
+body.dk-open #eW{display:none}
+/* превью по ссылке */
+.pv.pvg{position:fixed;inset:0;z-index:var(--z-sh);background:var(--bg);display:flex;flex-direction:column}
+.pv.pvg .pv-sc{flex:1;overflow:auto}
+.pv.pvg .cvw{padding:12px 12px 40px}
+
+/* ===== панели снизу вместо тулбара: одинакового размера, страница видна ===== */
+.sh-wrap.dkw{pointer-events:none}
+.sh-wrap.dkw .sh-dim{display:none}
+.sh-wrap .sh.dk{pointer-events:auto;position:fixed;left:50%;right:auto;top:auto;bottom:16px;width:min(600px,calc(100vw - 24px));max-width:none;height:min(380px,60dvh);max-height:none;margin:0;border-radius:20px;opacity:1;transform:translate(-50%,calc(100% + 32px));box-shadow:0 0 0 1px rgba(0,0,0,.06),0 18px 50px rgba(0,0,0,.18);transition:transform .22s var(--ease)}
+.sh-wrap.on .sh.dk{transform:translate(-50%,0)}
+.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{width:min(1000px,calc(100vw - 24px));height:min(480px,70dvh);border-radius:20px;padding-top:0}
+body.dk-open #eDock{display:none}
+body.dk-open #eMain>.cvw{padding-bottom:min(500px,70dvh)}
+.sh.dk .sh-grab{display:none}
+.sh.dk .sh-h{padding:14px 14px 12px 18px;cursor:default;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sh.dk .sh-h h2{font-size:16px;font-weight:600;line-height:1.2}
+.sh.dk .sh-h .sub{font-size:12px;margin-top:2px}
+.sh.dk .sh-h .ib{width:32px;height:32px;min-width:32px;border-radius:10px}
+.sh.dk .sh-h .ib svg{width:18px;height:18px}
+.sh.dk .sh-b{padding:6px 18px 18px}
+.sh.dk .sh-f{padding:10px 18px 14px;border-top:1px solid var(--line)}
+.sh.dk .lbl,.sh.dk p.lbl{margin:14px 0 8px;font:500 12px/1.2 var(--ui);text-transform:none;letter-spacing:0;color:var(--mute)}
+.sh.dk .lbl:first-child{margin-top:6px}
+.sh.dk .hint{font-size:12px;line-height:1.4;color:var(--mute);margin:10px 0 0}
+/* выбор из вариантов — сетка одинаковых кнопок */
+.sh.dk .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:6px;margin:0 0 4px}
+.sh.dk .opts button{height:36px;padding:0 10px;border-radius:10px;background:var(--bg);color:var(--ink);font:500 13px/1 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s,color .12s}
+.sh.dk .opts button:hover{background:var(--soft)}
+.sh.dk .opts button.on{background:var(--ink);color:#fff}
+.sh.dk .opts button.auto{background:var(--acc-soft);color:var(--acc-ink)}
+/* цвет — ряд квадратов */
+.sh.dk .stp{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:0;background:none;border-radius:0;margin:0 0 4px}
+.sh.dk .stp button,.sh.dk .stp button:first-child,.sh.dk .stp button:last-child{height:32px;border-radius:8px;transform:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.sh.dk .stp button[aria-checked=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink);transform:none}
+/* чипы, поля, табы, строки списков */
+.sh.dk .chips{display:flex;flex-wrap:wrap;gap:6px}
+.sh.dk .chip{height:32px;padding:0 12px;border-radius:10px;font:500 13px/32px var(--ui)}
+.sh.dk .in{height:40px;padding:0 12px;border-radius:10px;font-size:14px}
+.sh.dk .ta{border-radius:10px;font-size:14px}
+.sh.dk .seg{border-radius:12px;padding:3px}
+.sh.dk .seg button{height:32px;border-radius:9px;font:500 13px/1 var(--ui)}
+.sh.dk .list{gap:4px;border-radius:0}
+.sh.dk .row{padding:10px 12px;border-radius:10px;font-size:14px}
+.sh.dk .pill.sm{height:32px;padding:0 14px;border-radius:10px;font-size:13px}
+.sh.dk .es-a{margin-top:12px}
+@media (max-width:700px){
+  .sh-wrap .sh.dk,.sh-wrap .sh.dk.cat,.sh-wrap .sh.dk.full{bottom:8px;width:calc(100vw - 16px);height:62dvh;border-radius:18px}
+}
+.sh.dk .sh-h .ib.round.ok{background:var(--ink);color:#fff}
+.sh.dk .sh-f .pill{height:40px;border-radius:10px;font-size:14px}
+.sh.dk .es-a{display:flex;justify-content:flex-start;gap:8px}
