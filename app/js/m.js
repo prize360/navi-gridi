@@ -148,6 +148,36 @@ const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D || !I0.built) r
     const aid = /^a-/.test(tag) ? tag.slice(2) : null, b = aid ? p.blocks.find(x => (x.aids || []).includes(aid)) || hero : hero;
     if (live(b)) out.push({level: 'error', text, label: text, block: b, guest: 1}); }
   return out; };
+/* чтение глазами гостя: кнопки проверяет код по словарю действий; модель читает страницу целиком, правит сама и пишет, что нужно от автора.
+   Правки модели — только в блоках, которые автор не трогал руками; у остальных — предложение. Каждую правку можно вернуть */
+const GUEST_RULES = ['CLR-1', 'CLR-2', 'FAIR-1', 'FAIR-3', 'IA-2', 'PRIV-5'];
+const BAN_BTN = /^(ок|ok|подробнее|узнать больше|далее|отправить|нажмите( здесь)?|перейти|клик|тут|здесь)$/i;
+const btnWords = () => { const g = window.GUIDE_RULES || {}, w = new Set(['перейти', 'открыть', 'узнать', 'купить', 'записаться', 'смотреть', 'скачать', 'получить', 'выбрать', 'написать', 'позвонить', 'задать']);
+  (g.actions || []).forEach(a => (a.button.match(/«([^»]+)»/g) || []).forEach(x => w.add(x.slice(1, -1).split(' ')[0].toLowerCase())));
+  ACTIONS.forEach(a => w.add(a.split(' ')[0].toLowerCase())); return w; };
+const btnsOf = b => String(b.text || '').split('\n').filter(l => /^\s*\[кнопка\]/i.test(l)).map(l => { const [t, h] = l.replace(/^\s*\[кнопка\]\s*/i, '').split('|').map(x => x.trim()); return {line: l, label: t || '', href: h || ''}; });
+const btnOk = t => { t = String(t || '').trim(); return t.length >= 3 && t.length <= 32 && !BAN_BTN.test(t) && btnWords().has(t.split(' ')[0].toLowerCase()); };
+const btnChecks = p => p.blocks.flatMap(b => btnsOf(b).filter(x => BAN_BTN.test(x.label) || !x.label).map(x => ({bid: b.id, text: x.label ? `Кнопка «${x.label}» не говорит, что будет после нажатия — назовите действие` : 'У кнопки нет текста — гость не поймёт, что она делает', code: 1})));
+const pkRead = p => (p.intake && p.intake.read) || {fixed: [], need: []};
+const manualB = (p, b) => { const bt = p.intake && p.intake.built; return !!(bt && bt[b.id] !== undefined && bt[b.id] !== b.text); };
+const readFix = (p, x) => { const b = p.blocks.find(y => y.id === x.bid); if (!b) return false; const L = b.text.split('\n'), i = L.findIndex(l => l.trim() === x.wasLine.trim()); if (i < 0) return false; L[i] = x.nowLine; b.text = L.join('\n'); return true; };
+const guestRead = async (p, {quiet} = {}) => { const st = G.llmSettings(); if (!(st.mode === 'api' && st.key) || !p.intake || !p.intake.D) return null;
+  const g = window.GUIDE_RULES || {}, rules = GUEST_RULES.map(id => (g.rules || []).find(r => r.id === id)).filter(Boolean).map(r => r.short || r.text);
+  const blocks = p.blocks.map(b => ({id: b.id, text: b.text})), known = [...guestChecks(p).map(c => c.text), ...btnChecks(p).map(c => c.text)];
+  let j; try { j = await G.ask('Читаю глазами гостя', G.fill(G.prompt('guest').text, {'цель': pkGoal(p.intake.D.facts), 'вход': JSON.stringify({blocks, rules, buttons: (g.actions || []).map(a => a.button), known}, null, 1)}), {noManual: true}); }
+  catch (err) { if (!quiet && err.message !== 'cancel') toast('Модель не ответила: ' + err.message); return null; }
+  if (!j) return null;
+  const R0 = {at: Date.now(), fixed: [], need: []}, digits = t => (String(t).match(/\d+/g) || []).join(','), links = t => (String(t).match(/https?:\/\/\S+|#\w+/g) || []).join(',');
+  (Array.isArray(j.fixes) ? j.fixes : []).slice(0, 6).forEach(x => { const b = x && p.blocks.find(y => y.id === x.id); if (!b) return; const was = String(x.was || '').trim(), now = String(x.now || '').trim(), why = String(x.why || '').trim().slice(0, 80);
+    if (!was || !now || was === now) return; let wasLine, nowLine;
+    if (x.field === 'button') { const bt = btnsOf(b).find(y => y.label === was.replace(/^«|»$/g, '')); if (!bt || !btnOk(now)) return; wasLine = bt.line; nowLine = `[кнопка] ${now}${bt.href ? ' | ' + bt.href : ''}`; }
+    else { wasLine = b.text.split('\n').find(l => l.trim() === was || l.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').trim() === was); if (!wasLine || /^\s*\[кнопка\]/i.test(wasLine)) return;
+      const pre = (wasLine.match(/^\s*(\[[^\]]+\]\s*|-\s*)/) || [''])[0]; nowLine = pre + now.replace(/^\s*(\[[^\]]+\]|-)\s*/, '');
+      if (digits(wasLine) !== digits(nowLine) || links(wasLine) !== links(nowLine) || nowLine.length > wasLine.length * 1.6 + 20) return; }
+    const f = {bid: b.id, wasLine, nowLine, why, kind: x.field === 'button' ? 'button' : 'line'};
+    if (manualB(p, b)) R0.need.push({bid: b.id, text: why || 'Можно сказать понятнее', offer: f}); else if (readFix(p, f)) { R0.fixed.push(f); if (p.intake.built) p.intake.built[b.id] = b.text; } });
+  (Array.isArray(j.need) ? j.need : []).slice(0, 4).forEach(x => { const t = String(x && x.text || '').trim(); if (t && !known.includes(t)) R0.need.push({bid: (p.blocks.find(y => y.id === x.id) || {}).id || '', text: t.slice(0, 140)}); });
+  p.intake.read = R0; return R0; };
 /* шкала готовности: блокеры (гость застрянет) и вопросы гостя по весу для решения прийти. Конверсию не обещает — только сколько барьеров страница снимает */
 const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, place_how: 1};
 const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, что получит', program: 'Гость не знает, что будет', speakers: 'Гость не знает, кто выступает', price_includes: 'Гость не поймёт, за что платит', place_how: 'Гость не знает, как добраться'};
@@ -158,6 +188,9 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && f.format === 'Онлайн'));
   const tot = ks.reduce((s, k) => s + RQ[k], 0), got = ks.filter(has).reduce((s, k) => s + RQ[k], 0);
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
+  /* кнопки по словарю и замечания чтения глазами гостя — тоже «гость сомневается» */
+  if (p && p.intake && p.intake.built) { const B = id => p.blocks.find(b => b.id === id);
+    [...btnChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); }); }
   const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
   return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
@@ -595,6 +628,8 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
       if (!manual) return nb; const k = {...nb, text: ob.text, tpl: ob.tpl, tplLock: ob.tplLock, values: ob.values, _gen: nb.text};
       if ((oi.sig || {})[ob.id] !== sigOf(nb)) { k.fresh = nb.text; fresh++; } return k; }); }
   if (fresh) note = (note ? note + '. ' : '') + `Ответы изменились в ${G.num(fresh, 'блоке', 'блоках', 'блоках')}, которые вы правили руками — решите, обновлять ли их`;
+  { const st0 = G.llmSettings(); if (st0.mode === 'api' && st0.key) { S.wait = 'Читаю страницу глазами гостя'; chat(); const keep = p.intake.built; p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b._gen !== undefined ? b._gen : b.text]));
+    const r0 = await guestRead(p, {quiet: true}); if (PK !== S) return; p.intake.built = keep; if (r0 && r0.fixed.length) note = (note ? note + '. ' : '') + `Гриди поправила ${G.num(r0.fixed.length, 'место', 'места', 'мест')} — видно в «Проверке»`; } }
   G.autoImages(p); p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b._gen !== undefined ? b._gen : b.text])); p.intake.sig = Object.fromEntries(p.blocks.map(b => [b.id, sigOf(b)])); p.blocks.forEach(b => delete b._gen);
   PK = null; G.ls.set('intakeDraft', null);
   location.hash = '#/p/' + p.id; document.body.classList.add('shell'); A.after = fresh ? 'page' : 'prev'; done(p, note); };
@@ -1328,19 +1363,30 @@ const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k =
 const checkView = (r, {name, go, ans}) => {
   const el = document.createElement('div'); el.className = 'pv ex';
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
-  const n = r ? r.blk.length + r.miss.length : 0, it = (x, i, k) => `<div class="xr go" data-${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.block ? `<small>${e(roleName(x.block))}</small>` : x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div></div>`;
+  const p = A.page, rd = p ? pkRead(p) : {fixed: []}, api = (s0 => s0.mode === 'api' && s0.key)(G.llmSettings());
+  const n = r ? r.blk.length + r.miss.length : 0, it = (x, i, k) => `<div class="xr go" data-${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.offer ? `<small>Гриди предлагает: ${e(x.offer.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}</small>` : x.block ? `<small>${e(roleName(x.block))}</small>` : x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div>${x.offer ? `<button class="pill" data-ofr="${i}">Поправить</button>` : ''}</div>`;
+  const fx = (x, i) => `<div class="xr${x.undone ? ' off' : ''}"><div class="xr-t">${e(x.why || 'Сказано понятнее')}<small>${x.undone ? 'Вернули как было' : `Было: ${e(x.wasLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())} → ${e(x.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}`}</small></div><button class="pill" data-fx="${i}">${x.undone ? 'Поправить снова' : 'Вернуть'}</button></div>`;
   el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Проверка</b><small>${e(name)}</small></div></header>
     <main class="ex-b">${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>` : ''}
       ${r && r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map((x, i) => it(x, i, 'b')).join('')}</div>` : ''}
       ${r && r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map((x, i) => it(x, i, 'm')).join('')}</div>` : ''}
       ${n && ans ? '<div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>' : ''}
       ${n ? '' : '<p class="hint">Гостю всего хватает: он поймёт, что это, когда и как попасть.</p>'}
+      ${rd.fixed.length ? `<p class="lbl">Гриди поправила сама · ${rd.fixed.filter(x => !x.undone).length}</p><div class="xrs">${rd.fixed.map(fx).join('')}</div>` : ''}
+      ${p && p.intake && p.intake.built && api ? `<div class="fixall" style="margin:12px 0 4px"><button class="pill" id="xRead">${rd.at ? 'Прочитать глазами гостя ещё раз' : 'Прочитать глазами гостя'}</button></div>` : ''}
     </main>`;
   el.querySelector('#xX').onclick = shut;
   const pick = x => { shut(); go(x); };
   el.querySelectorAll('[data-b]').forEach(x => { x.onclick = () => pick(r.blk[+x.dataset.b]); x.onkeydown = ev => { if (ev.key === 'Enter') x.onclick(); }; });
   el.querySelectorAll('[data-m]').forEach(x => { x.onclick = () => pick(r.miss[+x.dataset.m]); x.onkeydown = ev => { if (ev.key === 'Enter') x.onclick(); }; });
   const xa = el.querySelector('#xAns'); if (xa) xa.onclick = () => { shut(); ans(); };
+  const reopen = () => { shut(); syncScore(); pageCheck(); };
+  const fin = () => { save(); try { editor(); } catch (err) { /* не в редакторе */ } reopen(); };
+  el.querySelectorAll('[data-ofr]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const x = r.miss[+b.dataset.ofr]; if (!readFix(p, x.offer)) return toast('Блок уже изменился — поправьте его сами');
+    const R0 = pkRead(p); R0.need = R0.need.filter(y => y.offer !== x.offer && !(y.offer && y.offer.wasLine === x.offer.wasLine)); R0.fixed.push({...x.offer}); p.intake.read = R0; fin(); });
+  el.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { const x = rd.fixed[+b.dataset.fx], back = {...x, wasLine: x.undone ? x.wasLine : x.nowLine, nowLine: x.undone ? x.nowLine : x.wasLine};
+    if (!readFix(p, back)) return toast('Блок уже изменился — правка не возвращается'); x.undone = !x.undone; const bb = p.blocks.find(y => y.id === x.bid); if (bb && p.intake.built && !manualB(p, bb)) p.intake.built[bb.id] = bb.text; fin(); });
+  const xr = el.querySelector('#xRead'); if (xr) xr.onclick = async () => { xr.disabled = true; xr.textContent = 'Читаю…'; const R1 = await guestRead(p); if (R1) { toast(R1.fixed.length ? `Поправила ${G.num(R1.fixed.length, 'место', 'места', 'мест')}` : R1.need.length ? 'Есть вопросы гостя к вам' : 'Гостю всё понятно'); fin(); } else { xr.disabled = false; xr.textContent = 'Прочитать глазами гостя'; } };
   document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
   return shut; };
 const pageCheck = () => { const p = A.page; G.autoPick(p);

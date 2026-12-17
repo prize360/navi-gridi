@@ -1168,3 +1168,7 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 .pk-fi:has(.pk-cal) .in{padding-right:40px}
 .pk-dt{position:absolute;right:4px;bottom:0;width:32px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 .pk-facts label.bad .in{box-shadow:inset 0 0 0 1px var(--err,#e5484d)}
+/* проверка: кнопка в строке — «Вернуть», «Поправить» — компактная справа */
+.ex-b .xrs .xr:has(> .pill){display:flex;flex-direction:row;align-items:center;justify-content:space-between;text-align:left;gap:12px}.xr:has(> .pill) .xr-t{flex:1;min-width:0}
+.xr > .pill{flex:none;width:auto;min-height:0;height:32px;padding:0 14px;font-size:13px;margin:0}
+.xr.off .xr-t{opacity:.6}
