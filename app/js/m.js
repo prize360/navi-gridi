@@ -664,8 +664,8 @@ const editor = () => {
     <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}<i class="ttl-set" aria-hidden="true">${I.tune}</i></button></div>
     <span class="grow"></span>
     <div class="seg nv-mode" role="tablist" aria-label="Режим"><button role="tab" data-m="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-selected="${A.mode === 'prev'}">${sd('Eye', I.eye)}<span>Превью</span></button><button role="tab" data-m="page" class="${A.mode === 'prev' ? '' : 'on'}" aria-selected="${A.mode !== 'prev'}">${sd('Pencil', I.note)}<span>Редактирование</span></button></div>
-    <span id="eIssW">${issBtn(ready(p.intake && p.intake.D, p))}</span>
-    <button class="nv-share" id="eOut">Поделиться</button></header>
+    <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
+    <span class="nv-grp"><button class="nv-share" id="eOut">Поделиться</button></span></header>
     <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (!A.sel) pageSettings(); };
@@ -960,28 +960,33 @@ const rhythmBg = (b, p) => { const pl = p.look || {}, r = pl.rhythm; if (!r || r
   if (r === 'accent') return b.role === 'hero' || G.isCta(b) ? {hue: base.hue, step: '900'} : pl.bg || null;
   if (r === 'up' || r === 'down') { const n = Math.max(1, p.blocks.length - 1), k = Math.round((r === 'up' ? i : n - i) / n * (TONE.length - 1)); return {hue: base.hue, step: TONE[k]}; } };
 const lookOf = (b, p) => { const pl = (p && p.look) || {}, bl = (b && b.look) || {}, rb = p ? rhythmBg(b, p) : undefined;
-  const a0 = animOf(bl.anim) || animOf(pl.anim) || {type: 'none'}, a = a0.type === 'auto' ? {type: !b ? 'fade' : b.role === 'hero' ? 'fade' : b.role === 'program' || b.role === 'steps' ? 'left' : G.isCta(b) ? 'zoom' : 'up'} : a0; return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: {type: a.type, trig: 'scroll'}}; };
+  const a0 = animOf(bl.anim) || animOf(pl.anim) || {type: 'none'}, a = a0.type === 'auto' ? {type: !b ? 'fade' : b.role === 'hero' ? 'rise' : b.role === 'program' || b.role === 'steps' ? 'left' : G.isCta(b) ? 'grow' : b.verbatim ? 'fade' : 'rise'} : {type: ANIM_OLD[a0.type] || a0.type}; return {bg: bl.bg || (rb !== undefined ? rb : pl.bg) || null, anim: {type: a.type, trig: 'scroll', ord: b && G.isCta(b) ? 'together' : 'seq'}}; };
 const tones = bg => { if (!bg) return null; const c = PAL.c[bg.hue]; if (!c) return null; const k = PAL.steps.indexOf(bg.step); if (k < 0) return null; const dark = k >= 9;
   return {bg: c[k], ink: dark ? c[0] : c[13], mute: dark ? c[4] : c[10], fill: dark ? c[k >= 12 ? k - 2 : k + 2] : c[k <= 3 ? k + 3 : k - 3], dark}; };
-const lookAttr = (b, p) => { const l = lookOf(b, p), t = tones(l.bg); return `${t ? `style="--lk-bg:${t.bg};--lk-ink:${t.ink};--lk-mute:${t.mute};--lk-fill:${t.fill}"` : ''} ${l.anim.type !== 'none' ? `data-anim="${l.anim.type}" data-trig="${l.anim.trig}"` : ''}`; };
+const lookAttr = (b, p) => { const l = lookOf(b, p), t = tones(l.bg); return `${t ? `style="--lk-bg:${t.bg};--lk-ink:${t.ink};--lk-mute:${t.mute};--lk-fill:${t.fill}"` : ''} ${l.anim.type !== 'none' ? `data-anim="${l.anim.type}" data-trig="${l.anim.trig}" data-ord="${l.anim.ord}"` : ''}`; };
 G.blockColors = (b, p) => { const t = tones(lookOf(b, p).bg); return t ? {background: t.bg, shape: t.fill, text: t.ink} : null; };
 const lookCls = (b, p) => tones(lookOf(b, p).bg) ? ' lk' : '';
 /* анимируются элементы блока, фон стоит на месте; медленнее и раньше — пока блок в середине экрана */
-const ANI_EL = '.wf>*,.wf-items>*';
+const ANI_EL = '.wf>:not(.wf-items,.wf-split,.wf-twocol),.wf-items>*,:is(.wf-split,.wf-twocol)>.wf-col>*';
 const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(-1px -100vmax);background:var(--lk-bg)}
 .lk .wf,.lk.blk .wf{border-bottom:0!important}.lk.blk+.blk,.blk+.lk.blk{border-top:0!important}
 .lk .wf-btn,.lk .wf-btn:first-child{background:var(--lk-ink)!important;color:var(--lk-bg)!important;box-shadow:none!important}.lk .wf-btn+.wf-btn{background:transparent!important;color:var(--lk-ink)!important;box-shadow:inset 0 0 0 1.5px var(--lk-ink)!important}
 .lk .wf-page,.lk.wf-page{background:var(--lk-bg)!important;--wf-ink:var(--lk-ink);--wf-mute:var(--lk-mute);--wf-fill:var(--lk-fill);--wf-acc:var(--lk-ink);--wf-line:color-mix(in srgb,var(--lk-ink) 18%,transparent)}
 .lk .wf-btn{color:var(--lk-bg)!important}.lk .wf-btn+.wf-btn{color:var(--lk-ink)!important}.lk .wf-bg-text{background:linear-gradient(transparent,color-mix(in srgb,var(--lk-bg) 95%,transparent) 30%)}
-@keyframes lk-fade{from{opacity:0}}@keyframes lk-up{from{opacity:0;transform:translateY(64px)}}@keyframes lk-zoom{from{opacity:0;transform:scale(.85)}}@keyframes lk-left{from{opacity:0;transform:translateX(-80px)}}
-[data-trig=scroll] :is(${ANI_EL}){animation:lk-fade 2s cubic-bezier(.16,1,.3,1) both}
-[data-trig=scroll][data-anim=up] :is(${ANI_EL}){animation-name:lk-up}[data-trig=scroll][data-anim=zoom] :is(${ANI_EL}){animation-name:lk-zoom}[data-trig=scroll][data-anim=left] :is(${ANI_EL}){animation-name:lk-left}
-@supports (animation-timeline:view()){[data-trig=scroll] :is(${ANI_EL}){animation-duration:auto;animation-timing-function:cubic-bezier(.16,1,.3,1);animation-timeline:view();animation-range:entry 0% cover 65%}}
-[data-trig=hover] :is(${ANI_EL}){transition:transform .5s cubic-bezier(.2,.7,.2,1),opacity .5s}
-[data-trig=hover][data-anim=fade]:hover :is(${ANI_EL}){opacity:.75}[data-trig=hover][data-anim=up]:hover :is(${ANI_EL}){transform:translateY(-8px)}[data-trig=hover][data-anim=left]:hover :is(${ANI_EL}){transform:translateX(8px)}[data-trig=hover][data-anim=zoom]:hover :is(${ANI_EL}){transform:scale(1.04)}
+@keyframes lk-op{from{opacity:0}}@keyframes lk-rise{from{transform:translateY(24px)}}@keyframes lk-left{from{transform:translateX(-40px)}}@keyframes lk-right{from{transform:translateX(40px)}}@keyframes lk-grow{from{transform:scale(.95)}}@keyframes lk-blur{from{filter:blur(8px)}}@keyframes lk-mzoom{from{transform:scale(1.05)}}
+.lk-armed [data-anim]:not(.lk-in):not([data-anim=none]) :is(${ANI_EL}){opacity:0}
+[data-anim].lk-in :is(${ANI_EL}){animation:lk-op .25s linear backwards,var(--lk-k,lk-rise) .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
+[data-anim=fade].lk-in :is(${ANI_EL}){animation:lk-op .25s linear backwards;animation-delay:calc(var(--i,0) * 80ms)}
+[data-anim=rise]{--lk-k:lk-rise}[data-anim=left]{--lk-k:lk-left}[data-anim=right]{--lk-k:lk-right}[data-anim=grow]{--lk-k:lk-grow}[data-anim=blur]{--lk-k:lk-blur}
+[data-anim].lk-in [data-img] img{animation:lk-mzoom .8s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i,0) * 80ms)}
+[data-anim]:not([data-anim=none]) :is(.wf-items>*,.wf-btn){transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1)}
+@media (hover:hover){[data-anim]:not([data-anim=none]) .wf-items>*:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(22,24,28,.12)}[data-anim]:not([data-anim=none]) .wf-btn:hover{transform:translateY(-2px)}}
+@media (hover:none){[data-anim]:not([data-anim=none]) :is(.wf-items>*,.wf-btn):active{transform:scale(.98);transition-duration:.1s}}
 @media (prefers-reduced-motion:reduce){[data-anim] *{animation:none!important;transition:none!important}}`;
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
-const ANIMS = [['auto', 'Авто'], ['none', 'Без анимации'], ['fade', 'Появление'], ['up', 'Снизу'], ['left', 'Слева'], ['zoom', 'Увеличение']];
+/* пресеты появления — из демо «Анимации гриды»: 0,8 с, проявление 0,25 с, по очереди шаг 80 мс (не больше 6), сдвиги 24 и 40 px; наведение — подъём карточки, нажатие — сжатие */
+const ANIMS = [['auto', 'Авто'], ['none', 'Без анимации'], ['fade', 'Проявление'], ['rise', 'Подъём'], ['left', 'Выезд слева'], ['right', 'Выезд справа'], ['grow', 'Увеличение'], ['blur', 'Размытие']];
+const ANIM_OLD = {up: 'rise', zoom: 'grow'};
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
 const propSheet = (k, scope, host) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
@@ -999,7 +1004,7 @@ const propSheet = (k, scope, host) => {
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
     if (k === 'anim') { const own = b ? animOf(b.look && b.look.anim) : animOf(p.look && p.look.anim), a = own || lookOf(b, p).anim;
       body = `<p class="lbl">Анимация</p>${`<div class="opts" id="aType">${ANIMS.map(([v, n]) => `<button class="${a.type === v ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>`}
-        <p class="hint">«Авто» — по роли блока: первый экран проявляется, программа выезжает слева, карточки поднимаются, регистрация увеличивается. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
+        <p class="hint">«Авто» — по смыслу блока: первый экран и карточки поднимаются по очереди, программа выезжает слева, регистрация увеличивается. Карточки при наведении приподнимаются. Видно в превью.${b && !own ? ' Сейчас — как у страницы.' : ''}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="aOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="aAll">Сбросить</button>'}</div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}

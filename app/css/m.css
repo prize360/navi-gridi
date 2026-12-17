@@ -1002,3 +1002,15 @@ body.shell #eDock>#eDockMain{max-width:780px}
 #eIssW:empty{display:none}
 @media (max-width:640px){.seg.nv-mode button span{display:none}.seg.nv-mode button{padding:0 12px}.nv-iss{height:44px;padding:0 10px 0 8px}}
 #psTab{margin-bottom:14px}
+/* шапка: все группы — одной высоты и стиля, как переключатель режима: стеклянная подложка 48 px, внутри элементы 40 px */
+.hd.nv{align-items:center}
+.hd.nv .nv-pg,.hd.nv .seg.nv-mode,.hd.nv .nv-grp{display:inline-flex;align-items:center;gap:2px;height:48px;padding:4px;border-radius:24px;background:rgba(249,249,249,.56);-webkit-backdrop-filter:blur(50px);backdrop-filter:blur(50px);box-shadow:0 0 0 1px rgba(0,0,0,.04);flex:none}
+.hd.nv .nv-pg{flex:0 1 auto;min-width:0;padding-right:4px}
+.hd.nv .nv-pg .nv-ib{width:40px;height:40px;border-radius:20px}
+.hd.nv .nv-pg .ttl{height:40px;border-radius:20px;padding:0 8px 0 10px;align-content:center}
+.hd.nv .nv-pg .ttl>small{font-size:11px;line-height:13px}.hd.nv .nv-pg .ttl>b{font-size:15px;line-height:18px}
+.hd.nv .seg.nv-mode button{height:40px;border-radius:20px}
+.hd.nv .nv-grp:empty{display:none}
+.hd.nv .nv-grp .nv-iss{height:40px;border-radius:20px;padding:0 14px 0 9px;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.hd.nv .nv-grp .nv-share{height:40px;border-radius:20px;padding:0 18px;font:600 14px/1 var(--ui)}
+@media (max-width:480px){.hd.nv .nv-grp .nv-share{padding:0 12px;font-size:0}.hd.nv .nv-grp .nv-share::before{font-size:18px}}

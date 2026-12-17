@@ -4220,6 +4220,14 @@ route();
   function toProto() { history.replaceState(null, '', '#/navi/proto'); dispatchEvent(new HashChangeEvent('hashchange')); }
   if (!/^#\/navi\/proto/.test(location.hash)) toProto();
   addEventListener('load', () => parent.postMessage({type: 'navi:ready'}, '*'));
+  /* анимации Гриди: блок с data-anim появляется один раз, когда доходит до экрана; элементы — по очереди, шаг 80 мс, не больше 6 шагов */
+  const EL = '.wf>:not(.wf-items,.wf-split,.wf-twocol),.wf-items>*,:is(.wf-split,.wf-twocol)>.wf-col>*';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('lk-in'); io.unobserve(e.target); } }), {rootMargin: '0px 0px -8% 0px'});
+    const arm = () => { document.documentElement.classList.add('lk-armed');
+      document.querySelectorAll('[data-anim]:not([data-lk])').forEach(s => { s.dataset.lk = '1'; const tog = s.dataset.ord === 'together';
+        s.querySelectorAll(EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5))); io.observe(s); }); };
+    let t = 0; new MutationObserver(() => { cancelAnimationFrame(t); t = requestAnimationFrame(arm); }).observe(document.documentElement, {childList: true, subtree: true}); }
 })();
 </script>
 <script>
