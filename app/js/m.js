@@ -198,7 +198,8 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
   /* кнопки по словарю и замечания чтения глазами гостя — тоже «гость сомневается» */
   if (p && p.intake && p.intake.built) { const B = id => p.blocks.find(b => b.id === id);
-    [...btnChecks(p), ...textChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); }); }
+    [...btnChecks(p), ...textChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); });
+    const drop = D.left.filter(x => !x.done && x.reason === 'extra').length; if (drop) miss.push({text: `${G.num(drop, 'ответ', 'ответа', 'ответов')} не ${drop === 1 ? 'вошёл' : 'вошли'} на страницу: гостю ${drop === 1 ? 'он не нужен' : 'они не нужны'} для решения — проверьте в «Не вошло»`, q: ''}); }
   const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
   return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
@@ -528,7 +529,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { D.answers.splice(+b.dataset.del, 1); redraw(); });
   $app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { const q = asks[+b.dataset.ask], a = {k: q.k, q: q.q, lines: [], from: 'user', id: pkUid()}; D.answers.push(a); redraw(); focusA(a.id); });
   $app.querySelector('#pkOwn').onclick = () => { const a = {k: 'own', q: 'Ваш вопрос гостя?', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); redraw(); setTimeout(() => { const c = document.getElementById('a-' + a.id); if (c) { c.scrollIntoView({block: 'center'}); c.querySelector('.pk-q').select(); } }, 30); };
-  $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push({k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
+  $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push(x.a ? {...x.a, from: 'user', id: pkUid()} : {k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
   $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = () => { D.left[+b.dataset.lout].done = true; redraw(); });
   $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById(b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
   const ctx = () => JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, answers: D.answers.map(a => ({q: a.q, lines: pkLines(a)}))}, null, 1);
@@ -591,7 +592,7 @@ const pkPlanAI = async D => {
   while (blocks.length + (faq.length ? 1 : 0) > 9 && blocks.length > 1) { const x = blocks.pop(); x.aids.forEach(id => faq.push(byId[id])); }
   if (faq.length) blocks.push({id: 'faq', k: 'faq', role: 'faq', title: 'Вопросы и ответы', shape: 'faq', from: faq.map(a => ({q: a.q, lines: pkLines(a)})), aids: faq.map(a => a.id), stage: 9});
   /* не для гостя — в «Не вошло» с причиной: вернуть можно оттуда */
-  drop.forEach(({a, why}) => { D.left.push({text: `${a.q} ${pkLines(a).join(' ')}`, reason: 'extra', why}); D.answers = D.answers.filter(x => x !== a); });
+  drop.forEach(({a, why}) => { D.left.push({text: `${a.q} ${pkLines(a).join(' ')}`, reason: 'extra', why, a: {...a}}); D.answers = D.answers.filter(x => x !== a); });
   blocks.forEach((b, i) => { if (b.id !== 'faq') b.id = 'b' + i; });
   return {blocks, meta}; };
 /* запрос 2 и сборка: первый экран и регистрация — из фактов кодом; блоки — текст модели; шаблоны — код; укладка — если не влезло */
