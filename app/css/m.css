@@ -1014,3 +1014,20 @@ body.shell #eDock>#eDockMain{max-width:780px}
 .hd.nv .nv-grp .nv-iss{height:40px;border-radius:20px;padding:0 14px 0 9px;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .hd.nv .nv-grp .nv-share{height:40px;border-radius:20px;padding:0 18px;font:600 14px/1 var(--ui)}
 @media (max-width:480px){.hd.nv .nv-grp .nv-share{padding:0 12px;font-size:0}.hd.nv .nv-grp .nv-share::before{font-size:18px}}
+
+/* ===== редактирование = страница из превью: та же ширина, блоки встык, без навигации ===== */
+#eMain>.cvw{padding:84px 12px 160px}
+@media (max-width:700px){ #eMain>.cvw{padding-top:72px} }
+.cv.cvp{max-width:none!important;margin:0 auto!important;padding:0!important;gap:0!important;background:#fff;border-radius:var(--r2);overflow:hidden;box-shadow:0 0 0 1px var(--line),0 12px 40px rgba(0,0,0,.08)}
+.cvp .cb{border-radius:0;background:#fff;overflow:visible}
+.cvp .cb.lk{background:var(--lk-bg)}
+.cvp .cb>.wf-page{max-width:1136px;margin:0 auto;background:transparent}
+.cvp .cb.lk>.wf-page{background:transparent!important}
+.cvp .cb::before{border-radius:0}
+.cvp .cb:hover:not(.sel)::before{opacity:.25}
+.cvp .bn,.cvp .nvb{zoom:calc(1 / var(--z,1))}
+.cvp .cb:not(:hover):not(.sel) .bn:not(:has(.bn-n)){opacity:0}
+.cvp .bn{transition:opacity .15s}
+.cvp .cb.sel{overflow:visible}
+.cvp .cb.sel .bn{top:10px}
+body.picking .cvp .cb:not(.sel){opacity:1}

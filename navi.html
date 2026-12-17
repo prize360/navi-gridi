@@ -4215,6 +4215,8 @@ route();
     window.__ovCta = {id: d.cat.id, label: hasCta ? (d.fill.cta.btn || d.fill.hero.btn || '') : ''};
     if (!/^#\/navi\/proto/.test(location.hash)) { toProto(); setTimeout(() => show(false), 60); }
     else show(same);
+    /* из редактирования — к тому же блоку */
+    if (d.jump) { let n = 0; const go = () => { const el = document.querySelector('[data-bid="' + CSS.escape(d.jump) + '"]'); if (el) el.scrollIntoView({block: 'start'}); else if (n++ < 30) setTimeout(go, 100); }; setTimeout(go, 200); }
   });
   /* replaceState вместо location.hash: из файла (blob) смена hash не работает */
   function toProto() { history.replaceState(null, '', '#/navi/proto'); dispatchEvent(new HashChangeEvent('hashchange')); }

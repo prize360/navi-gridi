@@ -697,7 +697,12 @@ const editor = () => {
 /* нижняя панель как в Фигме: слева — действия выделенного блока, справа — всегда переключатель «Текст | Шаблоны».
    Выделение при переключении сохраняется. */
 let PVX = null;
-const setMode = m => { if (m === 'prev') { A.sel = null; A.mode = 'prev'; save(); editor(); appear(); return; } const p = A.page, keep = A.sel, top = [...$app.querySelectorAll('#eMain [data-id]')].find(el => el.getBoundingClientRect().bottom > 120);
+/* при смене режима на экране остаётся тот же блок */
+const setMode = m => { if (m === 'prev') { const t0 = A.sel || ((([...$app.querySelectorAll('#eMain .cvp .cb')].find(el => el.getBoundingClientRect().bottom > 140)) || {}).dataset || {}).id;
+    A.pvJump = t0 || ''; clearTimeout(setMode.t); setMode.t = setTimeout(() => { A.pvJump = ''; }, 3000); A.sel = null; A.mode = 'prev'; save(); editor(); appear(); return; }
+  const p = A.page, keep = A.sel; let top = null;
+  try { const fr = $app.querySelector('#eMain iframe'), d = fr && fr.contentDocument; top = d && [...d.querySelectorAll('section.blk[data-bid]')].find(el => el.getBoundingClientRect().bottom > 120); top = top && {dataset: {id: top.dataset.bid}}; } catch (err) { top = null; }
+  if (!top) top = [...$app.querySelectorAll('#eMain [data-id]')].find(el => el.getBoundingClientRect().bottom > 120);
   A.mode = m; if (A.mode === 'page') G.autoPick(p); save();
   if (keep) { A.sel = keep; A.jump = keep; } else { A.jump = top && top.dataset.id; A.jumpTop = true; }
   editor(); appear(); };
@@ -732,13 +737,13 @@ const island = () => {
 const GOAL = {event: 'event', article: 'info', course: 'course', sale: 'sale', product: 'sale'};
 const naviPayload = (p, notes) => { const GE = notes ? guestErr(p) : [], gn = b => GE.filter(c => c.block === b).map(c => `<div class="g-note">${e(c.text)}</div>`).join(''); const s0 = G.scenario(p.scenario), goal = GOAL[s0.id] || (s0.kind === 'article' ? 'info' : 'event');
   const hero = p.blocks.find(b => b.role === 'hero'), hs = hero ? G.src(hero) : {};
-  const blocks = p.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map(b => { const t = G.tpl(b.tpl), s = G.src(b); return {kind: b.role === 'hero' ? 'hero' : G.isCta(b) ? 'cta' : 'grid', navi: false, title: s.level === 'h3' || s.level === 'h1' ? '' : s.title || '', html: `${gn(b)}<section class="blk${lookCls(b, p)}" ${lookAttr(b, p)}>${blockHTML(b, p, undefined, true)}</section>`}; });
+  const blocks = p.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map(b => { const t = G.tpl(b.tpl), s = G.src(b); return {kind: b.role === 'hero' ? 'hero' : G.isCta(b) ? 'cta' : 'grid', navi: false, title: s.level === 'h3' || s.level === 'h1' ? '' : s.title || '', html: `${gn(b)}<section class="blk${lookCls(b, p)}" data-bid="${e(b.id)}" ${lookAttr(b, p)}>${blockHTML(b, p, undefined, true)}</section>`}; });
   const cta = p.blocks.find(b => G.isCta(b)), cs = cta ? G.src(cta) : {};
   return {type: 'gridi:page', cat: {id: 'g-' + p.id, name: hs.title || p.name, goal, lead: hs.lead || '', meta: (hs.meta || [])[0] || ''},
     fill: {overlay: true, name: hs.title || p.name, goal, blocks, program: [], programTitle: '',
       hero: {title: hs.title || '', lead: hs.lead || '', badge: (hs.meta || [])[0] || '', btn: (hs.cta || [])[0] || ''},
       cta: {title: cs.title || '', text: cs.lead || '', btn: (cs.cta || [])[0] || ''}},
-    css: G.WIRE_CSS + '.wf-miss,.wf-item-miss{display:none!important}.g-note{margin:12px 16px;padding:10px 14px;border-radius:12px;background:#fde8e6;color:#8a1c12;font:500 14px/1.4 system-ui,sans-serif}' + LOOK_CSS}; };
+    jump: A.pvJump || '', css: G.WIRE_CSS + 'section.blk{scroll-margin-top:72px}.wf-miss,.wf-item-miss{display:none!important}.g-note{margin:12px 16px;padding:10px 14px;border-radius:12px;background:#fde8e6;color:#8a1c12;font:500 14px/1.4 system-ui,sans-serif}' + LOOK_CSS}; };
 const DEV = [['mob', 375, 'Телефон', '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>'], ['desk', 1440, 'Компьютер', '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6"/></svg>']];
 const preview = (p = A.page, shared = null, host = null) => {
   G.autoPick(p);
@@ -896,9 +901,24 @@ const blockHTML0 = (b, p, t, bare) => {
 };
 
 /* 2в. Страница: тот же текст в шаблонах */
+/* ширина листа — как в превью; не влезает — уменьшаем лист целиком, рамки выбора остаются своего размера */
+const fitCv = () => { const M = document.getElementById('eMain'), cv = M && M.querySelector('.cvp'); if (!cv) return;
+  const w = Math.max(320, Math.min(1600, G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375))), k = Math.min(1, (M.clientWidth - 24) / w);
+  cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k); };
+addEventListener('resize', () => { clearTimeout(fitCv.t); fitCv.t = setTimeout(fitCv, 120); });
+/* вопросы и ответы в редактировании раскрыты — текст ответов видно сразу */
+const openDet = root => root.querySelectorAll('details').forEach(d => { d.open = true; });
+/* анимация в редактировании проигрывается только по запросу: выбрали пресет — один раз проигрывается этот блок */
+const replayAnim = b => requestAnimationFrame(() => { const M = document.getElementById('eMain'); if (!M) return; const v = visArea(M);
+  const els = b ? [M.querySelector(`.cb[data-id="${b.id}"]`)] : [...M.querySelectorAll('.cvp .cb')].filter(x => { const r = x.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; });
+  els.forEach(s => { if (!s || s.dataset.anim === 'none') return; const tog = s.dataset.ord === 'together';
+    s.querySelectorAll(ANI_EL).forEach((el, i) => el.style.setProperty('--i', tog ? 0 : Math.min(i, 5)));
+    s.classList.remove('lk-in'); void s.offsetWidth; s.classList.add('lk-in'); clearTimeout(s._lk); s._lk = setTimeout(() => s.classList.remove('lk-in'), 1800); }); });
 const canvas = () => {
   const p = A.page, main = $app.querySelector('#eMain'), iss = report(p).byBlock;
-  main.innerHTML = `<div class="cv">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div>`;
+  /* редактирование = та же страница, что в превью: та же ширина, блоки встык; нет навигации, анимаций и переходов по клику */
+  main.innerHTML = `<div class="cvw"><div class="cv cvp">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div></div>`;
+  fitCv(); openDet(main);
   main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) unselect(); };
@@ -920,7 +940,7 @@ const visArea = M => { const b = M.getBoundingClientRect(), hd = document.getEle
 let selEl = null;
 const unselect = () => { A.sel = null; $app.querySelectorAll('.nvb').forEach(x => x.remove()); $app.querySelectorAll('.nv-tag').forEach(x => { x.classList.remove('nv-tag'); x.onclick = null; x.querySelectorAll('.nv-warn').forEach(y => y.remove()); }); if (selEl) { selEl.remove(); selEl = null; } document.body.classList.remove('picking'); const ea = $app.querySelector('#eAct'); if (ea) ea.innerHTML = ''; $app.querySelectorAll('.cb.sel,.nb.sel').forEach(x => x.classList.remove('sel')); if (cat) { const h = cat; cat = null; h.close(true); } if (A.view === 'edit' && A.page && A.page.blocks.length) island(); };
 const redrawBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
-  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); syncScore();
+  el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); openDet(el); syncScore();
   const nx = el.nextElementSibling; if (nx && nx.classList.contains('tips')) nx.remove(); el.insertAdjacentHTML('afterend', tipPlate(b, A.page)); bindTips(el.parentElement);
   const bd = $app.querySelector('#eOut .badge'); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; }
   if (A.sel === b.id) selBar(); };
@@ -1009,7 +1029,9 @@ const animRes = (b, p) => { const bl = animOf(b && b.look && b.look.anim) || {},
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
 const propSheet = (k, scope, host) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
-  const s = host || sheet('', {cls: 'tall'});
+  /* окно закрывает часть страницы — после закрытия выбранная анимация проигрывается ещё раз, уже на виду */
+  let animed = false;
+  const s = host || sheet('', {cls: 'tall', onClose: () => { if (animed) setTimeout(() => replayAnim(b), 220); }});
   const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b">${selB ? `<div class="seg wide" id="pScope" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}`;
   const redraw = () => { A.mode === 'page' ? (canvas(), A.sel && select(A.sel)) : editor(); };
@@ -1023,7 +1045,7 @@ const propSheet = (k, scope, host) => {
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
     if (k === 'anim') { const own = animOf((b ? b.look : p.look) && (b ? b.look : p.look).anim) || {}, res = animRes(b, p);
       body = AG.map(([g, n, list]) => `<p class="lbl">${n}${(own[g] || 'auto') === 'auto' ? ` · авто: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.map(([v, t]) => `<button class="${(own[g] || 'auto') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
-        + `<p class="hint">Видно в превью. Кнопки: на компьютере — при наведении, на телефоне — сжатие при нажатии.</p>
+        + `<p class="hint">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки и параллакс — в превью.</p>
         <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Сбросить</button></div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
@@ -1038,8 +1060,8 @@ const propSheet = (k, scope, host) => {
       try { const r = await webImage(f, o.ratio, o.size, o.kind); bb.images = bb.images || {}; bb.images[o.key] = {...(bb.images[o.key] || {}), data: r.data}; save(); redrawBlock(bb); draw();
         toast(`Картинка ${r.w}×${r.h}${r.cropped ? ' — обрезана под ' + o.ratio : ''}`); } catch (err) { toast('Не удалось открыть картинку: ' + err.message); } });
     const tgt = () => b || p, setLook = (key, v) => { const o = tgt(); o.look = {...(o.look || {}), [key]: v}; save(); redraw(); draw(); };
-    s.$$('[data-ag] button').forEach(x => x.onclick = () => { const g = x.parentElement.dataset.ag, cur = animOf(tgt().look && tgt().look.anim) || {}; setLook('anim', {...cur, [g]: x.dataset.v, trig: 'scroll'}); });
-    const aO = s.$('#aOff'); if (aO) aO.onclick = () => setLook('anim', null);
+    s.$$('[data-ag] button').forEach(x => x.onclick = () => { const g = x.parentElement.dataset.ag, cur = animOf(tgt().look && tgt().look.anim) || {}; setLook('anim', {...cur, [g]: x.dataset.v, trig: 'scroll'}); animed = true; replayAnim(b); });
+    const aO = s.$('#aOff'); if (aO) aO.onclick = () => { setLook('anim', null); animed = true; replayAnim(b); };
     const aA = s.$('#aAll'); if (aA) aA.onclick = () => { p.blocks.forEach(x => { if (x.look) x.look.anim = null; }); setLook('anim', null); toast('Анимации сброшены у всех блоков'); };
     s.$$('#cHue button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: x.dataset.v, step: cur ? cur.step : '150'}); });
     s.$$('#cStep button').forEach(x => x.onclick = () => { const cur = (tgt().look && tgt().look.bg) || lookOf(b, p).bg; setLook('bg', {hue: cur ? cur.hue : 'gray', step: x.dataset.v}); });
