@@ -270,7 +270,7 @@ const fromShare = (p, text) => {
 };
 
 /* ---------- оболочка: тосты, шторки, ожидание модели ---------- */
-const toast = text => {
+const toast = text => { if (A.bench) return; /* замер идёт — подсказки сборки не нужны */
   let box = document.querySelector('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; box.appendChild(t); setTimeout(() => t.remove(), 4200);
 };
@@ -769,11 +769,55 @@ const settings = () => {
   const s = sheet(`<div class="sh-h"><h2>Настройки</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="list">
         <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Не подключена'}</small></span></button>
+        <button class="row ic" id="sBench">${I.note}<span><b>Замер на наборе материалов</b><small>${(G.ls.get('bench', []) || []).length ? 'Последний: ' + new Date(G.ls.get('bench', [])[0].at).toLocaleString('ru') : '12 разных анонсов через всю сборку — нужна модель по API'}</small></span></button>
         <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы, ключи, правки библиотеки — всё, что Гриди хранит здесь</small></span></button>
       </div></div>`, {cls: 'tall'});
   s.$('#sModelR').onclick = () => { s.close(true); modelSheet(); };
   s.$('#sReset').onclick = () => { s.close(true); resetSheet(); };
+  s.$('#sBench').onclick = () => { s.close(true); benchView(); };
 };
+/* замер: набор материалов (bench/events) проходит всю сборку — разбор, план, текст, чтение глазами гостя — без правок автора.
+   По каждому: сколько чисел и имён из материала дошло до страницы, блоки и шаблоны, замечания проверки, правки Гриди, время, сбои модели.
+   Прогоны хранятся в браузере: виден итог до и после изменений логики */
+const BENCH = ['01-pismo', '02-ideya', '03-dlinnyi', '04-seriya', '05-gibrid', '06-zakrytoe', '07-bez-spikerov', '08-12-spikerov', '09-english', '10-programma-tablica', '11-banner', '12-proshlo'];
+const benchTokens = t => { const nums = (t.match(/\d{1,2}[:.]\d{2}|\d+(?:[ ,.]\d{3})*(?:[.,]\d+)?/g) || []).filter(x => x.replace(/\D/g, '').length),
+  names = (t.match(/(?<![.!?«\n]\s*|^)\b[А-ЯЁA-Z][а-яёa-z]{2,}(?:\s+[А-ЯЁA-Z][а-яёa-z]{2,})?/gm) || []);
+  return [...new Set([...nums, ...names])]; };
+const benchOne = async (name, text) => { const t0 = Date.now(), log0 = G.log.length, R0 = {name};
+  PK = {text, D: null, wait: ''}; const S = PK; await pkIntake(); R0.intakeS = Math.round((Date.now() - t0) / 1000);
+  if (PK !== S || !S.D) return {...R0, fail: 'разбор не прошёл'};
+  const D = S.D; R0.facts = ['what', 'when', 'time', 'place', 'action', 'link'].filter(k => D.facts[k]).length; R0.answers = D.answers.length;
+  const t1 = Date.now(); await pkBuild(); R0.buildS = Math.round((Date.now() - t1) / 1000);
+  const p = A.page; if (!p || !p.intake || p.intake.text !== text) return {...R0, fail: 'сборка не прошла'};
+  p.name = 'Замер · ' + name; await G.store.put(p);
+  const page = [p.blocks.map(b => b.text).join('\n'), JSON.stringify(p.intake.D.facts)].join('\n').toLowerCase(), tok = benchTokens(text), lost = tok.filter(x => !page.includes(x.toLowerCase()));
+  const r = ready(p.intake.D, p), tp = p.blocks.map(b => (G.tpl(b.tpl) || {}).name || '—'), left = p.intake.D.left.filter(x => !x.done);
+  return {...R0, keep: tok.length ? Math.round(100 * (tok.length - lost.length) / tok.length) : 100, lost: lost.slice(0, 12), blocks: p.blocks.length, roles: p.blocks.map(b => b.role), tpls: tp,
+    twins: tp.filter((x, i) => i && x === tp[i - 1] && x !== '—').length, stuck: r.blk.length, doubt: r.miss.length, fixed: pkRead(p).fixed.length,
+    dropped: left.filter(x => x.reason === 'extra').length, internal: left.filter(x => x.reason === 'internal').length,
+    fails: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).length, id: p.id}; };
+const benchAvg = rs => { const ok = rs.filter(x => !x.fail), m = k => ok.length ? Math.round(ok.reduce((a, x) => a + (x[k] || 0), 0) / ok.length * 10) / 10 : 0;
+  return {n: rs.length, ok: ok.length, keep: m('keep'), blocks: m('blocks'), twins: m('twins'), stuck: m('stuck'), doubt: m('doubt'), fixed: m('fixed'), dropped: m('dropped'), sec: m('intakeS') + m('buildS'), fails: m('fails')}; };
+const benchView = () => { const runs = G.ls.get('bench', []) || [], st = G.llmSettings(), api = st.mode === 'api' && st.key;
+  const el = document.createElement('div'); el.className = 'pv ex';
+  const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
+  const cols = [['keep', 'Факты дошли, %'], ['blocks', 'Блоков'], ['twins', 'Одинаковых подряд'], ['stuck', 'Застрянет'], ['doubt', 'Сомневается'], ['fixed', 'Гриди поправила'], ['dropped', 'Не вошло'], ['sec', 'Сборка, с'], ['fails', 'Сбоев модели']];
+  const sum = (a, b) => `<table class="bn-t"><tr><th></th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr><tr><td>Сейчас</td>${cols.map(c => `<td>${a[c[0]]}${b ? `<small>${a[c[0]] === b[c[0]] ? '' : (a[c[0]] > b[c[0]] ? '+' : '') + Math.round((a[c[0]] - b[c[0]]) * 10) / 10}</small>` : ''}</td>`).join('')}</tr>${b ? `<tr class="mute"><td>Прошлый</td>${cols.map(c => `<td>${b[c[0]]}</td>`).join('')}</tr>` : ''}</table>`;
+  const rows = rs => `<table class="bn-t"><tr><th>Материал</th><th>Факты, %</th><th>Блоки и шаблоны</th><th>Застрянет / сомн.</th><th>Поправила</th><th>Не дошло</th></tr>${rs.map(x => x.fail ? `<tr><td>${e(x.name)}</td><td colspan="5">${e(x.fail)}</td></tr>` : `<tr><td>${e(x.name)}<small>${x.intakeS + x.buildS} с</small></td><td>${x.keep}</td><td><small>${x.roles.map((r, i) => e(r) + ': ' + e(x.tpls[i])).join('<br>')}</small></td><td>${x.stuck} / ${x.doubt}</td><td>${x.fixed}</td><td><small>${x.lost.map(e).join(', ') || '—'}</small></td></tr>`).join('')}</table>`;
+  const draw = (busyMsg) => { const a = runs[0], b = runs[1];
+    el.innerHTML = `<header class="hd"><button class="ib round" id="bX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Замер</b><small>${BENCH.length} материалов из bench/events</small></div></header>
+    <main class="ex-b bench">${busyMsg ? `<p class="hint">${e(busyMsg)}</p>` : ''}
+      ${a ? `<p class="lbl">Итог · ${new Date(a.at).toLocaleString('ru')}${a.model ? ' · ' + e(a.model) : ''}</p>${sum(a.avg, b && b.avg)}<p class="lbl">По материалам</p>${rows(a.rows)}` : '<p class="hint">Прогонов ещё не было. Замер соберёт 12 страниц — они появятся в списке с пометкой «Замер». Займёт 10–30 минут, вкладку не закрывайте.</p>'}
+      <div class="fixall" style="margin:12px 0">${busyMsg ? '' : `<button class="pill pri" id="bGo" ${api ? '' : 'disabled'}>${api ? (a ? 'Прогнать ещё раз' : 'Прогнать набор') : 'Нужна модель по API — подключите в настройках'}</button>${a ? '<button class="pill" id="bDl">Скачать отчёт</button>' : ''}`}</div></main>`;
+    el.querySelector('#bX').onclick = shut;
+    const dl = el.querySelector('#bDl'); if (dl) dl.onclick = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(runs, null, 2)], {type: 'application/json'})), l = document.createElement('a'); l.href = u; l.download = 'gridi-bench.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+    const bt = el.querySelector('#bGo'); if (bt) bt.onclick = async () => { const out = []; A.bench = true;
+      for (let i = 0; i < BENCH.length; i++) { draw(`Собираю ${i + 1} из ${BENCH.length}: ${BENCH[i]}`); let text = '';
+        try { text = await (await fetch(`bench/events/${BENCH[i]}.txt`)).text(); } catch (err) { out.push({name: BENCH[i], fail: 'файл не открылся'}); continue; }
+        try { out.push(await benchOne(BENCH[i], text)); } catch (err) { if (err.message === 'cancel') break; out.push({name: BENCH[i], fail: err.message}); }
+        document.body.appendChild(el); }
+      A.bench = false; runs.unshift({at: Date.now(), model: st.model, rows: out, avg: benchAvg(out)}); G.ls.set('bench', runs.slice(0, 10)); PK = null; go('home'); document.body.appendChild(el); draw(); }; };
+  draw(); document.body.appendChild(el); document.body.classList.add('noscroll'); };
 const back2set = s => { s.close(true); settings(); };
 const modelSheet = (after) => { const st = G.llmSettings(); let mode = st.mode === 'api' ? 'api' : 'manual';
   const s = sheet(`<div class="sh-h"><div><h2>Модель текста</h2><p class="sub">Разбор, укладка и свои запросы</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>

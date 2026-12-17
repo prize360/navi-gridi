@@ -1172,3 +1172,10 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 .ex-b .xrs .xr:has(> .pill){display:flex;flex-direction:row;align-items:center;justify-content:space-between;text-align:left;gap:12px}.xr:has(> .pill) .xr-t{flex:1;min-width:0}
 .xr > .pill{flex:none;width:auto;min-height:0;height:32px;padding:0 14px;font-size:13px;margin:0}
 .xr.off .xr-t{opacity:.6}
+/* замер: таблицы итога и по материалам */
+.ex-b.bench{max-width:1100px}
+.bn-t{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 16px;background:var(--card);border-radius:12px;overflow:hidden}
+.bn-t th,.bn-t td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line,#0001)}
+.bn-t th{font-weight:500;color:var(--mute);font-size:12px}
+.bn-t td small{display:block;color:var(--mute);font-size:11px}
+.bn-t tr.mute td{color:var(--mute)}
