@@ -150,20 +150,22 @@ const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D || !I0.built) r
   return out; };
 const guestErr = p => report(p).checks.filter(c => c.guest);
 /* шкала готовности: блокеры (гость застрянет) и вопросы гостя по весу для решения прийти. Конверсию не обещает — только сколько барьеров страница снимает */
-const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, price_includes: 1, place_how: 1};
+const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, place_how: 1};
 const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, что получит', program: 'Гость не знает, что будет', speakers: 'Гость не знает, кто выступает', price_includes: 'Гость не поймёт, за что платит', place_how: 'Гость не знает, как добраться'};
 const RLV = {stuck: 'Гость застрянет', doubt: 'Гость сомневается', ready: 'Гость готов записаться'};
 const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const blk = p && p.intake && p.intake.built ? guestChecks(p).map(c => ({text: c.text, block: c.block})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2]}));
   const has = k => D.answers.some(a => a.k === k && pkLines(a).length);
-  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && f.format === 'Онлайн') && !(k === 'price_includes' && !(+f.price > 0)));
+  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && f.format === 'Онлайн'));
   const tot = ks.reduce((s, k) => s + RQ[k], 0), got = ks.filter(has).reduce((s, k) => s + RQ[k], 0);
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
   const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
   return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
 /* виджет в шапке: шкала и подпись; на странице — это кнопка «Поделиться» */
-const syncScore = () => { const o = document.getElementById('eOut'); if (!o || !A.page) return; o.outerHTML = scoreBtn(ready(A.page.intake && A.page.intake.D, A.page), 'eOut'); document.getElementById('eOut').onclick = exportView; };
+/* иконка ошибки и счётчик: сколько гость застрянет и усомнится; красная — есть блокеры, оранжевая — только сомнения, без ошибок — не видна */
+const issBtn = r => { const n = r ? r.blk.length + r.miss.length : 0; return n ? `<button class="nv-iss sc-${r.lv}" id="eIss" title="${e(RLV[r.lv] + ' · ' + r.tip)}" aria-label="${e(RLV[r.lv])}: ${n}"><i>!</i><b>${n}</b></button>` : ''; };
+const syncScore = () => { const w = document.getElementById('eIssW'); if (!w || !A.page) return; w.innerHTML = issBtn(ready(A.page.intake && A.page.intake.D, A.page)); const i = document.getElementById('eIss'); if (i) i.onclick = exportView; };
 const scoreBtn = (r, id, label = 'Поделиться') => r ? `<button class="nv-share sc sc-${r.lv}" id="${id}" title="${e(r.tip)}">${scoreBar(r)}<span class="sc-t">${RLV[r.lv]}</span>${label ? `<b>${label}</b>` : ''}</button>` : `<button class="nv-share" id="${id}">${label || 'Поделиться'}</button>`;
 const sc = () => G.scenario(A.page.scenario);
 const roleName0 = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
@@ -376,7 +378,7 @@ const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == nul
 /* что не хватает гостю: пустые факты и противоречия; собрать можно, опубликовать — нет */
 const pkProblems = () => pkIssues(PK.D);
 const pkIssues = D => { const f = D.facts, L = [];
-  ['what', 'when', 'place', 'price', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
+  ['what', 'when', 'place', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
   D.answers.filter(a => a.k === 'next' && pkLines(a).length && !pkLines(a).some(l => /https?:\/\/|\|\s*\S/.test(l))).forEach(a => L.push(['err', 'Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку', 'a-' + a.id]));
   if (/трансляц|запись/i.test(f.action) && !f.link) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
@@ -422,8 +424,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
       <label>Формат<span class="chips">${['Офлайн', 'Онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
       ${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
       <label class="wide" id="f-action">Что должен сделать гость<span class="chips">${[...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])].map(x => `<button class="chip ${f.action === x ? 'on' : ''}" data-act="${e(x)}">${e(x)}</button>`).join('')}</span></label>
-      ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}
-      <label class="${S.tried && P.some(x => x[2] === 'f-price') ? 'bad' : ''}" id="f-price">Цена, ₽<span class="pk-price"><input class="in" type="number" inputmode="numeric" min="0" step="100" data-fk="price" value="${e(f.price)}" placeholder="0"><small>${f.price === '0' ? 'Бесплатно' : '0 — бесплатно'}</small></span></label></div></div>
+      ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div></div>
     <p class="pk-sub">Ответы на вопросы гостя — как разложить их по странице, решит сборка</p>
     ${D.answers.map((a, i) => `<div class="cr-card pk-ans" id="a-${a.id}"><div class="pk-ah"><input class="pk-q" data-q="${i}" value="${e(a.q)}" aria-label="Вопрос гостя"><button class="ib pk-ai" data-ai="${i}" aria-label="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}" title="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}">${sd('Ai', I.ai)}</button><button class="ib" data-del="${i}" aria-label="Удалить">${I.x}</button></div>
       <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="${a.k === 'next' ? 'Текст баннера. Последней строкой — [кнопка] Подпись | ссылка' : 'Ответ. Если пунктов несколько — по строке на пункт'}">${e(a.lines.join('\n'))}</textarea>
@@ -501,7 +502,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
   const L0 = HLIM(), sub0 = (j && String(j.subtitle || '').trim()) || '', sub = sub0.length <= L0.subtitle ? sub0 : '', ctT = (j && String(j.cta_title || '').trim()) || '';
   const t0 = (j && String(j.title || '').trim()) || '', title = t0 && t0.length <= L0.title ? t0 : '';
-  const H0 = pkHero(f, meta, sub, title), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT);
+  const H0 = pkHero(f, meta, sub, title), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT, H0.href);
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
   /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
@@ -536,23 +537,30 @@ const HLIM = () => { const T = G.lib.all('templates').filter(t => G.isLive(t) &&
 const pkTitle = (what, title) => { const L0 = HLIM(); what = String(what || 'Мероприятие').trim(); if (title) return {t: title, rest: ''}; if (what.length <= L0.title) return {t: what, rest: ''};
   const m = what.match(/^(.{6,}?)\s*[:—–]\s*(.+)$/); if (m && m[1].length <= L0.title) return {t: m[1], rest: m[2][0].toUpperCase() + m[2].slice(1)};
   return {t: what, rest: ''}; };
-const pkHero = (f, meta, sub, title) => { const st = f.state || ''; let act = f.when ? (f.action || 'Зарегистрироваться') : 'Узнать первым', href = f.link || '#cta';
-  if (st === 'Мест нет') { act = 'Узнать о следующем'; href = '#cta'; }
-  if (st === 'Прошло') { act = f.link && /запис|трансляц|смотреть/i.test(f.action) ? 'Смотреть запись' : 'Узнать о следующем'; href = act === 'Смотреть запись' ? f.link : '#cta'; }
-  const rec = /запись/i.test(act), when = f.when;
+/* главная кнопка = действие × «Сейчас». Запись события — не состояние: у неё «Сейчас» нет. «Мест нет» — только где есть места: регистрация, билет.
+   После события ссылка на трансляцию не подменяет ссылку на запись: запись — отдельное поле; нет его — «Узнать о следующем» с формой на странице */
+const pkStates = f => /запись/i.test(f.action || '') ? [] : /регистр|билет/i.test(f.action || 'Зарегистрироваться') ? STATES : STATES.filter(x => x !== 'Мест нет');
+const pkAct = f => { const st = pkStates(f).includes(f.state) ? f.state : '', base = f.action || 'Зарегистрироваться';
+  if (st === 'Мест нет') return {act: 'Узнать о следующем', href: '#cta', why: 'мест нет — соберём контакты на следующее'};
+  if (st === 'Перенесли') return f.when ? {act: base, href: f.link || '#cta', why: 'новая дата — в строке под заголовком'} : {act: 'Узнать о новой дате', href: '#cta', why: 'даты нет — соберём контакты'};
+  if (st === 'Прошло') return f.recLink ? {act: 'Смотреть запись', href: f.recLink, why: 'ссылка на запись'} : {act: 'Узнать о следующем', href: '#cta', why: 'записи нет — соберём контакты на следующее'};
+  if (!f.when && !/запись/i.test(base)) return {act: 'Узнать первым', href: '#cta', why: 'даты нет — соберём контакты'};
+  return {act: base, href: f.link || '#cta', why: f.link ? 'ваша ссылка' : 'форма на странице'}; };
+const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; const {act, href} = pkAct(f);
+  const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
-  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = st === 'Прошло' ? '' : pkPriceText(f.price), full = st === 'Мест нет' ? 'Мест нет' : '';
+  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = '', full = st === 'Мест нет' ? 'Мест нет' : '';
   const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.subtitle) || date;
   const T0 = pkTitle(f.what, title);
-  return {act, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`].join('\n')}; };
-const pkCta = (f, act, ct) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${act !== 'Узнать о следующем' && f.link ? ' | ' + f.link : ''}`].join('\n');
+  return {act, href, hero: [`[h1] ${T0.t}`, line, `[кнопка] ${act} | ${href}`].join('\n')}; };
+const pkCta = (f, act, ct, href) => [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n');
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
-const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle);
+const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
   const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');
   if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
-  if (f.what && !p.nameOwn) p.name = String(f.what).slice(0, 80); };
+  if (f.what) p.name = String(f.what).slice(0, 80); };
 /* ответ изменился, а блок правили руками — плашка в режиме правки */
 const freshPlate = b => b.fresh ? `<div class="tips"><div class="tip"><span class="tip-t">Ответ изменился — обновить блок?</span><button class="pill sm" data-fresh="${e(b.id)}">Обновить</button><button class="pill sm ghost" data-keep="${e(b.id)}">Оставить</button></div></div>` : '';
 const bindFresh = main => { const p = A.page;
@@ -653,17 +661,18 @@ const editor = () => {
   const miss = p.blocks.length ? report(p).count : 0;
   const title = p.intake && p.intake.D ? `<b>${e(p.name)}</b><small>${e([p.intake.D.facts.when, p.intake.D.facts.state].filter(Boolean).join(' · ') || 'Страница')}</small>` : `<b>${e(p.name)}</b><small>${e(sc().name)}${(n => n ? ' · ' + (n < 1000 ? n + ' знаков' : (n / 1000).toFixed(1).replace('.0', '') + 'k знаков') : '')(G.len(p.blocks.map(x => x.text).join('')))}</small>`;
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
-    <div class="nv-pg${A.mode === 'prev' ? ' pv-mode' : ''}"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}</button>
-      </div>
+    <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}<i class="ttl-set" aria-hidden="true">${I.tune}</i></button></div>
     <span class="grow"></span>
-    ${p.blocks.length ? `<button class="pill sm nv-edit ${A.mode === 'prev' ? '' : 'on'}" id="eEdit">${A.mode === 'prev' ? 'Редактировать' : 'Готово'}</button>
-    ${scoreBtn(ready(p.intake && p.intake.D, p), 'eOut')}` : `<button class="ib round" id="eTune" aria-label="Настройки страницы">${I.tune}</button>`}</header>
+    <div class="seg nv-mode" role="tablist" aria-label="Режим"><button role="tab" data-m="prev" class="${A.mode === 'prev' ? 'on' : ''}" aria-selected="${A.mode === 'prev'}">${sd('Eye', I.eye)}<span>Превью</span></button><button role="tab" data-m="page" class="${A.mode === 'prev' ? '' : 'on'}" aria-selected="${A.mode !== 'prev'}">${sd('Pencil', I.note)}<span>Редактирование</span></button></div>
+    <span id="eIssW">${issBtn(ready(p.intake && p.intake.D, p))}</span>
+    <button class="nv-share" id="eOut">Поделиться</button></header>
     <main id="eMain"></main><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (!A.sel) pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
-  const ee = $app.querySelector('#eEdit'); if (ee) ee.onclick = () => setMode(A.mode === 'prev' ? 'page' : 'prev');
+  $app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { if (A.mode !== x.dataset.m) setMode(x.dataset.m); });
+  const iss = $app.querySelector('#eIss'); if (iss) iss.onclick = exportView;
 
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
@@ -698,6 +707,7 @@ const island = () => {
   if (A.mode === 'page') {
     const b = A.sel && p.blocks.find(x => x.id === A.sel), slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
     dock.dataset.ndk = '';
+    if (!b) { dock.innerHTML = ''; return; }
     dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}">${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
       if (k === 'ai' && b) return aiRun(b, 'rewrite').catch(err => { if (err.message !== 'cancel') toast('Не получилось: ' + err.message); });
@@ -766,31 +776,38 @@ const preview = (p = A.page, shared = null, host = null) => {
 };
 
 /* настройки страницы: название и сценарий */
-/* настройки страницы из «Создать»: название, «Главное», что сейчас с событием, действия со страницей */
-const pageSettingsI = () => { const p = A.page, D = p.intake.D, f = {...D.facts};
-  const F = (k, label, ph, wide, type) => `<label class="${wide ? 'wide' : ''}">${label}<input class="in" data-fk="${k}" ${type ? `type="${type}" inputmode="numeric" min="0" step="100"` : ''} value="${e(f[k] || '')}" placeholder="${e(ph)}"></label>`;
-  const chips = (k, list) => `<span class="chips">${list.map(x => `<button class="chip ${(f[k] || (k === 'state' ? 'Идёт набор' : '')) === x ? 'on' : ''}" data-ch="${k}" data-v="${e(x)}">${e(x)}</button>`).join('')}</span>`;
+/* настройки страницы из «Создать»: «Основное» — факты, что сейчас с событием и действия; «Дизайн» — анимация и цвет всей страницы. Название страницы — это «Что за событие» */
+const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f = {...D.facts}; let tab = tab0;
+  const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''}">${label}<input class="in" data-fk="${k}" value="${e(f[k] || '')}" placeholder="${e(ph)}"></label>`;
+  const chips = (k, list, def = '') => `<span class="chips">${list.map(x => `<button class="chip ${(f[k] || def) === x ? 'on' : ''}" data-ch="${k}" data-v="${e(x)}">${e(x)}</button>`).join('')}</span>`;
+  const seeAct = () => { const a = pkAct(f); return `Гость увидит кнопку «${e(a.act)}» — ${e(a.why)}`; };
   const s = sheet('', {cls: 'tall'});
-  const draw = () => { s.set(`<div class="sh-h"><h2>Страница</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b"><label class="lbl" for="psName">Название</label><input class="in" id="psName" value="${e(p.name)}">
-      <p class="lbl">Главное</p><div class="pk-facts">
+  const apply = () => { D.facts = {...D.facts, ...f}; pkFacts(p); G.autoPick(p); save(); };
+  const draw = () => { const sts = pkStates(f);
+    s.set(`<div class="sh-h"><h2>Страница</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+    <div class="sh-b"><div class="seg wide" id="psTab" role="tablist"><button data-t="main" class="${tab === 'main' ? 'on' : ''}">Основное</button><button data-t="design" class="${tab === 'design' ? 'on' : ''}">Дизайн</button></div>
+    ${tab === 'main' ? `<div class="pk-facts">
         ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
         <label>Формат${chips('format', ['Офлайн', 'Онлайн'])}</label>${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
         <label class="wide">Что должен сделать гость${chips('action', [...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])])}</label>
-        ${F('link', 'Ссылка', 'https://…', 1)}${F('price', 'Цена, ₽ (0 — бесплатно)', '0', 0, 'number')}</div>
-      <p class="lbl">Сейчас</p>${chips('state', STATES)}<p class="hint">Меняет кнопку и строку с датой на первом экране.</p>
+        ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /запись/i.test(f.action) ? 'Ссылка на запись' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div>
+      ${sts.length ? `<p class="lbl">Сейчас</p>${chips('state', sts, 'Идёт набор')}${f.state === 'Прошло' ? `<div class="pk-facts" style="margin-top:8px">${F('recLink', 'Ссылка на запись, если есть', 'https://…', 1)}</div>` : ''}` : ''}
+      <p class="hint" id="psSee">${seeAct()}</p>
       <div class="list" style="margin-top:12px"><button class="row ic" id="psAns">${I.note}<span><b>Править ответы</b><small>Что узнает гость. После правки — «Собрать страницу»</small></span></button>
         <button class="row ic" id="psRe">${I.ai}<span><b>Пересобрать</b><small>Заново написать текст из ответов. Блоки, которые вы правили, останутся</small></span></button>
         <button class="row ic" id="psDup">${I.page}<span><b>Дублировать</b><small>Те же ответы — для события в другой день или городе</small></span></button>
-        <button class="row ic danger" id="psDel">${I.trash}<b>Удалить</b></button></div></div>
+        <button class="row ic danger" id="psDel">${I.trash}<b>Удалить</b></button></div>`
+    : `<div id="psAnim"></div><div id="psColor" style="margin-top:16px"></div>`}</div>
     <div class="sh-f"><button class="pill pri wide" id="psOk">Готово</button></div>`);
-    s.$$('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.dataset.fk === 'price' ? pkPrice(x.value) : x.value.trim(); });
-    s.$$('[data-ch]').forEach(x => x.onclick = () => { f.name = s.$('#psName').value; f[x.dataset.ch] = x.dataset.ch === 'state' && x.dataset.v === 'Идёт набор' ? '' : x.dataset.v; const nm = f.name; delete f.name; draw(); s.$('#psName').value = nm; });
-    const apply = () => { const nm = s.$('#psName').value.trim(); if (nm && nm !== p.name) { p.name = nm; p.nameOwn = 1; } D.facts = {...D.facts, ...f}; pkFacts(p); G.autoPick(p); save(); };
-    s.$('#psOk').onclick = () => { apply(); s.close(true); editor(); };
+    s.$$('#psTab button').forEach(x => x.onclick = () => { if (tab === 'main') apply(); tab = x.dataset.t; draw(); });
+    s.$('#psOk').onclick = () => { if (tab === 'main') apply(); s.close(true); editor(); };
+    if (tab === 'design') { const host = id => { const el = s.$(id); return {set: h => { el.innerHTML = h; }, $: q => el.querySelector(q), $$: q => [...el.querySelectorAll(q)], close() {}}; };
+      propSheet('anim', 'page', host('#psAnim')); propSheet('color', 'page', host('#psColor')); return; }
+    s.$$('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.value.trim(); const h = s.$('#psSee'); if (h) h.innerHTML = seeAct(); });
+    s.$$('[data-ch]').forEach(x => x.onclick = () => { f[x.dataset.ch] = x.dataset.ch === 'state' && x.dataset.v === 'Идёт набор' ? '' : x.dataset.v; if (!pkStates(f).includes(f.state)) f.state = ''; draw(); });
     s.$('#psAns').onclick = () => { apply(); s.close(true); pkReopen(p); };
     s.$('#psRe').onclick = async () => { apply(); await G.store.put(p); s.close(true); PK = {text: p.intake.text, D: G.clone(D), wait: '', page: p.id}; A.view = 'chat'; pkBuild(); };
-    s.$('#psDup').onclick = async () => { apply(); const n = {...G.clone(p), id: G.uid('p'), name: p.name + ' (копия)', created: Date.now(), updated: Date.now()}; delete n.nameOwn; await G.store.put(n); s.close(true); await go('edit', n.id); pageSettings(); toast('Копия создана — поменяйте дату или место'); };
+    s.$('#psDup').onclick = async () => { apply(); const n = {...G.clone(p), id: G.uid('p'), name: p.name + ' (копия)', created: Date.now(), updated: Date.now()}; await G.store.put(n); s.close(true); await go('edit', n.id); pageSettings(); toast('Копия создана — поменяйте дату или место'); };
     s.$('#psDel').onclick = () => { s.close(true); delAsk(p); }; };
   draw(); };
 const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.intake.built) return pageSettingsI();
@@ -966,9 +983,9 @@ const LOOK_CSS = `.lk.blk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(
 (() => { const st = document.createElement('style'); st.textContent = LOOK_CSS; document.head.appendChild(st); })();
 const ANIMS = [['auto', 'Авто'], ['none', 'Без анимации'], ['fade', 'Появление'], ['up', 'Снизу'], ['left', 'Слева'], ['zoom', 'Увеличение']];
 const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цвет'};
-const propSheet = (k, scope) => {
+const propSheet = (k, scope, host) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
-  const s = sheet('', {cls: 'tall'});
+  const s = host || sheet('', {cls: 'tall'});
   const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b">${selB ? `<div class="seg wide" id="pScope" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}`;
   const redraw = () => { A.mode === 'page' ? (canvas(), A.sel && select(A.sel)) : editor(); };
@@ -989,7 +1006,7 @@ const propSheet = (k, scope) => {
         <p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}
         <p class="hint">На тёмном тоне текст становится светлым, на светлом — тёмным.${b && !own && l ? ' Сейчас — как у страницы.' : ''}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="cAll">Сбросить</button>'}</div>`; }
-    s.set(head() + body + '</div>');
+    s.set((host ? '<div>' : head()) + body + '</div>');
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
     s.$$('[data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
