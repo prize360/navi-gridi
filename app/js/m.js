@@ -158,6 +158,14 @@ const btnWords = () => { const g = window.GUIDE_RULES || {}, w = new Set(['пе�
 const btnsOf = b => String(b.text || '').split('\n').filter(l => /^\s*\[кнопка\]/i.test(l)).map(l => { const [t, h] = l.replace(/^\s*\[кнопка\]\s*/i, '').split('|').map(x => x.trim()); return {line: l, label: t || '', href: h || ''}; });
 const btnOk = t => { t = String(t || '').trim(); return t.length >= 3 && t.length <= 32 && !BAN_BTN.test(t) && btnWords().has(t.split(' ')[0].toLowerCase()); };
 const btnChecks = p => p.blocks.flatMap(b => btnsOf(b).filter(x => BAN_BTN.test(x.label) || !x.label).map(x => ({bid: b.id, text: x.label ? `Кнопка «${x.label}» не говорит, что будет после нажатия — назовите действие` : 'У кнопки нет текста — гость не поймёт, что она делает', code: 1})));
+/* текст глазами площадки, кодом: название без типа события — не найдут в поиске; ложная срочность — не поверят */
+const EV_TYPE = /(завтрак|конференц|форум|вебинар|митап|встреч|семинар|мастер-класс|воркшоп|интенсив|курс|школ|лекци|ярмарк|фестивал|выставк|презентац|сесси|день |дни |марафон|хакатон|экскурси|концерт|турнир|клуб|саммит|круглый стол|тренинг|занят|урок|event|day|meetup|conference|summit|webinar)/i;
+const URGENT = /(осталось\s+(?:всего\s+)?\d+\s+мест|успей(?:те)?\b|только сегодня|последний шанс|торопитесь|места заканчиваются|не упустите)/i;
+const textChecks = p => { const out = [], D = p.intake && p.intake.D, f = (D && D.facts) || {}, hero = p.blocks.find(b => b.role === 'hero');
+  const h1 = hero ? (hero.text.split('\n').find(l => /^\[h1\]/.test(l)) || '').replace(/^\[h1\]\s*/, '') : '';
+  if ((f.what || h1) && !EV_TYPE.test(`${f.what || ''} ${h1}`)) out.push({bid: hero && hero.id, text: 'Гостю будет сложно найти страницу: из названия не ясно, что это за событие — добавьте тип: «Вебинар: …», «Конференция …»', code: 1});
+  p.blocks.forEach(b => { const m = String(b.text || '').match(URGENT); if (m) out.push({bid: b.id, text: `Гость может не поверить «${m[1]}» — оставьте, только если это правда на день публикации`, code: 1}); });
+  return out; };
 const pkRead = p => (p.intake && p.intake.read) || {fixed: [], need: []};
 const manualB = (p, b) => { const bt = p.intake && p.intake.built; return !!(bt && bt[b.id] !== undefined && bt[b.id] !== b.text); };
 const readFix = (p, x) => { const b = p.blocks.find(y => y.id === x.bid); if (!b) return false; const L = b.text.split('\n'), i = L.findIndex(l => l.trim() === x.wasLine.trim()); if (i < 0) return false; L[i] = x.nowLine; b.text = L.join('\n'); return true; };
@@ -190,7 +198,7 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
   /* кнопки по словарю и замечания чтения глазами гостя — тоже «гость сомневается» */
   if (p && p.intake && p.intake.built) { const B = id => p.blocks.find(b => b.id === id);
-    [...btnChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); }); }
+    [...btnChecks(p), ...textChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); }); }
   const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
   return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
@@ -432,7 +440,12 @@ const pkTimeFix = v => { const t = String(v || '').trim(), one = x => { const m 
   return parts.length && parts.every(Boolean) ? parts.join('–') : t; };
 const pkLinkFix = v => { const t = String(v || '').trim(); return t && !/^[a-z]+:\/\//i.test(t) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(t) ? 'https://' + t : t; };
 const pkLinkBad = v => { const t = String(v || '').trim(); if (!t) return false; try { const u = new URL(t); return !/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname); } catch (err) { return true; } };
-const pkFieldFix = (k, v) => k === 'time' ? pkTimeFix(v) : k === 'link' ? pkLinkFix(v) : v;
+const pkFieldFix = (k, v) => k === 'time' ? pkTimeFix(v) : k === 'link' || k === 'streamLink' ? pkLinkFix(v) : v;
+/* дата словами → день; год не указан — ближайший такой день: прошёл больше 2 месяцев назад — значит, следующий год */
+const pkWhenDay = when => { const m = String(when || '').toLowerCase().match(/(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?/); if (!m) return null; const mi = MON_G.findIndex(x => x.slice(0, 3) === m[2].slice(0, 3)); if (mi < 0) return null;
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let d = new Date(+m[3] || now.getFullYear(), mi, +m[1]);
+  if (!m[3] && t0 - d > 61 * 864e5) d = new Date(now.getFullYear() + 1, mi, +m[1]); return {d, t0}; };
+const pkPast = when => { const x = pkWhenDay(when); return !!x && x.d < x.t0; };
 const pkCal = (k, f) => k === 'when' ? `<button class="ib pk-cal" type="button" data-cal aria-label="Выбрать дату" title="Выбрать дату">${sd('Calendar', '📅')}</button><input type="date" class="pk-dt" tabindex="-1" aria-hidden="true">` : '';
 const pkBindFields = (root, f, after) => {
   root.querySelectorAll('[data-fk]').forEach(x => x.addEventListener('change', () => { const k = x.dataset.fk, v = pkFieldFix(k, x.value); if (v !== x.value) x.value = v; f[k] = v.trim(); x.closest('label').classList.toggle('bad', k === 'link' && pkLinkBad(v)); after(); }));
@@ -443,6 +456,11 @@ const pkIssues = D => { const f = D.facts, L = [];
   ['what', 'when', 'place', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
   if (pkLinkBad(f.link)) L.push(['err', 'Гость не откроет ссылку — проверьте адрес, он начинается с https://', 'f-link']);
+  if (pkLinkBad(f.streamLink)) L.push(['err', 'Гость не откроет трансляцию — проверьте адрес, он начинается с https://', 'f-streamLink']);
+  if (f.format === 'Офлайн и онлайн' && !f.streamLink) L.push(['rec', 'Гость, который не сможет прийти, не найдёт трансляцию — добавьте ссылку, если она уже есть', 'f-streamLink']);
+  if (f.what && !EV_TYPE.test(f.what)) L.push(['rec', 'Гостю будет сложно найти страницу: из названия не ясно, что это за событие — добавьте тип: «Вебинар: …», «Конференция …»', 'f-what']);
+  /* дата уже прошла: записаться нельзя */
+  if (pkPast(f.when) && !/запис/i.test(f.action || '')) L.push(['err', 'Дата уже прошла — гость не сможет записаться. Проверьте дату или выберите «Смотреть запись»', 'f-when']);
   D.answers.filter(a => a.k === 'next' && pkLines(a).length && !pkLines(a).some(l => /https?:\/\/|\|\s*\S/.test(l))).forEach(a => L.push(['err', 'Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку', 'a-' + a.id]));
   if (/трансляц|запись/i.test(f.action) && !f.link) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
   /* факт противоречит ответу: другая дата в ответах */
@@ -483,8 +501,8 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.innerHTML = `${H}<main class="ch cr">
     <div class="cr-card"><b class="cr-qq">Главное</b><div class="pk-facts">
       ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
-      <label>Формат<span class="chips">${['Офлайн', 'Онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
-      ${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
+      <label class="wide">Формат<span class="chips">${['Офлайн', 'Онлайн', 'Офлайн и онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
+      ${f.format === 'Онлайн' ? '' : F('place', 'Где', 'Москва, ул. Тверская, 1', 1)}${f.format === 'Офлайн и онлайн' ? F('streamLink', 'Ссылка на трансляцию', 'https://…', 1) : ''}
       <label class="wide" id="f-action">Что должен сделать гость<span class="chips">${[...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])].map(x => `<button class="chip ${f.action === x ? 'on' : ''}" data-act="${e(x)}">${e(x)}</button>`).join('')}</span></label>
       ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div></div>
     <p class="pk-sub">Ответы на вопросы гостя — как разложить их по странице, решит сборка</p>
@@ -664,12 +682,14 @@ const pkAct = f => { const st = pkStates(f).includes(f.state) ? f.state : '', ba
   if (st === 'Перенесли') return f.when ? {act: base, href: f.link || '#cta', why: 'новая дата — в строке под заголовком'} : {act: 'Узнать о новой дате', href: '#cta', why: 'даты нет — соберём контакты'};
   if (st === 'Прошло') return {act: 'Узнать о следующем', href: '#cta', why: 'записи нет — соберём контакты на следующее'};
   if (!f.when && !/запись/i.test(base)) return {act: 'Узнать первым', href: '#cta', why: 'даты нет — соберём контакты'};
+  /* офлайн и онлайн: главная кнопка — действие, вторая — трансляция для тех, кто не придёт */
+  if (f.format === 'Офлайн и онлайн' && f.streamLink && !/трансляц|запис/i.test(base)) return {act: base, href: f.link || '#cta', act2: 'Смотреть трансляцию', href2: f.streamLink, why: 'можно прийти или смотреть онлайн'};
   return {act: base, href: f.link || '#cta', why: f.link ? 'ваша ссылка' : 'форма на странице'}; };
 const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; const {act, href, act2, href2} = pkAct(f);
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
-  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = '', full = st === 'Мест нет' ? 'Мест нет' : '';
+  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = '', full = st === 'Мест нет' ? 'Мест нет' : '';
   const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.meta) || date;
   /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
@@ -862,7 +882,7 @@ const pageSettingsI = (tab0 = 'main') => { const p = A.page, D = p.intake.D, f =
     <div class="sh-b"><div class="seg wide" id="psTab" role="tablist"><button data-t="main" class="${tab === 'main' ? 'on' : ''}">Основное</button><button data-t="design" class="${tab === 'design' ? 'on' : ''}">Дизайн</button></div>
     ${tab === 'main' ? `<div class="pk-facts">
         ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
-        <label>Формат${chips('format', ['Офлайн', 'Онлайн'])}</label>${f.format === 'Онлайн' ? '<span></span>' : F('place', 'Где', 'Москва, ул. Тверская, 1')}
+        <label class="wide">Формат${chips('format', ['Офлайн', 'Онлайн', 'Офлайн и онлайн'])}</label>${f.format === 'Онлайн' ? '' : F('place', 'Где', 'Москва, ул. Тверская, 1', 1)}${f.format === 'Офлайн и онлайн' ? F('streamLink', 'Ссылка на трансляцию', 'https://…', 1) : ''}
         <label class="wide">Что должен сделать гость${chips('action', [...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])])}</label>
         ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div>
       <p class="hint" id="psSee">${seeAct()}</p>

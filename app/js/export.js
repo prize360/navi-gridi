@@ -122,18 +122,21 @@ const cutW = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.
 G.seoOf = page => { const D = page.intake && page.intake.D, f = (D && D.facts) || {}, hero = page.blocks.find(b => b.role === 'hero'), L = hero ? hero.text.split('\n') : [];
   const h1 = (L.find(l => /^\[h1\]/.test(l)) || '').replace(/^\[h1\]\s*/, '') || f.what || page.name;
   const sub = L.filter(l => l.trim() && !/^\[(h1|кнопка)\]/.test(l.trim()) && !/^@/.test(l)).slice(-1)[0] || '';
-  const city = f.format === 'Онлайн' ? 'онлайн' : String(f.place || '').split(',')[0].trim();
+  const city = f.format === 'Онлайн' ? 'онлайн' : [String(f.place || '').split(',')[0].trim(), f.format === 'Офлайн и онлайн' ? 'онлайн' : ''].filter(Boolean).join(' и ');
   const title = cutW([f.what || h1, [f.when, city].filter(Boolean).join(', ')].filter(Boolean).join(' — '), 60);
   const description = cutW([sub && !/[.!?…]$/.test(sub.trim()) ? sub.trim() + '.' : sub, [f.when, f.time, f.format === 'Онлайн' ? 'онлайн' : f.place].filter(Boolean).join(', ') + '.'].filter(x => x && x !== '.').join(' '), 160);
   const d = isoDate(f.when), tm = String(f.time || '').match(/(\d{1,2}):(\d{2})(?:\s*[–—-]\s*(\d{1,2}):(\d{2}))?/), hh = (h, m) => `T${String(h).padStart(2, '0')}:${m}`;
   const ev = {'@context': 'https://schema.org', '@type': 'Event', name: f.what || h1, description: sub || undefined,
     startDate: d ? d + (tm ? hh(tm[1], tm[2]) : '') : undefined, endDate: d && tm && tm[3] ? d + hh(tm[3], tm[4]) : undefined,
-    eventAttendanceMode: f.format === 'Онлайн' ? 'https://schema.org/OnlineEventAttendanceMode' : 'https://schema.org/OfflineEventAttendanceMode', eventStatus: 'https://schema.org/EventScheduled',
-    location: f.format === 'Онлайн' ? {'@type': 'VirtualLocation', url: f.link || undefined} : f.place ? {'@type': 'Place', name: f.place, address: f.place} : undefined,
+    eventAttendanceMode: 'https://schema.org/' + (f.format === 'Онлайн' ? 'Online' : f.format === 'Офлайн и онлайн' ? 'Mixed' : 'Offline') + 'EventAttendanceMode', eventStatus: 'https://schema.org/EventScheduled',
+    location: f.format === 'Онлайн' ? {'@type': 'VirtualLocation', url: f.link || undefined} : f.format === 'Офлайн и онлайн' ? [f.place && {'@type': 'Place', name: f.place, address: f.place}, {'@type': 'VirtualLocation', url: f.streamLink || undefined}].filter(Boolean) : f.place ? {'@type': 'Place', name: f.place, address: f.place} : undefined,
     isAccessibleForFree: !(+f.price > 0) || undefined,
     offers: f.link ? {'@type': 'Offer', url: f.link, price: +f.price > 0 ? String(f.price) : '0', priceCurrency: 'RUB'} : undefined};
   const miss = [!d && 'дата не распознана — startDate заполнить вручную'].filter(Boolean);
-  return {title, description, h1, event: JSON.parse(JSON.stringify(ev)), notes: miss}; };
+  /* закрытое событие по приглашениям — страница не для поиска */
+  const closed = /закрыт\w*\s+(встреч|событи|мероприят|клуб)|по приглашени|только для участников клуба/i.test([f.what, ...((D && D.answers) || []).flatMap(x => x.lines || [])].join(' '));
+  if (closed) miss.push('закрытое событие — страница скрыта от поиска (noindex)');
+  return {title, description, h1, robots: closed ? 'noindex, nofollow' : 'index, follow', event: closed ? null : JSON.parse(JSON.stringify(ev)), notes: miss}; };
 
 G.doExport = async page => {
   const P = G.exportParts(page), files = [];
