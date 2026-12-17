@@ -1162,3 +1162,9 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 .ch .pk-check .lbl:first-child{margin-top:0}
 .pk-ok{margin:0;padding:14px 16px;border-radius:16px;background:var(--acc-soft,#E2F7E5);font-size:14px}
 .pk-flash{outline:2px solid var(--ink);outline-offset:4px;border-radius:12px;transition:outline-color .3s}
+/* поле с кнопкой календаря: дата выбирается и записывается словами */
+.pk-fi{position:relative;display:block}.pk-fi .in{width:100%}
+.pk-fi .pk-cal{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:32px;height:32px}
+.pk-fi:has(.pk-cal) .in{padding-right:40px}
+.pk-dt{position:absolute;right:4px;bottom:0;width:32px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.pk-facts label.bad .in{box-shadow:inset 0 0 0 1px var(--err,#e5484d)}
