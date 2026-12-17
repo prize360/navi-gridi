@@ -698,7 +698,7 @@ const island = () => {
   if (A.mode === 'page') {
     const b = A.sel && p.blocks.find(x => x.id === A.sel), slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
     dock.dataset.ndk = '';
-    dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}"><span class="nvd-c"><i>${b ? 'Блок' : 'Страница'}</i>${b ? `<b>${e(roleName(b))}</b>` : `<b>${e(p.name)}</b>`}</span>${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
+    dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}">${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
       if (k === 'ai' && b) return aiRun(b, 'rewrite').catch(err => { if (err.message !== 'cancel') toast('Не получилось: ' + err.message); });
       if (k === 'tpl') return catalog();
@@ -1156,26 +1156,34 @@ const webImage = (file, ratio = '16:9', size = '', kind = '') => new Promise((re
   im.src = url; });
 
 /* правка текста блока со страницы: тот же редактор строк — правка разметки */
-/* текст блока — форма по строкам: заголовок, абзацы, пункты, кнопка. Таблиц, картинок в тексте и деления блока нет: структуру держит код */
-const TLAB = {h1: 'Заголовок', h2: 'Заголовок', h3: 'Подзаголовок', h4: 'Подзаголовок', meta: 'Над заголовком', p: 'Текст', li: 'Пункт', btn: 'Кнопка'};
-const textSheet = b => { const p = A.page, src = lines(b.text), keep = src.filter(l => l.k === 'img').map(l => md(l.k, l.t));
-  let R = src.filter(l => l.k !== 'img' && l.t).map(l => ({k: KIND[l.k] || l.k === 'h4' ? l.k : 'p', t: l.t}));
-  if (!R.length) R = [{k: 'h2', t: ''}, {k: 'p', t: ''}];
-  const auto = x => { x.style.height = 'auto'; x.style.height = x.scrollHeight + 'px'; };
-  const s = sheet('', {cls: 'tall text', onClose: () => { const t = tidy([...R.filter(r => r.t.trim()).map(r => md(r.k, r.t.trim().replace(/\s*\n\s*/g, ' '))), ...keep]);
+/* текст блока — мини-редактор: строки с видом «Заголовок / Текст / Пункт / Кнопка», без таблиц, картинок и деления блока */
+const RTK = [['h2', 'Заголовок'], ['p', 'Текст'], ['li', 'Пункт'], ['btn', 'Кнопка']];
+const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k === 'img').map(l => md(l.k, l.t));
+  const L0 = src.filter(l => l.k !== 'img' && (l.t || l.k !== 'p')), kk = k => k === 'h1' || KIND[k] || k === 'h4' ? k : 'p';
+  const ln = (k, t) => `<div data-k="${kk(k)}">${t ? e(t) : '<br>'}</div>`;
+  let ed = null;
+  const out = () => tidy([...[...ed.children].map(d => md(d.dataset.k || 'p', d.textContent.replace(/\s+/g, ' ').trim())), ...keep]);
+  const s = sheet(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    <div class="sh-b"><div class="rte-k" role="toolbar" aria-label="Вид строки">${RTK.map(([k, n]) => `<button class="chip sm" data-rk="${k}">${n}</button>`).join('')}</div>
+      <div class="rte" contenteditable="true" spellcheck="true">${(L0.length ? L0 : [{k: 'p', t: ''}]).map(l => ln(l.k, l.t)).join('')}</div>
+      <p class="hint">Кнопка — «Текст | ссылка».</p></div>`,
+    {cls: 'tall text', onClose: () => { document.removeEventListener('selectionchange', mark); const t = out();
       if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; if (!b.tplLock) repick(b); save(); }
       canvas(); select(b.id); }});
-  const row = (r, i) => { const last = r.k === 'li' && (R[i + 1] || {}).k !== 'li';
-    const field = r.k === 'btn' ? (() => { const [t, u = ''] = r.t.split(/\s+\|\s+/); return `<div class="tf-btn"><input class="in" data-bt="${i}" value="${e(t)}" placeholder="Текст кнопки"><input class="in" data-bu="${i}" value="${e(u)}" placeholder="Ссылка: https://… или #cta"></div>`; })()
-      : `<textarea class="in ta tf-${r.k}" rows="1" data-i="${i}" placeholder="${e(TLAB[r.k] || 'Текст')}">${e(r.t)}</textarea>`;
-    return `<div class="tf-r" data-k="${r.k}"><span class="tf-l">${TLAB[r.k] || 'Текст'}</span><div class="tf-f">${field}${r.k === 'li' || r.k === 'p' ? `<button class="ib tf-x" data-rm="${i}" aria-label="Убрать строку">${I.x}</button>` : ''}</div></div>${last ? `<button class="chip tf-add" data-add="${i}">${I.plus} Пункт</button>` : ''}`; };
-  const draw = () => { s.set(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-    <div class="sh-b"><div class="tf">${R.map(row).join('')}</div></div>`);
-    s.$$('[data-i]').forEach(x => { auto(x); x.oninput = () => { R[+x.dataset.i].t = x.value; auto(x); }; });
-    s.$$('[data-bt],[data-bu]').forEach(x => x.oninput = () => { const i = +(x.dataset.bt || x.dataset.bu), t = s.$(`[data-bt="${i}"]`).value.trim(), u = s.$(`[data-bu="${i}"]`).value.trim(); R[i].t = u ? `${t} | ${u}` : t; });
-    s.$$('[data-rm]').forEach(x => x.onclick = () => { R.splice(+x.dataset.rm, 1); draw(); });
-    s.$$('[data-add]').forEach(x => x.onclick = () => { const i = +x.dataset.add + 1; R.splice(i, 0, {k: 'li', t: ''}); draw(); const n = s.$(`[data-i="${i}"]`); if (n) n.focus(); }); };
-  draw(); setTimeout(() => { const f = s.$('textarea'); if (f) f.focus(); }, 120); };
+  ed = s.$('.rte');
+  const cur = () => { const n = getSelection().anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); const d = el && el.closest && el.closest('.rte > div'); return d && ed.contains(d) ? d : null; };
+  /* строки — только прямые div: голый текст и вложенные блоки после вставки или Enter выравниваем */
+  const norm = () => { [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) { const d = document.createElement('div'); d.dataset.k = 'p'; n.replaceWith(d); d.appendChild(n); } else if (n.nodeType === 1 && n.tagName !== 'DIV') { const d = document.createElement('div'); d.dataset.k = 'p'; d.textContent = n.textContent; n.replaceWith(d); } });
+    [...ed.children].forEach(d => { if (!d.dataset.k) d.dataset.k = 'p'; if (d.children.length && [...d.children].some(c => c.tagName === 'DIV')) d.textContent = d.textContent; }); if (!ed.children.length) ed.innerHTML = ln('p', ''); };
+  const mark = () => { const d = cur(); s.$$('[data-rk]').forEach(x => x.classList.toggle('on', !!d && (d.dataset.k === x.dataset.rk || (x.dataset.rk === 'h2' && /^h/.test(d.dataset.k))))); };
+  s.$$('[data-rk]').forEach(x => { x.onpointerdown = ev => ev.preventDefault(); x.onclick = () => { const d = cur() || ed.lastElementChild; if (!d) return; d.dataset.k = x.dataset.rk; mark(); }; });
+  ed.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || ev.shiftKey) return; const d = cur(), k = d && d.dataset.k;
+    if (k === 'li' && !d.textContent.trim()) { ev.preventDefault(); d.dataset.k = 'p'; mark(); return; }
+    setTimeout(() => { norm(); const n = cur(); if (n && n !== d && k && k !== 'li') n.dataset.k = 'p'; mark(); }, 0); });
+  ed.addEventListener('paste', ev => { ev.preventDefault(); const t = (ev.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); setTimeout(norm, 0); });
+  ed.addEventListener('input', () => setTimeout(norm, 0));
+  document.addEventListener('selectionchange', mark);
+  setTimeout(() => { ed.focus(); const r = document.createRange(); r.selectNodeContents(ed.lastElementChild); r.collapse(false); const g = getSelection(); g.removeAllRanges(); g.addRange(r); mark(); }, 120); };
 
 /* 3. «Поделиться»: шкала готовности, на чём гость застрянет и в чём сомневается, три способа передать. Технических ошибок автор не видит: шаблоны и лимиты — забота сборки */
 const exportView = () => {

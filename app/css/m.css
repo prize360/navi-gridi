@@ -975,3 +975,12 @@ body.shell #eDock>#eDockMain{max-width:780px}
 .tf-x{flex:none;width:36px;height:44px;color:var(--mute)}
 .tf-add{align-self:flex-start;margin-top:-4px}
 .tf-r[data-k=li]+.tf-r[data-k=li]{margin-top:-6px}
+/* мини-редактор текста блока */
+.rte-k{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.rte-k .chip.on{background:var(--ink);color:#fff}
+.rte{min-height:200px;padding:14px 16px;border-radius:16px;background:var(--bg);outline:none;font:400 16px/1.5 var(--ui);color:var(--ink)}
+.rte:focus{box-shadow:inset 0 0 0 2px var(--line)}
+.rte>div{min-height:1.5em;padding:2px 0}
+.rte>div[data-k^=h]{font-weight:600;font-size:20px;line-height:1.3;margin:4px 0}
+.rte>div[data-k=li]{position:relative;padding-left:20px}.rte>div[data-k=li]::before{content:"";position:absolute;left:6px;top:.8em;width:5px;height:5px;border-radius:50%;background:currentColor}
+.rte>div[data-k=btn]{display:inline-block;min-width:120px;margin:6px 0;padding:8px 16px;border-radius:20px;background:var(--ink);color:#fff;font-weight:500}
+.rte>div[data-k=meta]{font-size:13px;color:var(--ink2)}
