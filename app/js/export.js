@@ -111,6 +111,30 @@ G.EXPORTS = [
   {file: 'wireframe.html', note: 'схема страницы на согласование, печатается в PDF'},
   {file: 'missing-templates.md', note: 'дизайнерам — если каких-то шаблонов не хватило'},
 ];
+/* данные для поиска и нейросетей — кодом из «Главного» и первого экрана, автор их не заполняет:
+   заголовок страницы, описание, разметка события (schema.org Event). Совпадает с тем, что видно на странице */
+const MON = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+const isoDate = when => { const m = String(when || '').toLowerCase().match(/(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?/); if (!m) return '';
+  const mi = MON.findIndex(x => m[2].startsWith(x)); if (mi < 0) return ''; const now = new Date(); let y = +m[3] || now.getFullYear();
+  if (!m[3] && new Date(y, mi, +m[1]) < new Date(now.getFullYear(), now.getMonth(), now.getDate() - 60)) y++;
+  return `${y}-${String(mi + 1).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`; };
+const cutW = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; const c = t.slice(0, n - 1); return c.slice(0, Math.max(c.lastIndexOf(' '), n * .6)).replace(/[,;:—–-]\s*$/, '') + '…'; };
+G.seoOf = page => { const D = page.intake && page.intake.D, f = (D && D.facts) || {}, hero = page.blocks.find(b => b.role === 'hero'), L = hero ? hero.text.split('\n') : [];
+  const h1 = (L.find(l => /^\[h1\]/.test(l)) || '').replace(/^\[h1\]\s*/, '') || f.what || page.name;
+  const sub = L.filter(l => l.trim() && !/^\[(h1|кнопка)\]/.test(l.trim()) && !/^@/.test(l)).slice(-1)[0] || '';
+  const city = f.format === 'Онлайн' ? 'онлайн' : String(f.place || '').split(',')[0].trim();
+  const title = cutW([f.what || h1, [f.when, city].filter(Boolean).join(', ')].filter(Boolean).join(' — '), 60);
+  const description = cutW([sub && !/[.!?…]$/.test(sub.trim()) ? sub.trim() + '.' : sub, [f.when, f.time, f.format === 'Онлайн' ? 'онлайн' : f.place].filter(Boolean).join(', ') + '.'].filter(x => x && x !== '.').join(' '), 160);
+  const d = isoDate(f.when), tm = String(f.time || '').match(/(\d{1,2}):(\d{2})(?:\s*[–—-]\s*(\d{1,2}):(\d{2}))?/), hh = (h, m) => `T${String(h).padStart(2, '0')}:${m}`;
+  const ev = {'@context': 'https://schema.org', '@type': 'Event', name: f.what || h1, description: sub || undefined,
+    startDate: d ? d + (tm ? hh(tm[1], tm[2]) : '') : undefined, endDate: d && tm && tm[3] ? d + hh(tm[3], tm[4]) : undefined,
+    eventAttendanceMode: f.format === 'Онлайн' ? 'https://schema.org/OnlineEventAttendanceMode' : 'https://schema.org/OfflineEventAttendanceMode', eventStatus: 'https://schema.org/EventScheduled',
+    location: f.format === 'Онлайн' ? {'@type': 'VirtualLocation', url: f.link || undefined} : f.place ? {'@type': 'Place', name: f.place, address: f.place} : undefined,
+    isAccessibleForFree: !(+f.price > 0) || undefined,
+    offers: f.link ? {'@type': 'Offer', url: f.link, price: +f.price > 0 ? String(f.price) : '0', priceCurrency: 'RUB'} : undefined};
+  const miss = [!d && 'дата не распознана — startDate заполнить вручную'].filter(Boolean);
+  return {title, description, h1, event: JSON.parse(JSON.stringify(ev)), notes: miss}; };
+
 G.doExport = async page => {
   const P = G.exportParts(page), files = [];
   files.push({path: 'text.md', data: P.text()});
@@ -119,6 +143,7 @@ G.doExport = async page => {
   files.push({path: 'graphics/graphics.md', data: P.graphics()});
   for (const im of P.images()) files.push({path: im.path, data: im.blob});
   files.push({path: 'wireframe.html', data: P.wire()});
+  if (page.intake && page.intake.D) files.push({path: 'seo.json', data: JSON.stringify(G.seoOf(page), null, 2)});
   if (G.missing(page).length) files.push({path: 'missing-templates.md', data: P.missing()});
   if (!window.JSZip) { files.filter(f => typeof f.data === 'string').forEach(f => G.download(`${P.name}-${f.path.replace('/', '-')}`, f.data)); G.ui.toast('Архиватор не загрузился — файлы скачаны по одному'); return; }
   const z = new JSZip(), dir = z.folder(P.name);
