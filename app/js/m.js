@@ -365,9 +365,17 @@ const pkSave = () => { const S = PK; if (!S) return; if (!S.D) { G.ls.set('intak
 /* шкала в шапке экрана ответов: блокер — к замечаниям, иначе к вопросам гостя */
 /* проверка на этапе вопросов — виджет в конце страницы, как строка в «Готово» */
 const chkWidget = (r, id) => { if (!r) return ''; const n = r.blk.length + r.miss.length; return `<button class="xs sc-${r.lv} xs-link chk-w" id="${id}"><b>${e(RLV[r.lv])}${n ? ' · ' + n : ''}</b><small>Открыть проверку</small></button>`; };
-const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = chkWidget(ready(PK.D, null), 'cSc'); pkScoreBind(); };
-const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o) return; o.onclick = () => checkView(ready(PK.D, null), {name: (PK.D.facts && PK.D.facts.what) || 'Новая страница',
-    go: x => { const c = x.q && [...document.querySelectorAll('.pk-ans')].find(el => (el.querySelector('.pk-q') || {}).value === x.q); const t = c || document.querySelector(x.q ? '#pkAsks' : '.pk-notes') || document.querySelector('.pk-notes'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); }}); };
+/* на этапе вопросов проверка открыта сразу — список в конце страницы, клик ведёт к полю или ответу */
+const chkInline = r => { if (!r) return ''; const it = (x, i, k) => `<div class="xr go" data-c${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div></div>`;
+  return `<section class="pk-check" id="cSc">${r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map((x, i) => it(x, i, 'b')).join('')}</div>` : ''}${r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map((x, i) => it(x, i, 'm')).join('')}</div>` : ''}${r.blk.length || r.miss.length ? '' : '<p class="pk-ok">Гостю всего хватает: он поймёт, что это, когда и как попасть.</p>'}</section>`; };
+const pkScoreSync = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; o.outerHTML = chkInline(ready(PK.D, null)); pkScoreBind(); };
+const pkScoreBind = () => { const o = document.getElementById('cSc'); if (!o || !PK || !PK.D) return; const r = ready(PK.D, null);
+  const to = t => { if (!t) return; t.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = t.matches('input,textarea') ? t : t.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); t.classList.add('pk-flash'); setTimeout(() => t.classList.remove('pk-flash'), 1200); };
+  const go = x => { if (x.tag) return to(document.getElementById(x.tag) || document.querySelector('.pk-facts'));
+    const c = x.q && [...document.querySelectorAll('.pk-ans')].find(el => (el.querySelector('.pk-q') || {}).value === x.q);
+    to(c || [...document.querySelectorAll('#pkAsks [data-ask]')].find(el => el.textContent === x.q) || document.getElementById('pkAsks')); };
+  o.querySelectorAll('[data-cb]').forEach(el => { el.onclick = () => go(r.blk[+el.dataset.cb]); el.onkeydown = ev => { if (ev.key === 'Enter') el.onclick(); }; });
+  o.querySelectorAll('[data-cm]').forEach(el => { el.onclick = () => go(r.miss[+el.dataset.cm]); el.onkeydown = ev => { if (ev.key === 'Enter') el.onclick(); }; }); };
 const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 /* ответ модели → к схеме; неизвестный вид — свой вопрос */
 /* цена — число рублей строкой: 0 — бесплатно; пусто — не знаем */
@@ -424,7 +432,6 @@ const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowe
 const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkProblems() : pkProblems().filter(x => x[0] === 'rec' || /запутается/.test(x[1])), asks = pkAsks();
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''} ${S.tried && P.some(x => x[2] === 'f-' + k) ? 'bad' : ''}" id="f-${k}">${label}<input class="in" data-fk="${k}" value="${e(f[k])}" placeholder="Например: ${ph}"></label>`;
   $app.innerHTML = `${H}<main class="ch cr">
-    ${P.length ? `<div class="pk-notes">${P.map(([lv, t, to]) => `<button class="pk-note ${lv}" data-to="${e(to)}"><b>${lv === 'rec' ? 'Гость не увидит' : /запутается/.test(t) ? 'Гость запутается' : 'Гость застрянет'}</b>${e(t)}</button>`).join('')}</div>` : ''}
     <div class="cr-card"><b class="cr-qq">Главное</b><div class="pk-facts">
       ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
       <label>Формат<span class="chips">${['Офлайн', 'Онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
@@ -439,7 +446,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
       <div class="chips">${asks.map((a, i) => `<button class="chip" data-ask="${i}">${e(a.q)}</button>`).join('')}<button class="chip morech" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '+ Ещё вопросы'}</button></div></div>
     <button class="pk-add" id="pkOwn">+ Свой вопрос</button>
     ${D.left.some(x => !x.done) ? `<p class="pk-sub" id="pkLeft">Не вошло</p>${D.left.map((x, i) => x.done ? '' : `<div class="cr-card pk-left"><div class="pk-ah"><b>${x.reason === 'internal' ? 'Внутреннее — не для гостей' : 'Не нашлось, к какому вопросу'}</b><button class="ib" data-lout="${i}" aria-label="Убрать">${I.x}</button></div><p>${e(x.text)}</p>${x.reason === 'internal' ? '' : `<button class="chip" data-lin="${i}">Добавить как ответ</button>`}</div>`).join('')}` : ''}
-    ${chkWidget(ready(D, null), 'cSc')}
+    ${chkInline(ready(D, null))}
     <p class="hint err" id="pkErr"></p></main>
     <div class="dock ch-dock pk-dock"><button class="pill grad" id="pkBuild">Собрать страницу</button></div>`;
   const redraw = () => { pkSave(); chat(); }, focusA = id => setTimeout(() => { const c = document.getElementById('a-' + id); if (c) { c.scrollIntoView({block: 'center', behavior: 'smooth'}); setTimeout(() => c.querySelector('textarea').focus({preventScroll: true}), 300); } }, 30);
