@@ -953,3 +953,14 @@ label.row.pimg{cursor:pointer}
 .nv-pg.pv-mode .nv-div,.nv-pg.pv-mode #eUndo,.nv-pg.pv-mode #eRedo{display:none}
 .hd.nv .nv-share.sc{padding:0 6px 0 16px}
 @media (max-width:480px){.hd.nv .nv-share.sc{font-size:15px;gap:8px;padding:0 4px 0 12px;height:48px}.nv-share.sc::before{content:none}.nv-share.sc .scb{width:36px}.nv-share.sc b{font-size:0;width:40px;padding:0;justify-content:center}.nv-share.sc b::before{content:"↗";font-size:18px}.nv-edit{padding:0 12px;font-size:13px}.nv-pg.pv-mode .ttl{max-width:150px}}
+/* нижняя панель: подпись контекста; у блока плашка тёмная, у страницы светлая */
+.nvd{align-items:center}
+.nvd-c{display:flex;flex-direction:column;justify-content:center;gap:2px;max-width:132px;padding:0 14px 0 10px;margin-right:4px;border-right:1px solid var(--line);flex:none;min-height:46px}
+.nvd-c i{font:500 11px/1 var(--ui);font-style:normal;text-transform:uppercase;letter-spacing:.04em;opacity:.6}
+.nvd-c b{font:600 13px/1.2 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nvd.blk{background:var(--ink);color:#fff}.nvd.blk .nvd-c{border-color:rgba(255,255,255,.18)}
+.nvd.blk button{color:rgba(255,255,255,.72)}.nvd.blk button:hover{background:rgba(255,255,255,.12);color:#fff}.nvd.blk button.ai{color:#fff}
+@media (max-width:700px){.nvd{flex-wrap:wrap;justify-content:center}.nvd-c{flex-basis:100%;max-width:none;flex-direction:row;align-items:baseline;gap:8px;min-height:0;padding:4px 10px 6px;margin:0;border-right:0;border-bottom:1px solid var(--line)}.nvd.blk .nvd-c{border-color:rgba(255,255,255,.18)}}
+.cb .nv-name{cursor:default}.cb .nv-name::after{content:none}
+body.shell #eDock>#eDockMain{max-width:780px}
+@media (max-width:700px){.nvd button{min-width:54px;padding:0 2px;font-size:11px}}

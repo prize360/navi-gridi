@@ -174,7 +174,15 @@ const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r
 const syncScore = () => { const o = document.getElementById('eOut'); if (!o || !A.page) return; o.outerHTML = scoreBtn(ready(A.page.intake && A.page.intake.D, A.page), 'eOut'); document.getElementById('eOut').onclick = exportView; };
 const scoreBtn = (r, id, label = 'Поделиться') => r ? `<button class="nv-share sc sc-${r.lv}" id="${id}" title="${e(r.tip)}">${scoreBar(r)}<span class="sc-t">${RLV[r.lv]}</span>${label ? `<b>${label}</b>` : ''}</button>` : `<button class="nv-share" id="${id}">${label || 'Поделиться'}</button>`;
 const sc = () => G.scenario(A.page.scenario);
-const roleName = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
+const roleName0 = b => { const n = G.roleOf(sc(), b.role).name || b.role; return n.split(':')[0]; };
+/* имя блока для автора — по вопросу гостя, на который блок отвечает (путь гостя), а не по роли шаблона */
+const CJMN = {for_whom: 'Мне ли это?', value: 'Что я получу', program: 'Что будет', speakers: 'Кто выступает', price_includes: 'За что плачу', place_how: 'Как добраться', partners: 'Кто организует', faq: 'Вопросы гостя', next: 'Что ещё полезного'};
+const headOf = b => { const h = String(b.text || '').split('\n').find(l => /^\[h[12]\]/.test(l.trim())); return h ? h.replace(/^\s*\[h[12]\]\s*/, '').trim() : ''; };
+const roleName = b => { const p = A.page, D = p && p.intake && p.intake.D;
+  if (D) { if (b.role === 'hero') return 'Что, когда и где'; if (G.isCta(b)) return 'Как записаться'; if (b.verbatim) return 'Что ещё полезного';
+    const as = (b.aids || []).map(id => D.answers.find(a => a.id === id)).filter(Boolean);
+    if (as.length > 1) return 'Вопросы гостя'; if (as.length === 1) return CJMN[as[0].k] || as[0].q; }
+  const h = headOf(b); return h ? (h.length > 28 ? h.slice(0, 27) + '…' : h) : roleName0(b); };
 /* замечание блока — в его названии рядом с номером и ролью; видно, когда блок выделен */
 const blockNote = () => '';
 const blockNote0 = (b, p, T = A.mode === 'note') => { const R = report(p).rows, pick = l => (l.find(x => x.b === b) || {}).text || '';
@@ -216,7 +224,7 @@ const histGo = d => { const from = d < 0 ? H.past : H.fut, to = d < 0 ? H.fut : 
   A.sel = null; clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); editor(); toast(d < 0 ? 'Отменено' : 'Возвращено'); };
 addEventListener('keydown', ev => { if (A.view !== 'edit' || !(ev.metaKey || ev.ctrlKey) || ev.key.toLowerCase() !== 'z') return;
   const t = ev.target; if (t && (t.isContentEditable || /INPUT|TEXTAREA/.test(t.tagName))) { setTimeout(histMark, 0); return; }
-  ev.preventDefault(); histGo(ev.shiftKey ? 1 : -1); });
+  });
 const save = () => { const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); histMark(); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
 
 /* текст страницы для чата: блоки через границы с ролью; вставка такого текста восстанавливает страницу */
@@ -692,7 +700,7 @@ const editor = () => {
   const title = p.intake && p.intake.D ? `<b>${e(p.name)}</b><small>${e([p.intake.D.facts.when, p.intake.D.facts.state].filter(Boolean).join(' · ') || 'Страница')}</small>` : `<b>${e(p.name)}</b><small>${e(sc().name)}${(n => n ? ' · ' + (n < 1000 ? n + ' знаков' : (n / 1000).toFixed(1).replace('.0', '') + 'k знаков') : '')(G.len(p.blocks.map(x => x.text).join('')))}</small>`;
   $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
     <div class="nv-pg${A.mode === 'prev' ? ' pv-mode' : ''}"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><button class="ttl" id="eTtl" title="Настройки страницы">${title}</button>
-      <i class="nv-div" aria-hidden="true"></i><button class="ib nv-ib" id="eUndo" aria-label="Отменить" title="Отменить · Ctrl+Z" ${H.past.length ? '' : 'disabled'}>${sd('RotateCcw', I.back)}</button><button class="ib nv-ib ${H.fut.length ? '' : 'nv-hide'}" id="eRedo" aria-label="Вернуть" title="Вернуть · Ctrl+Shift+Z" ${H.fut.length ? '' : 'disabled'}>${sd('RotateCw', I.back)}</button></div>
+      </div>
     <span class="grow"></span>
     ${p.blocks.length ? `<button class="pill sm nv-edit ${A.mode === 'prev' ? '' : 'on'}" id="eEdit">${A.mode === 'prev' ? 'Редактировать' : 'Готово'}</button>
     ${scoreBtn(ready(p.intake && p.intake.D, p), 'eOut')}` : `<button class="ib round" id="eTune" aria-label="Настройки страницы">${I.tune}</button>`}</header>
@@ -702,7 +710,7 @@ const editor = () => {
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); fmtSync(); };
   const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
   const ee = $app.querySelector('#eEdit'); if (ee) ee.onclick = () => setMode(A.mode === 'prev' ? 'page' : 'prev');
-  $app.querySelector('#eUndo').onclick = () => histGo(-1); $app.querySelector('#eRedo').onclick = () => histGo(1);
+
   /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
   const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
   if (A.mode === 'prev') { A.sel = null; const pm = $app.querySelector('#eMain'); pm.classList.add('pvhost'); preview(A.page, null, pm); $app.querySelector('#eDockMain').innerHTML = ''; return; }
@@ -736,7 +744,7 @@ const island = () => {
   if (A.mode === 'page') {
     const b = A.sel && p.blocks.find(x => x.id === A.sel), slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
     dock.dataset.ndk = '';
-    dock.innerHTML = `<nav class="nvd" aria-label="${b ? 'Блок' : 'Страница'}">${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
+    dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}"><span class="nvd-c"><i>${b ? 'Блок' : 'Страница'}</i>${b ? `<b>${e(roleName(b))}</b>` : `<b>${e(p.name)}</b>`}</span>${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
       if (k === 'ai') return aiSheet();
       if (k === 'tpl') return catalog();
@@ -1188,7 +1196,7 @@ const blockHTML0 = (b, p, t, bare) => {
 /* 2в. Страница: тот же текст в шаблонах */
 const canvas = () => {
   const p = A.page, main = $app.querySelector('#eMain'), iss = report(p).byBlock;
-  main.innerHTML = `<div class="cv">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}${tipPlate(null, p)}${addChips()}</div>`;
+  main.innerHTML = `<div class="cv">${p.blocks.map((b, i) => `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>${freshPlate(b)}`).join('')}</div>`;
   main.querySelectorAll('.cb').forEach(x => x.onclick = ev => { ev.stopPropagation(); if (A.sel) { unselect(); return; } select(x.dataset.id); });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) unselect(); };
@@ -1312,8 +1320,8 @@ const PROPN = {img: 'Картинки', anim: 'Анимации', color: 'Цве
 const propSheet = (k, scope) => {
   const p = A.page, selB = (A.sel && p.blocks.find(x => x.id === A.sel)) || null; let b = scope === 'page' ? null : selB;
   const s = sheet('', {cls: 'tall'});
-  const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `${p.blocks.indexOf(b) + 1}. ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b">${selB ? `<div class="seg wide" id="pScope"><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}`;
+  const head = () => `<div class="sh-h"><div><h2>${PROPN[k]}</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+    <div class="sh-b">${selB ? `<div class="seg wide" id="pScope" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}`;
   const redraw = () => { A.mode === 'page' ? (canvas(), A.sel && select(A.sel)) : editor(); };
   /* полоса шагов — как в univer.se: дискретные ячейки, выбранная в рамке */
   const strip = (id, items, cur) => `<div class="stp" id="${id}" role="radiogroup">${items.map(([v, c, n]) => `<button role="radio" aria-checked="${v === cur}" aria-label="${e(n)}" title="${e(n)}" data-v="${e(v)}" style="background:${c}"></button>`).join('')}</div>`;
@@ -1487,14 +1495,11 @@ const warnSheet = b => { const p = A.page, i = p.blocks.indexOf(b), note = block
 const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel); island(); $app.querySelectorAll('.nvb').forEach(x => x.remove()); if (!b) return;
   const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const i = p.blocks.indexOf(b);
   const bar = document.createElement('div'); bar.className = 'nvb'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', `Блок ${i + 1}`);
-  bar.innerHTML = [['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['add', sd('Plus', I.plus), 'Добавить ниже'], ['del', sd('Trash', I.trash), 'Удалить блок'], ['more', sd('DotsHorizontal', I.dots), 'Ещё']]
+  bar.innerHTML = [['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['del', sd('Trash', I.trash), 'Удалить блок']]
     .map(([k, ic, n, dis]) => `<button data-a="${k}" aria-label="${n}" title="${n}" ${dis ? 'disabled' : ''}>${ic}</button>`).join('');
   el.appendChild(bar);
   const tag = el.querySelector('.bn'); if (tag) { const cs = getComputedStyle(tag); bar.style.top = cs.top; bar.style.transform = cs.transform === 'none' ? '' : cs.transform; }
-  if (tag) { tag.classList.add('nv-tag'); tag.title = 'Сменить роль'; const nt = tag.querySelector('.bn-n');
-    tag.querySelectorAll('.nv-warn').forEach(x => x.remove());
-    if (nt) tag.insertAdjacentHTML('beforeend', `<i class="nv-warn ${noteLv(b, p) === 'stop' ? 'stop' : ''}" title="${e(nt.textContent)}" role="button" aria-label="Замечание к блоку">!</i>`);
-    tag.onclick = ev => { ev.stopPropagation(); if (ev.target.closest('.nv-warn')) return warnSheet(b); roleSheet(b); }; }
+  if (tag) tag.classList.add('nv-tag', 'nv-name');
   bar.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a) return; ev.stopPropagation(); const k = a.dataset.a;
     if (k === 'more') return blockMenu(b.id);
     if (k === 'del') return delBlock(b);
@@ -1516,8 +1521,8 @@ const aiSheet = () => {
       ['rewrite', 'Свой запрос', 'Напишите, что сделать с текстом страницы: короче, проще, другой тон…'],
       ['fit', 'Уложить в шаблоны', 'Сократит и разложит текст блоков, которые не влезают'], ...own];
   const s = sheet('', {cls: 'tall'});
-  const draw = () => { s.set(`<div class="sh-h"><div><h2>ИИ</h2><p class="sub">${b ? `${p.blocks.indexOf(b) + 1}. ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b">${selB ? `<div class="seg wide" id="aiSc"><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}
+  const draw = () => { s.set(`<div class="sh-h"><div><h2>ИИ</h2><p class="sub">${b ? `Блок · ${e(roleName(b))}` : 'Вся страница'}</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+    <div class="sh-b">${selB ? `<div class="seg wide" id="aiSc" hidden><button data-v="page" class="${b ? '' : 'on'}">Вся страница</button><button data-v="block" class="${b ? 'on' : ''}">${p.blocks.indexOf(selB) + 1}. ${e(roleName(selB))}</button></div>` : ''}
       <div class="list">${list().map(([id, n, d, cls]) => `<button class="row ${cls || ''}" data-p="${e(id)}"><b>${e(n)}</b>${d ? `<small>${e(d)}</small>` : ''}</button>`).join('')}</div>
       <p class="hint">Свои промты — в библиотеке, раздел «Промты».</p></div>`);
     s.$$('#aiSc button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
@@ -1554,17 +1559,17 @@ const catalog = () => {
   const rerank = () => { ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; types = []; ranked.forEach(r => { const t = tplLabel(r.t).type; if (!types.includes(t)) types.push(t); }); };
   rerank();
   /* подходящих нет — открыть категорию текущего шаблона, а не пустой экран */
-  const tab0 = () => ranked.some(r => (r.tier || 0) <= 1) || !b.tpl || !G.tpl(b.tpl) ? 'fit' : tplLabel(G.tpl(b.tpl)).type;
+  const tab0 = () => ranked.some(r => (r.tier || 0) <= 1) ? 'fit' : 'all';
   let tab = tab0();
   /* карточка: превью, название и одна метка; параметры шаблона и что поменять — во всплывающей подсказке */
   const card = r => { const l = tplLabel(r.t), w = why(r), tier = r.tier || 0, bad = tier >= 2, live = G.isLive(r.t);
     const tag = G.TIERS[tier], tip = [l.name, l.sub, tier ? G.TIERS[tier] + (w ? ': ' + w : '') : ''].filter(Boolean).join(' · ');
     return `<button class="tc ${r.t.id === b.tpl ? 'on' : ''} ${bad ? 'dim' : ''}" data-t="${e(r.t.id)}" title="${e(tip)}"><div class="tc-pv">${blockHTML(b, p, r.t, true)}${r.t.id === b.tpl ? `<i class="tc-ok">${I.check}</i>` : ''}</div>
-      <span class="tc-n">${e(l.name)}</span><span class="tc-v ${bad ? 'bad' : ''} ${!tier ? 'ok' : ''}">${e(tag)}</span></button>`; };
-  const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked.filter(r => tplLabel(r.t).type === tab);
+      <span class="tc-n">${e(l.name)}</span></button>`; };
+  const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
   const draw = () => { const L = list();
-    cat.set(`<div class="sh-h"><div><h2>Шаблон · ${i + 1}. ${e(roleName(b))}</h2><p class="sub">${ranked.length} шаблонов${b.tplLock ? ' · выбран вручную' : ''}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Сбросить выбор</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-      <div class="cat-tabs">${[['fit', 'Подходящие', ranked.filter(r => (r.tier || 0) <= 1).length], ...types.map(t => [t, t, ranked.filter(r => tplLabel(r.t).type === t).length])].map(([k, n, c]) => `<button class="chip ${k === tab ? 'on' : ''}" data-tab="${e(k)}">${e(n)} <i>${c}</i></button>`).join('')}</div>
+    cat.set(`<div class="sh-h"><div><h2>Шаблон</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Сбросить выбор</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+      <div class="cat-tabs">${[['fit', 'Подходящие', ranked.filter(r => (r.tier || 0) <= 1).length], ['all', 'Все', ranked.length]].map(([k, n, c]) => `<button class="chip ${k === tab ? 'on' : ''}" data-tab="${e(k)}">${e(n)} <i>${c}</i></button>`).join('')}</div>
       <div class="sh-b">${L.length ? `<div class="tgrid">${L.map(card).join('')}</div>` : !ranked.length ? empty('Шаблонов для этой роли нет', 'Попробуйте другую роль блока или добавьте шаблон в библиотеке.', [['role', 'Сменить роль', true]]) : empty('Подходящих шаблонов нет', 'Поменяйте текст блока или попробуйте другую роль. В категориях выше — все шаблоны и что в них придётся поменять.', [['text', 'Изменить текст', true], ['role', 'Сменить роль']])}</div>`);
     const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Шаблон подобран автоматически'); };
     requestAnimationFrame(() => { if (!cat) return; cat.$$('.tc-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)); }); };
@@ -1609,8 +1614,8 @@ const imageSheet = b => {
   if (!slots.length) { const s0 = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div><div class="sh-b">${empty('В этом шаблоне нет картинок', 'Выберите шаблон с картинкой — она появится здесь.', [['tpl', 'Шаблоны', true]])}</div>`); s0.$('[data-es]').onclick = () => { s0.close(true); catalog(); }; return; }
   const s = sheet(`<div class="sh-h"><h2>Картинки</h2><button class="ib round" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="imgs">${slots.map(o => `<div class="im"><div class="im-pv" style="aspect-ratio:${o.ratio.replace(':', '/')}">${o.data ? `<img src="${o.data}" alt="">` : `<span class="mono">${e(o.ratio)}${o.size ? ' · ' + e(o.size) : ''}</span>`}</div>
-      <div class="im-b"><b>${o.n ? 'Элемент ' + o.n : 'Основная'}</b><small>${e(o.alt || '')}</small>
-      <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label>${kApi && ka(o) && ka(o).api ? `<button class="chip pri" data-gen="${e(o.key)}">${I.ai} Сгенерировать</button>` : ''}<button class="chip" data-krea="${e(o.key)}">Текст для Krea</button>${ka(o) && ka(o).url ? `<a class="chip" href="${e(ka(o).url)}" target="_blank" rel="noopener">Krea</a>` : ''}${o.data ? `<button class="chip" data-rm="${e(o.key)}">Убрать</button>` : ''}${o.kind === 'img' ? `<button class="chip" data-next="${e(o.key)}">Другая картинка</button>` : ''}</div>
+      <div class="im-b">${slots.length > 1 ? `<b>${o.n ? 'Элемент ' + o.n : 'Основная'}</b>` : ''}
+      <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label></div>
       ${o.kind === 'img' ? `<div class="im-lib">${libFor(o).map(x => `<button class="im-th${x.id === o.lib ? ' on' : ''}" data-lib="${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}</div></div>`).join('')}</div></div>`);
   const setLib = (key, id) => { b.images = b.images || {}; b.images[key] = {lib: id}; save(); redrawBlock(b); s.close(true); imageSheet(b); };
   s.$$('[data-lib]').forEach(x => x.onclick = () => { const [k, id] = x.dataset.lib.split('|'); setLib(k, id); });
