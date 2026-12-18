@@ -205,6 +205,8 @@ G.score = (b, t, page) => {
       if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 3, 'пустой текст у элементов');
       /* нумерованные шаги — только у программы и «как это работает»: польза или для кого — не последовательность */
       if (G.typeOf(t) === 'Шаги' && b.role && !['program', 'how', 'block'].includes(b.role) && !hasMarkF(t)) pen('design', 15, 'это не шаги');
+      /* программа в «Цифрах» — только если в заголовках пунктов чистые числа («8», «3 200», «95%»); «День 1», «15 апреля» — это шаги */
+      if (b.role === 'program' && t.items.fields.some(f => f.role === 'num') && !s.items.every(i => /^[\d\s.,%+×x]{1,8}$/.test((i.title || '').trim()))) pen('design', 25, 'программа — не показатели');
       /* время и даты — не цифры: «9:00 — Сбор» в шаблоне «Цифры» читается как показатель */
       if (its.length > 1 && t.items.fields.some(f => f.role === 'num') && !hasMarkF(t) && s.items.every(i => G.isMark(i.title || '') || /^\d{1,2}[:.]\d{2}/.test(i.title || i.text || ''))) pen('design', 25, 'время и даты — не показатели');
       /* даты и время в начале пунктов — место им в метке шаблона, а не в заголовке рядом с номером */
