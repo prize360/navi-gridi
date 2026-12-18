@@ -1182,3 +1182,22 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 /* проверка: «Изменить ответы» и «Проверить ещё раз» всегда внизу */
 .ex-dock{display:flex;gap:8px;justify-content:center}.ex-dock>.pill{pointer-events:auto;flex:1;max-width:260px}
 .pv.ex:has(.ex-dock) .ex-b{padding-bottom:120px}
+/* полоса блока: карандаш при наведении; выбран — ✕ и правки слева, порядок и ⋯ справа. Над блоком, не на контенте */
+.bbar{position:fixed;z-index:calc(var(--z-dock) + 1);display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.bbar>*{pointer-events:auto}
+.bbar .bb-ed{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);animation:sbIn .14s var(--ease)}
+.bbar .bb-ed svg{width:20px;height:20px}
+.bbar .bb-l,.bbar .bb-r{display:flex;gap:2px;padding:4px;background:var(--card);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.14);animation:sbIn .14s var(--ease)}
+.bbar .bb-l button,.bbar .bb-r button{height:36px;min-width:36px;padding:0 10px;border-radius:12px;display:flex;align-items:center;gap:6px;color:var(--ink2);font:500 13px/1 var(--font,inherit);white-space:nowrap}
+.bbar .bb-l button:hover,.bbar .bb-r button:hover{background:var(--bg);color:var(--ink)}
+.bbar .bb-r button{padding:0;justify-content:center}.bbar button:disabled{opacity:.28}
+.bbar svg{width:20px;height:20px;flex:none}
+.bbar .bb-x{background:var(--ink)!important;color:#fff!important;padding:0!important;width:36px;justify-content:center}
+@media (max-width:720px){.bbar .bb-l button span{display:none}.bbar .bb-l button{padding:0;width:36px;justify-content:center}}
+.bb-menu{position:fixed;z-index:calc(var(--z-dock) + 2);min-width:190px;padding:6px;background:var(--card);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.18);display:flex;flex-direction:column;animation:sbIn .12s var(--ease)}
+.bb-menu button{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:10px;font:500 14px/1 var(--font,inherit);color:var(--ink);text-align:left}
+.bb-menu button:hover{background:var(--bg)}.bb-menu button.danger{color:var(--err,#e5484d)}.bb-menu svg{width:18px;height:18px}
+.utoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:999;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:var(--ink);color:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-size:14px}
+.utoast .pill{background:#fff;color:var(--ink)}
+.bbar[hidden]{display:none}
+.cvp .cb>.bn{display:none!important} /* имя и номер блока не нужны: панель над блоком */

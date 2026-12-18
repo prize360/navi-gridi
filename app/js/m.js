@@ -167,7 +167,8 @@ const textChecks = p => { const out = [], D = p.intake && p.intake.D, f = (D && 
   p.blocks.forEach(b => { const m = String(b.text || '').match(URGENT); if (m) out.push({bid: b.id, text: `Гость может не поверить «${m[1]}» — оставьте, только если это правда на день публикации`, code: 1}); });
   return out; };
 const pkRead = p => (p.intake && p.intake.read) || {fixed: [], need: []};
-const manualB = (p, b) => { const bt = p.intake && p.intake.built; return !!(bt && bt[b.id] !== undefined && bt[b.id] !== b.text); };
+const manualB = () => false; /* правки руками больше не охраняются: всё можно вернуть кнопкой «Вернуть» */
+const manualB0 = (p, b) => { const bt = p.intake && p.intake.built; return !!(bt && bt[b.id] !== undefined && bt[b.id] !== b.text); };
 const readFix = (p, x) => { const b = p.blocks.find(y => y.id === x.bid); if (!b) return false; const L = b.text.split('\n'), i = L.findIndex(l => l.trim() === x.wasLine.trim()); if (i < 0) return false; L[i] = x.nowLine; b.text = L.join('\n'); return true; };
 const guestRead = async (p, {quiet} = {}) => { const st = G.llmSettings(); if (!(st.mode === 'api' && st.key) || !p.intake || !p.intake.D) return null;
   const g = window.GUIDE_RULES || {}, rules = GUEST_RULES.map(id => (g.rules || []).find(r => r.id === id)).filter(Boolean).map(r => r.short || r.text);
@@ -690,11 +691,8 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const sigOf = b => JSON.stringify((b.aids || []).map(id => (D.answers.find(a => a.id === id) || {}).lines || []));
   const old = S.page ? await G.store.get(S.page) : null, oi = old && old.intake; let fresh = 0;
   if (old && old.blocks && old.blocks.length) { p.created = old.created || p.created; p.look = old.look || p.look; if (old.seed) { p.seed = old.seed; G.autoPick(p); } const keyOf = x => x.role === 'hero' || x.role === 'cta' ? x.role : JSON.stringify(x.aids || []);
-    p.blocks = p.blocks.map(nb => { const ob = old.blocks.find(x => keyOf(x) === keyOf(nb)); if (!ob) return nb;
-      if (ob.look) nb.look = ob.look; if (ob.images) nb.images = ob.images; if (ob.tplLock) { nb.tpl = ob.tpl; nb.tplLock = true; }
-      const manual = oi && oi.built && oi.built[ob.id] !== undefined && oi.built[ob.id] !== ob.text && nb.role !== 'hero' && nb.role !== 'cta';
-      if (!manual) return nb; const k = {...nb, text: ob.text, tpl: ob.tpl, tplLock: ob.tplLock, values: ob.values, _gen: nb.text};
-      if ((oi.sig || {})[ob.id] !== sigOf(nb)) { k.fresh = nb.text; fresh++; } return k; }); }
+    /* решено: пересборка из ответов собирает блоки с нуля — ручные правки блоков не переносятся (вернуть исходное проще, чем помнить правки) */
+    void keyOf; void sigOf; void oi; }
   if (fresh) note = (note ? note + '. ' : '') + `Ответы изменились в ${G.num(fresh, 'блоке', 'блоках', 'блоках')}, которые вы правили руками — решите, обновлять ли их`;
   { const st0 = G.llmSettings(); if (st0.mode === 'api' && st0.key) { S.wait = 'Читаю страницу глазами гостя'; chat(); const keep = p.intake.built; p.intake.built = Object.fromEntries(p.blocks.map(b => [b.id, b._gen !== undefined ? b._gen : b.text]));
     const r0 = await guestRead(p, {quiet: true}); if (PK !== S) return; p.intake.built = keep; if (r0 && r0.fixed.length) note = (note ? note + '. ' : '') + `Гриди поправила ${G.num(r0.fixed.length, 'место', 'места', 'мест')} — видно в «Проверке»`; } }
@@ -904,7 +902,7 @@ const editor = () => {
     <div class="seg nv-mode ic" role="radiogroup" aria-label="Устройство">${DEVS.map(([w, n, ic]) => `<button role="radio" data-dev="${w}" class="${devW() === w ? 'on' : ''}" aria-checked="${devW() === w}" title="${n}" aria-label="${n}">${ic}</button>`).join('')}</div>
     <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
     <span class="nv-grp"><button class="nv-share" id="eOut">Готово</button></span></header>
-    <main id="eMain"></main><button class="gear" id="eGear" hidden aria-label="Настроить блок" title="Настроить блок">${sd('Settings', I.tune)}</button><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
+    <main id="eMain"></main><div class="bbar" id="eGear" hidden role="toolbar" aria-label="Блок"></div><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
   $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
   $app.querySelector('#eTtl').onclick = () => { if (A.sel) unselect(); pageSettings(); };
   $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
@@ -940,6 +938,7 @@ const island = () => {
   if (A.mode === 'page') {
     const b = A.sel && p.blocks.find(x => x.id === A.sel), slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
     dock.dataset.ndk = '';
+    dock.innerHTML = ''; return; /* панель блока — над блоком (gearAt), нижней панели больше нет */
     if (!b) { dock.innerHTML = ''; return; }
     dock.innerHTML = `<nav class="nvd ${b ? 'blk' : 'pg'}" aria-label="${b ? 'Блок' : 'Страница'}">${(b ? DOCK_B : DOCK_P).map(([k, n, ic]) => `<button data-d="${k}" class="${k === 'ai' ? 'ai' : ''}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</nav>`;
     dock.onclick = ev => { const x = ev.target.closest('[data-d]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.d;
@@ -1112,7 +1111,8 @@ const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
   const p = A.page, main = $app.querySelector('#eMain');
   if (!A.seen || A.seen.page !== p.id) A.seen = Object.assign(new Set(), {page: p.id});
   main.innerHTML = sheetHTML(p, false); fitCv(main); GOFF = guestOn(main, p, A.seen);
-  main.querySelectorAll('.cb').forEach(x => { x.onmouseenter = () => gearAt(x);
+  main.querySelectorAll('.cb').forEach(x => { x.onmouseenter = () => { if (!A.sel) gearAt(x); };
+    x.ondblclick = ev => { ev.preventDefault(); const b = p.blocks.find(y => y.id === x.dataset.id); if (!b) return; if (A.sel !== b.id) select(b.id, true); textSheet(b); };
     x.onclick = ev => { if (ev.target.closest('.nvb,.bn,.tips')) return; if (A.sel) { ev.stopPropagation(); if (A.sel !== x.dataset.id) { closeDk(); select(x.dataset.id); } return; } gearAt(x); }; });
   /* клик мимо блока снимает выбор */
   main.onclick = ev => { if (A.sel && !ev.target.closest('.cb,.add,.sel-float')) { closeDk(); unselect(); } };
@@ -1120,20 +1120,56 @@ const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
 };
 let gearB = null;
 /* у выбранного блока на месте шестерёнки — крестик: выйти из настройки блока */
+/* блок: при наведении — карандаш над левым верхним углом; нажали — блок выбран, вместо карандаша полоса над блоком:
+   слева ✕ и что править (Текст, Макет, Картинки, Цвет, Анимации), справа ↑ ↓ ⋯. Полоса едет за блоком, выбор снимается только крестиком, Esc или кликом мимо */
+const BBAR_L = [['text', 'Текст', () => sd('Text', I.note)], ['tpl', 'Макет', () => sd('CardstackHoriz', I.grid)], ['img', 'Картинки', () => sd('PictureCopy', I.img)], ['color', 'Цвет', () => sd('Palette', I.star)], ['anim', 'Анимации', () => sd('PlayCircle', I.eye)]];
+let barFor = '';
 const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
   if (A.sel) el = M && M.querySelector(`.cb[data-id="${A.sel}"]`);
-  const x = !!A.sel; if (g.classList.contains('x') !== x) { g.classList.toggle('x', x); g.innerHTML = x ? I.x : sd('Settings', I.tune); g.title = x ? 'Закончить настройку блока' : 'Настроить блок'; g.setAttribute('aria-label', g.title); }
-  if (!el || !cvp) { g.hidden = true; gearB = null; return; } gearB = el.dataset.id;
-  const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 8;
-  if (r.bottom < hd + 40 || r.top > innerHeight) { g.hidden = true; return; }
-  const out = cv.left >= 60; g.classList.toggle('in', !out);
-  g.style.left = (out ? cv.left - 52 : cv.left + 12) + 'px'; g.style.top = Math.max(hd, Math.min(r.top + 12, r.bottom - 52)) + 'px'; g.hidden = false; };
+  if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; return; } gearB = el.dataset.id;
+  const p = A.page, b = p.blocks.find(x => x.id === gearB), i = p.blocks.indexOf(b), key = (A.sel ? 'S' : 'H') + gearB + ':' + i + ':' + p.blocks.length;
+  if (barFor !== key) { barFor = key;
+    if (!A.sel) g.innerHTML = `<button class="bb-ed" data-a="edit" aria-label="Изменить блок" title="Изменить блок">${sd('Edit', I.tune)}</button>`;
+    else { const slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
+      g.innerHTML = `<div class="bb-l"><button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>${BBAR_L.filter(([k]) => k !== 'img' || slots).map(([k, n, ic]) => `<button data-a="${k}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</div>
+        <div class="bb-r"><button data-a="up" aria-label="Выше" title="Выше" ${i ? '' : 'disabled'}>${sd('ArrowUp', I.up)}</button><button data-a="down" aria-label="Ниже" title="Ниже" ${i >= p.blocks.length - 1 ? 'disabled' : ''}>${sd('ArrowDown', I.down)}</button><button data-a="more" aria-label="Ещё" title="Ещё">${sd('DotsHorizontal', '⋯')}</button></div>`; } }
+  g.classList.toggle('on', !!A.sel);
+  const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 6;
+  if (!A.sel && (r.bottom < hd + 40 || r.top > innerHeight)) { g.hidden = true; return; }
+  const left = Math.max(cv.left, r.left) + 8, w = Math.min(cv.right, r.right) - 8 - left;
+  /* над блоком, наполовину на его верхнем крае; блок выше экрана — полоса прилипает к шапке, пока блок виден, и остаётся там, когда он ушёл */
+  const top = A.sel ? Math.max(hd, Math.min(r.top - 20, Math.max(hd, r.bottom - 52))) : Math.max(hd, r.top - 20);
+  g.style.left = left + 'px'; g.style.top = top + 'px'; g.style.width = A.sel ? w + 'px' : ''; g.hidden = false; };
+const blockAct = (k, b) => { const p = A.page, i = p.blocks.indexOf(b); if (!b) return;
+  if (k === 'x') { closeDk(); unselect(); return; }
+  if (k === 'text') return textSheet(b);
+  if (k === 'tpl') return catalog();
+  if (k === 'img') return propSheet('img', 'block');
+  if (k === 'color' || k === 'anim') return propSheet(k, 'block');
+  if (k === 'up' || k === 'down') { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`), y0 = el ? el.getBoundingClientRect().top : 0, j = i + (k === 'up' ? -1 : 1); if (j < 0 || j >= p.blocks.length) return;
+    p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas(); const el1 = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0; select(b.id, true); return; }
+  if (k === 'more') return moreMenu(b); };
+/* ⋯: редкое и необратимое — на шаг глубже */
+const moreMenu = b => { const g = document.getElementById('eGear'), bt = g && g.querySelector('[data-a="more"]'); if (!bt) return; let m = document.getElementById('eMore'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'eMore'; m.className = 'bb-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<button data-m="dup" role="menuitem">${sd('Copy', '')}<span>Дублировать</span></button>${blockOrig(b) ? `<button data-m="back" role="menuitem">${sd('ArrowBack', '')}<span>Вернуть блок</span></button>` : ''}<button data-m="del" role="menuitem" class="danger">${sd('Trash', I.trash)}<span>Удалить</span></button>`;
+  document.body.appendChild(m); const r = bt.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
+  const off = ev => { if (!m.contains(ev.target) && ev.target !== bt && !bt.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }; document.addEventListener('pointerdown', off, true);
+  m.onclick = ev => { const x = ev.target.closest('[data-m]'); if (!x) return; m.remove(); document.removeEventListener('pointerdown', off, true); const p = A.page, i = p.blocks.indexOf(b);
+    if (x.dataset.m === 'dup') { const c = JSON.parse(JSON.stringify(b)); c.id = G.uid ? G.uid() : 'b' + Math.random().toString(36).slice(2, 10); p.blocks.splice(i + 1, 0, c); save(); canvas(); select(c.id); toast('Блок продублирован'); }
+    if (x.dataset.m === 'back') resetBlock(b);
+    if (x.dataset.m === 'del') { closeDk(); unselect(); p.blocks.splice(i, 1); save(); canvas(); undoToast('Блок удалён', () => { p.blocks.splice(i, 0, b); save(); canvas(); select(b.id); }); } }; };
+/* удаление — единственное, что нельзя «Вернуть» у блока: несколько секунд кнопка «Вернуть» в уведомлении */
+const undoToast = (text, undo) => { document.querySelectorAll('.utoast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'utoast'; t.setAttribute('role', 'status');
+  t.innerHTML = `<span>${e(text)}</span><button class="pill sm">Вернуть</button>`; document.body.appendChild(t); const tm = setTimeout(() => t.remove(), 7000);
+  t.querySelector('button').onclick = () => { clearTimeout(tm); t.remove(); undo(); }; };
 const bindGear = () => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'); if (!g || !M) return;
-  g.onclick = ev => { ev.stopPropagation(); if (A.sel) { closeDk(); unselect(); return; } const id = gearB; if (!id) return; select(id); };
-  /* выбранный блок ушёл за экран, окно настройки не открыто — выбор снимается сам */
-  M.addEventListener('scroll', () => { if (A.sel && !document.querySelector('.sh-wrap.dkw')) { const el = M.querySelector(`.cb[data-id="${A.sel}"]`), hd = 80;
-      if (el) { const r = el.getBoundingClientRect(); if (r.bottom < hd || r.top > innerHeight) { unselect(); return; } } }
-    if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true}); };
+  g.onclick = ev => { const x = ev.target.closest('[data-a]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.a;
+    if (k === 'edit') { const id = gearB; if (id) select(id); return; }
+    const b = A.page.blocks.find(y => y.id === A.sel); if (b) blockAct(k, b); };
+  /* выбор при прокрутке не снимается: полоса едет за блоком */
+  M.addEventListener('scroll', () => { const em = document.getElementById('eMore'); if (em) em.remove(); if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true});
+  if (!window.__bbEsc) { window.__bbEsc = 1; document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && A.sel && !document.querySelector('.sh-wrap')) { unselect(); } }); } };
 /* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
 const guestOn = (M, p, seen = new Set()) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
@@ -1286,13 +1322,13 @@ const propSheet = (k, scope, host) => {
       const cur = g => b ? own[g] || 'auto' : own[g] && own[g] !== 'auto' ? own[g] : PAGE_ANIM[g];
       body = AG.map(([g, n, list]) => `<p class="lbl">${n}${b && cur(g) === 'auto' ? ` · сейчас: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.filter(([v]) => b || v !== 'auto').map(([v, t]) => `<button class="${cur(g) === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
         + `<p class="hint">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки оживают при наведении.</p>
-        <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Сбросить</button></div>`; }
+        <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Вернуть</button></div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       body = `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}
         <p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}
         ${b ? '' : `<p class="lbl">Чередование</p><div class="opts" id="cRh">${RHY.map(([v, t]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`}
         <p class="hint">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
-        <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Сбросить</button>` : '<button class="pill sm" id="cAll">Сбросить</button>'}</div>`; }
+        <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Вернуть</button>` : '<button class="pill sm" id="cAll">Вернуть</button>'}</div>`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
@@ -1331,7 +1367,7 @@ const propSheet = (k, scope, host) => {
 /* как в выгрузке: ошибки и правила Нави — красные, лимиты текста — оранжевые */
 
 /* бар на блоке (Шаблоны): ↑ ↓ ＋ ⋯; тип и замечание — в плашке блока слева */
-const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel); island(); $app.querySelectorAll('.nvb').forEach(x => x.remove()); if (!b) return;
+const blkBar = () => { const p = A.page, b = p.blocks.find(x => x.id === A.sel); island(); $app.querySelectorAll('.nvb').forEach(x => x.remove()); barFor = ''; gearAt(); if (b || !b) return;
   const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const i = p.blocks.indexOf(b);
   const bar = document.createElement('div'); bar.className = 'nvb'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', `Блок ${i + 1}`);
   bar.innerHTML = [['up', sd('ArrowUp', I.up), 'Выше', !i], ['down', sd('ArrowDown', I.down), 'Ниже', i >= p.blocks.length - 1], ['del', sd('Trash', I.trash), 'Удалить блок']]
@@ -1362,6 +1398,11 @@ const aiRun = async (b, id) => { const p = A.page, P = G.prompt(id);
 /* роли для выбора: сначала роли сценария, потом общие роли того же вида страницы */
 /* роль — что это за часть страницы. Сначала роли сценария, остальные общие — свёрнуты в «Другие» */
 /* каталог шаблонов: категории по типу, сначала подходящие, у каждого — почему не подходит */
+/* выбрали макет руками — текст подгоняется под его поля и лимиты (модель; без модели — раскладывает код). Даты, числа, ссылки модель не трогает */
+let fitT = null;
+const fitToTpl = b => { clearTimeout(fitT); fitT = setTimeout(async () => { const p = A.page, t = G.tpl(b.tpl), st = G.llmSettings(); if (!t || !(st.mode === 'api' && st.key)) return;
+  const v = G.values(b, p), lost = G.leftovers(b, G.tplFor(b, t), v || {}), over = (G.overflow ? G.overflow(b, p) : []).length; if (!lost.length && !over) return;
+  try { const n = await G.runAdapt(p, 'fit', [b.id]); if (n) { b.tpl = t.id; b.tplLock = true; b.values = null; save(); redrawBlock(b); toast('Текст подогнан под макет'); } } catch (err) { if (err.message !== 'cancel') toast('Не получилось подогнать текст: ' + err.message); } }, 700); };
 const catalog = () => {
   const p = A.page, b = p.blocks.find(x => x.id === A.sel); if (!b) return;
   const i = p.blocks.indexOf(b); let ranked = [], types = [];
@@ -1377,9 +1418,9 @@ const catalog = () => {
       <span class="tc-n">${e(l.name)}</span></button>`; };
   const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
   const draw = () => { const L = list();
-    cat.set(`<div class="sh-h"><div><h2>Шаблон</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Сбросить выбор</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    cat.set(`<div class="sh-h"><div><h2>Шаблон</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
       <div class="sh-b">${L.length ? `<div class="tgrid">${L.map(card).join('')}</div>` : !ranked.length ? empty('Шаблонов для этой роли нет', 'Попробуйте другую роль блока или добавьте шаблон в библиотеке.', [['role', 'Сменить роль', true]]) : empty('Подходящих шаблонов нет', 'Поменяйте текст блока или попробуйте другую роль. В категориях выше — все шаблоны и что в них придётся поменять.', [['text', 'Изменить текст', true], ['role', 'Сменить роль']])}</div>`);
-    const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Шаблон подобран автоматически'); };
+    const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Макет — как подобрала Гриди'); };
     requestAnimationFrame(() => { if (!cat) return; cat.$$('.tc-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)); }); };
   if (cat) cat.close(true);
   cat = sheet('', {cls: 'full cat', onClose: () => { cat = null; }});
@@ -1388,7 +1429,7 @@ const catalog = () => {
     const tb = ev.target.closest('[data-tab]'), tp = ev.target.closest('[data-t]'), es = ev.target.closest('[data-es]');
     if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') textSheet(b); return; }
     if (tb) { tab = tb.dataset.tab; draw(); cat.$('.sh-b').scrollTop = 0; }
-    if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Сбросить выбор</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
+    if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); fitToTpl(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Вернуть</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
       cat.$$('.tc').forEach(x => { x.classList.toggle('on', x === tp); const o = x.querySelector('.tc-ok'); if (o) o.remove(); });
       tp.querySelector('.tc-pv').insertAdjacentHTML('beforeend', `<i class="tc-ok">${I.check}</i>`); }
   });
@@ -1461,20 +1502,25 @@ const webImage = (file, ratio = '16:9', size = '', kind = '') => new Promise((re
 
 /* правка текста блока со страницы: тот же редактор строк — правка разметки */
 /* текст блока — мини-редактор: строки с видом «Заголовок / Текст / Пункт / Кнопка», без таблиц, картинок и деления блока */
+/* исходник блока — как его собрала Гриди (текст запомнен при сборке). «Вернуть» возвращает к нему */
+const blockOrig = b => { const bt = A.page && A.page.intake && A.page.intake.built; return bt && bt[b.id] !== undefined ? bt[b.id] : ''; };
+const resetBlock = b => { const o = blockOrig(b); if (o) b.text = o; delete b.look; delete b.images; b.tplLock = false; b.values = null; repick(b); save(); canvas(); select(b.id, true); toast('Блок — как собрала Гриди'); };
 const RTK = [['h2', 'Заголовок'], ['p', 'Текст'], ['li', 'Пункт'], ['btn', 'Кнопка']];
 const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k === 'img').map(l => md(l.k, l.t));
   const L0 = src.filter(l => l.k !== 'img' && (l.t || l.k !== 'p')), kk = k => k === 'h1' || KIND[k] || k === 'h4' ? k : 'p';
   const ln = (k, t) => `<div data-k="${kk(k)}">${t ? e(t) : '<br>'}</div>`;
   let ed = null;
   const out = () => tidy([...[...ed.children].map(d => md(d.dataset.k || 'p', d.textContent.replace(/\s+/g, ' ').trim())), ...keep]);
-  const s = sheet(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+  const orig = blockOrig(b); let back = false;
+  const s = sheet(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div>${orig && orig !== b.text ? '<button class="pill sm" id="tBack">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
     <div class="sh-b"><div class="rte-k" role="toolbar" aria-label="Вид строки">${RTK.map(([k, n]) => `<button class="chip sm" data-rk="${k}">${n}</button>`).join('')}</div>
       <div class="rte" contenteditable="true" spellcheck="true">${(L0.length ? L0 : [{k: 'p', t: ''}]).map(l => ln(l.k, l.t)).join('')}</div>
       <p class="hint">Кнопка — «Текст | ссылка».</p></div>`,
-    {cls: 'tall text', onClose: () => { document.removeEventListener('selectionchange', mark); const t = out();
-      if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; if (!b.tplLock) repick(b); save(); }
+    {cls: 'tall text', onClose: () => { document.removeEventListener('selectionchange', mark); const t = back ? orig : out();
+      /* текст поменяли — макет подбирается заново: макет всегда из текста */
+      if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; b.tplLock = false; repick(b); save(); }
       canvas(); select(b.id); }});
-  ed = s.$('.rte');
+  ed = s.$('.rte'); { const tb = s.$('#tBack'); if (tb) tb.onclick = () => { back = true; s.close(); toast('Текст блока — как собрала Гриди'); }; }
   const cur = () => { const n = getSelection().anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); const d = el && el.closest && el.closest('.rte > div'); return d && ed.contains(d) ? d : null; };
   /* строки — только прямые div: голый текст и вложенные блоки после вставки или Enter выравниваем */
   const norm = () => { [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) { const d = document.createElement('div'); d.dataset.k = 'p'; n.replaceWith(d); d.appendChild(n); } else if (n.nodeType === 1 && n.tagName !== 'DIV') { const d = document.createElement('div'); d.dataset.k = 'p'; d.textContent = n.textContent; n.replaceWith(d); } });
