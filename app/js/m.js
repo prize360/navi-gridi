@@ -178,8 +178,12 @@ const guestRead = async (p, {quiet} = {}) => { const st = G.llmSettings(); if (!
   const R0 = {at: Date.now(), fixed: [], need: []}, digits = t => (String(t).match(/\d+/g) || []).join(','), links = t => (String(t).match(/https?:\/\/\S+|#\w+/g) || []).join(',');
   (Array.isArray(j.fixes) ? j.fixes : []).slice(0, 6).forEach(x => { const b = x && p.blocks.find(y => y.id === x.id); if (!b) return; const was = String(x.was || '').trim(), now = String(x.now || '').trim(), why = String(x.why || '').trim().slice(0, 80);
     if (!was || !now || was === now) return; let wasLine, nowLine;
-    if (x.field === 'button') { const bt = btnsOf(b).find(y => y.label === was.replace(/^«|»$/g, '')); if (!bt || !btnOk(now)) return; wasLine = bt.line; nowLine = `[кнопка] ${now}${bt.href ? ' | ' + bt.href : ''}`; }
-    else { wasLine = b.text.split('\n').find(l => l.trim() === was || l.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').trim() === was); if (!wasLine || /^\s*\[кнопка\]/i.test(wasLine)) return;
+    /* главная кнопка — из «Главного» (действие гостя выбирает автор), блок регистрации и строка фактов собираются кодом: модель их не трогает.
+       Кнопку баннера правит только если та не по словарю («Подробнее», «ОК») */
+    const mainActs = (A0 => [A0.act, A0.act2].filter(Boolean))(pkAct(p.intake.D.facts));
+    if (b.role === 'cta') return;
+    if (x.field === 'button') { const bt = btnsOf(b).find(y => y.label === was.replace(/^«|»$/g, '')); if (!bt || !btnOk(now) || btnOk(bt.label) || mainActs.includes(bt.label)) return; wasLine = bt.line; nowLine = `[кнопка] ${now}${bt.href ? ' | ' + bt.href : ''}`; }
+    else { wasLine = b.text.split('\n').find(l => l.trim() === was || l.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').trim() === was); if (!wasLine || /^\s*\[кнопка\]/i.test(wasLine) || (b.role === 'hero' && !/^\s*\[h1\]/.test(wasLine))) return;
       const pre = (wasLine.match(/^\s*(\[[^\]]+\]\s*|-\s*)/) || [''])[0]; nowLine = pre + now.replace(/^\s*(\[[^\]]+\]|-)\s*/, '');
       if (digits(wasLine) !== digits(nowLine) || links(wasLine) !== links(nowLine) || nowLine.length > wasLine.length * 1.6 + 20) return; }
     const f = {bid: b.id, wasLine, nowLine, why, kind: x.field === 'button' ? 'button' : 'line'};
@@ -192,8 +196,12 @@ const RMISS = {for_whom: 'Гость не поймёт, ему ли это', val
 const RLV = {stuck: 'Гость застрянет', doubt: 'Гость сомневается', ready: 'Гость готов записаться'};
 const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const blk = p && p.intake && p.intake.built ? guestChecks(p).map(c => ({text: c.text, block: c.block})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2]}));
-  const has = k => D.answers.some(a => a.k === k && pkLines(a).length);
-  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && f.format === 'Онлайн'));
+  /* вопрос закрыт ответом или блоком страницы с подходящей ролью: план мог объединить ответы */
+  const COVER = {for_whom: ['audience', 'about', 'why'], value: ['benefits', 'how', 'about', 'program'], program: ['program'], speakers: ['speakers'], place_how: ['location']};
+  const built = !!(p && p.intake && p.intake.built), read = built && !!pkRead(p).at;
+  const has = k => D.answers.some(a => a.k === k && pkLines(a).length) || (built && p.blocks.some(b => (COVER[k] || []).includes(b.role)));
+  /* после чтения глазами гостя спикеров и дорогу спрашивает модель по смыслу: ярмарке спикеры не нужны */
+  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && (f.format === 'Онлайн' || /запис|следующ/i.test(f.action || ''))) && !(read && (k === 'speakers' || k === 'place_how')));
   const tot = ks.reduce((s, k) => s + RQ[k], 0), got = ks.filter(has).reduce((s, k) => s + RQ[k], 0);
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
   /* кнопки по словарю и замечания чтения глазами гостя — тоже «гость сомневается» */
@@ -424,7 +432,11 @@ const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 const pkPrice = x => { const t = String(x == null ? '' : x).trim(); if (!t) return ''; if (/бесплат|free|^0$/i.test(t)) return '0'; const d = t.replace(/[^\d]/g, ''); return d ? String(+d) : ''; };
 const pkPriceText = v => v === '' ? '' : +v ? (+v).toLocaleString('ru-RU') + ' ₽' : 'Бесплатно';
 const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == null ? '' : x).trim(), K = Object.keys(KSTAGE).concat('faq');
-  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /гибрид|офлайн.*онлайн|онлайн.*офлайн/i.test(f.format) || (str(f.stream) && str(f.place) && !/^https?:/i.test(str(f.place))) ? 'Офлайн и онлайн' : /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) && !/офлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : ''), streamLink: str(f.stream), recLink: str(f.rec)};
+  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /гибрид|офлайн.*онлайн|онлайн.*офлайн/i.test(f.format) || (str(f.stream) && str(f.place) && !/^https?:/i.test(str(f.place))) ? 'Офлайн и онлайн' : /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) && !/офлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: '', streamLink: '', recLink: ''};
+  /* ссылки — только адреса: «билеты на сайте митапа» не ссылка; запись прошедшего события — ссылка главной кнопки */
+  const url = x => { const v = pkLinkFix(str(x)); return v && !pkLinkBad(v) ? v : ''; };
+  facts.link = url(f.link) || url(/^https?:/i.test(str(f.place)) ? f.place : ''); facts.streamLink = url(f.stream); facts.recLink = url(f.rec);
+  if (!facts.link && /запис/i.test(facts.action) && facts.recLink) facts.link = facts.recLink;
   const lines = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(str).filter(Boolean);
   let answers = (Array.isArray(j && j.answers) ? j.answers : []).filter(a => a && (a.q || a.k)).map(a => ({k: K.includes(a.k) ? a.k : 'own', q: str(a.q) || QOF[a.k] || 'Что ещё важно знать?', lines: lines(a.lines), from: a.from === 'draft' ? 'draft' : 'materials', id: pkUid()}));
   if (!answers.some(a => a.k === 'for_whom')) answers.unshift({k: 'for_whom', q: QOF.for_whom, lines: [], from: 'user', id: pkUid()});
@@ -445,7 +457,7 @@ const pkFieldFix = (k, v) => k === 'time' ? pkTimeFix(v) : k === 'link' || k ===
 /* дата словами → день; год не указан — ближайший такой день: прошёл больше 2 месяцев назад — значит, следующий год */
 const pkWhenDay = when => { const m = String(when || '').toLowerCase().match(/(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?/); if (!m) return null; const mi = MON_G.findIndex(x => x.slice(0, 3) === m[2].slice(0, 3)); if (mi < 0) return null;
   const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let d = new Date(+m[3] || now.getFullYear(), mi, +m[1]);
-  if (!m[3] && t0 - d > 61 * 864e5) d = new Date(now.getFullYear() + 1, mi, +m[1]); return {d, t0}; };
+  if (!m[3] && t0 - d > 14 * 864e5) d = new Date(now.getFullYear() + 1, mi, +m[1]); return {d, t0}; };
 const pkPast = when => { const x = pkWhenDay(when); return !!x && x.d < x.t0; };
 const pkCal = (k, f) => k === 'when' ? `<button class="ib pk-cal" type="button" data-cal aria-label="Выбрать дату" title="Выбрать дату">${sd('Calendar', '📅')}</button><input type="date" class="pk-dt" tabindex="-1" aria-hidden="true">` : '';
 const pkBindFields = (root, f, after) => {
@@ -454,7 +466,8 @@ const pkBindFields = (root, f, after) => {
     b.onclick = () => { try { d.showPicker(); } catch (err) { d.focus(); d.click(); } };
     d.onchange = () => { const w = pkDateWords(d.value); if (!w) return; inp.value = w; f.when = w; inp.closest('label').classList.remove('bad'); after(); }; }); };
 const pkIssues = D => { const f = D.facts, L = [];
-  ['what', 'when', 'place', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && f.format === 'Онлайн')) L.push(['err', FSTORY[k], 'f-' + k]); });
+  const away = /запис|трансляц|следующ/i.test(f.action || ''); /* смотреть запись или узнать о следующем — приходить некуда */
+  ['what', 'when', 'place', 'action'].forEach(k => { if (!f[k] && !(k === 'place' && (f.format === 'Онлайн' || away)) && !(k === 'when' && away)) L.push(['err', FSTORY[k], 'f-' + k]); });
   if (/купить/i.test(f.action) && !f.link) L.push(['err', FSTORY.link, 'f-link']);
   if (pkLinkBad(f.link)) L.push(['err', 'Гость не откроет ссылку — проверьте адрес, он начинается с https://', 'f-link']);
   if (pkLinkBad(f.streamLink)) L.push(['err', 'Гость не откроет трансляцию — проверьте адрес, он начинается с https://', 'f-streamLink']);
@@ -462,7 +475,7 @@ const pkIssues = D => { const f = D.facts, L = [];
   if (f.what && !EV_TYPE.test(f.what)) L.push(['rec', 'Гостю будет сложно найти страницу: из названия не ясно, что это за событие — добавьте тип: «Вебинар: …», «Конференция …»', 'f-what']);
   /* дата уже прошла: записаться нельзя */
   if (pkPast(f.when) && !/запис/i.test(f.action || '')) L.push(['err', 'Дата уже прошла — гость не сможет записаться. Проверьте дату или выберите «Смотреть запись»', 'f-when']);
-  D.answers.filter(a => a.k === 'next' && pkLines(a).length && !pkLines(a).some(l => /https?:\/\/|\|\s*\S/.test(l))).forEach(a => L.push(['err', 'Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку', 'a-' + a.id]));
+  D.answers.filter(a => a.k === 'next' && pkLines(a).some(l => /^\s*\[кнопка\]/i.test(l)) && !pkLines(a).some(l => /https?:\/\/|\|\s*\S/.test(l))).forEach(a => L.push(['err', 'Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку', 'a-' + a.id]));
   if (/трансляц|запись/i.test(f.action) && !f.link) L.push(['err', 'Гость не сможет посмотреть трансляцию — нужна ссылка', 'f-link']);
   /* факт противоречит ответу: другая дата в ответах */
   const d0 = (f.when.match(new RegExp(`\\d{1,2}\\s+(${MONTHS})`, 'i')) || [])[0];
@@ -690,8 +703,8 @@ const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.stat
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
-  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = +f.price > 0 ? pkPriceText(f.price) : '', full = st === 'Мест нет' ? 'Мест нет' : '';
-  const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
+  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = +f.price > 0 || f.price === '0' ? pkPriceText(f.price) : '', full = st === 'Мест нет' ? 'Мест нет' : '';
+  const P0 = +f.price > 0 ? pr : '', variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], P0, full], [date, tm, P0, full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.meta) || date;
   /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
   const T0 = pkTitle(f.what, title), sb = [sub, T0.rest, meta && meta.who].find(x => x && x.length <= L0.subtitle) || '';

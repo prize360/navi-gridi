@@ -73,7 +73,7 @@ G.ask = async (label, prompt, {noManual = false} = {}) => {
 
 /* несколько запросов сразу (текст по блокам): только по API, одна полоска «модель думает», ответ каждого — JSON или null.
    Упавший запрос не роняет остальные; одна попытка повтора на каждый. Сколько готово — в подписи */
-G.askMany = async (label, prompts, {tries = 2} = {}) => {
+G.askMany = async (label, prompts, {tries = 3} = {}) => {
   const s = G.llmSettings(); if (!(s.mode === 'api' && s.key)) throw new Error('Нужна модель по API');
   if (G._asking && !(G._askEl && G._askEl.isConnected)) G._asking = false;
   if (G._asking) throw new Error('Модель ещё отвечает на прошлый запрос — дождитесь или отмените его.');
@@ -82,9 +82,13 @@ G.askMany = async (label, prompts, {tries = 2} = {}) => {
   const one = async (prompt, i) => { for (let k = 0; k < tries; k++) {
     const rec = {label: `${label} · ${i + 1}`, prompt, at: new Date(), raw: '', ok: false}; G.log.unshift(rec); G.log = G.log.slice(0, 30);
     try { rec.raw = await G.callModel(s, prompt, {signal: busy.signal}); const j = G.parseJSON(rec.raw); rec.ok = !!j; if (j) return j; }
-    catch (e) { rec.err = e.message; if (e.name === 'AbortError' && !busy.timedOut) throw new Error('cancel'); } }
+    catch (e) { rec.err = e.message; if (e.name === 'AbortError' && !busy.timedOut) throw new Error('cancel');
+      if (/лимит|credit|429|rate/i.test(e.message)) await new Promise(r => setTimeout(r, 2500 * (k + 1))); } }
     return null; };
-  try { return await Promise.all(prompts.map((pr, i) => one(pr, i).then(j => { n++; if (busy.label) busy.label(`${label}: ${n} из ${prompts.length}`); return j; }))); }
+  /* не больше 3 запросов сразу: на ключах с лимитом баланса параллельные запросы упираются в «нет денег» */
+  const out = new Array(prompts.length); let next = 0;
+  const worker = async () => { while (next < prompts.length) { const i = next++; out[i] = await one(prompts[i], i); n++; if (busy.label) busy.label(`${label}: ${n} из ${prompts.length}`); } };
+  try { await Promise.all(Array.from({length: Math.min(3, prompts.length)}, worker)); return out; }
   finally { busy.done(); G._asking = false; }
 };
 

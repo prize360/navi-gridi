@@ -116,7 +116,7 @@ G.EXPORTS = [
 const MON = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
 const isoDate = when => { const m = String(when || '').toLowerCase().match(/(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?/); if (!m) return '';
   const mi = MON.findIndex(x => m[2].startsWith(x)); if (mi < 0) return ''; const now = new Date(); let y = +m[3] || now.getFullYear();
-  if (!m[3] && new Date(y, mi, +m[1]) < new Date(now.getFullYear(), now.getMonth(), now.getDate() - 60)) y++;
+  if (!m[3] && new Date(y, mi, +m[1]) < new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14)) y++;
   return `${y}-${String(mi + 1).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`; };
 const cutW = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; const c = t.slice(0, n - 1); return c.slice(0, Math.max(c.lastIndexOf(' '), n * .6)).replace(/[,;:—–-]\s*$/, '') + '…'; };
 G.seoOf = page => { const D = page.intake && page.intake.D, f = (D && D.facts) || {}, hero = page.blocks.find(b => b.role === 'hero'), L = hero ? hero.text.split('\n') : [];
