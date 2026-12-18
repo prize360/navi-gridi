@@ -1179,3 +1179,6 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 .bn-t th{font-weight:500;color:var(--mute);font-size:12px}
 .bn-t td small{display:block;color:var(--mute);font-size:11px}
 .bn-t tr.mute td{color:var(--mute)}
+/* проверка: «Изменить ответы» и «Проверить ещё раз» всегда внизу */
+.ex-dock{display:flex;gap:8px;justify-content:center}.ex-dock>.pill{pointer-events:auto;flex:1;max-width:260px}
+.pv.ex:has(.ex-dock) .ex-b{padding-bottom:120px}

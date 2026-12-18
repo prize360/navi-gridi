@@ -193,7 +193,7 @@ const guestRead = async (p, {quiet} = {}) => { const st = G.llmSettings(); if (!
 /* шкала готовности: блокеры (гость застрянет) и вопросы гостя по весу для решения прийти. Конверсию не обещает — только сколько барьеров страница снимает */
 const RQ = {for_whom: 3, value: 3, program: 2, speakers: 1.5, place_how: 1};
 const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, что получит', program: 'Гость не знает, что будет', speakers: 'Гость не знает, кто выступает', price_includes: 'Гость не поймёт, за что платит', place_how: 'Гость не знает, как добраться'};
-const RLV = {stuck: 'Гость застрянет', doubt: 'Гость сомневается', ready: 'Гость готов записаться'};
+const RLV = {stuck: 'Гость застрянет', doubt: 'Гость сомневается', ready: 'Гостю всё понятно'};
 const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const blk = p && p.intake && p.intake.built ? guestChecks(p).map(c => ({text: c.text, block: c.block})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2]}));
   /* вопрос закрыт ответом или блоком страницы с подходящей ролью: план мог объединить ответы */
@@ -212,7 +212,8 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
     const drop = D.left.filter(x => !x.done && x.reason === 'extra').length; if (drop) miss.push({text: `${G.num(drop, 'ответ', 'ответа', 'ответов')} не ${drop === 1 ? 'вошёл' : 'вошли'} на страницу: гостю ${drop === 1 ? 'он не нужен' : 'они не нужны'} для решения — проверьте в «Не вошло»`, q: ''}); }
   /* «Не важно» у сомнения — автор решил, что гостю это не нужно: больше не показываем */
   if (p && p.dismissed) for (let i = miss.length - 1; i >= 0; i--) if (p.dismissed.includes(miss[i].text)) miss.splice(i, 1);
-  const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
+  /* уровень совпадает со списком: есть блокеры — застрянет, есть сомнения — сомневается, иначе готов */
+  const pct = tot ? Math.round(100 * got / tot) : 100, lv = blk.length ? 'stuck' : miss.length || pct < 70 ? 'doubt' : 'ready';
   return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? (miss[0].q ? `${miss[0].text} — ответьте на «${miss[0].q}»` : miss[0].text) : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
 /* виджет в шапке: шкала и подпись; на странице — это кнопка «Поделиться» */
@@ -1500,11 +1501,9 @@ const checkView = (r, {name, go, ans}) => {
     <main class="ex-b">${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>` : ''}
       ${r && r.blk.length ? `<p class="lbl err">Гость застрянет · ${r.blk.length}</p><div class="xrs red">${r.blk.map((x, i) => it(x, i, 'b')).join('')}</div>` : ''}
       ${r && r.miss.length ? `<p class="lbl warn">Гость сомневается · ${r.miss.length}</p><div class="xrs orange">${r.miss.map((x, i) => it(x, i, 'm')).join('')}</div>` : ''}
-      ${n && ans ? '<div class="fixall" style="margin:8px 0 4px"><button class="pill pri" id="xAns">Править ответы</button></div>' : ''}
-      ${n ? '' : '<p class="hint">Гостю всего хватает: он поймёт, что это, когда и как попасть.</p>'}
       ${rd.fixed.length ? `<p class="lbl">Гриди поправила сама · ${rd.fixed.filter(x => !x.undone).length}</p><div class="xrs">${rd.fixed.map(fx).join('')}</div>` : ''}
-      ${p && p.intake && p.intake.built && api ? `<div class="fixall" style="margin:12px 0 4px"><button class="pill" id="xRead">${rd.at ? 'Прочитать глазами гостя ещё раз' : 'Прочитать глазами гостя'}</button></div>` : ''}
-    </main>`;
+    </main>
+    <div class="dock ex-dock">${ans ? '<button class="pill" id="xAns">Изменить ответы</button>' : ''}<button class="pill pri" id="xRead">Проверить ещё раз</button></div>`;
   el.querySelector('#xX').onclick = shut;
   const pick = x => { shut(); go(x); };
   el.querySelectorAll('[data-b]').forEach(x => { x.onclick = () => pick(r.blk[+x.dataset.b]); x.onkeydown = ev => { if (ev.key === 'Enter') x.onclick(); }; });
@@ -1517,7 +1516,8 @@ const checkView = (r, {name, go, ans}) => {
   el.querySelectorAll('[data-nv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const x = r.miss[+b.dataset.nv]; p.dismissed = [...(p.dismissed || []), x.text]; fin(); });
   el.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { const x = rd.fixed[+b.dataset.fx], back = {...x, wasLine: x.undone ? x.wasLine : x.nowLine, nowLine: x.undone ? x.nowLine : x.wasLine};
     if (!readFix(p, back)) return toast('Блок уже изменился — правка не возвращается'); x.undone = !x.undone; const bb = p.blocks.find(y => y.id === x.bid); if (bb && p.intake.built && !manualB(p, bb)) p.intake.built[bb.id] = bb.text; fin(); });
-  const xr = el.querySelector('#xRead'); if (xr) xr.onclick = async () => { xr.disabled = true; xr.textContent = 'Читаю…'; const R1 = await guestRead(p); if (R1) { toast(R1.fixed.length ? `Поправила ${G.num(R1.fixed.length, 'место', 'места', 'мест')}` : R1.need.length ? 'Есть вопросы гостя к вам' : 'Гостю всё понятно'); fin(); } else { xr.disabled = false; xr.textContent = 'Прочитать глазами гостя'; } };
+  /* «Проверить ещё раз»: с моделью — чтение глазами гостя заново; без модели — проверка кодом по текущей странице */
+  const xr = el.querySelector('#xRead'); if (xr) xr.onclick = async () => { if (!(p && p.intake && p.intake.built && api)) { reopen(); return toast('Проверено'); } xr.disabled = true; xr.textContent = 'Читаю глазами гостя…'; const R1 = await guestRead(p); if (R1) { toast(R1.fixed.length ? `Поправила ${G.num(R1.fixed.length, 'место', 'места', 'мест')}` : R1.need.length ? 'Есть вопросы гостя к вам' : 'Гостю всё понятно'); fin(); } else { xr.disabled = false; xr.textContent = 'Проверить ещё раз'; } };
   document.body.appendChild(el); document.body.classList.add('noscroll'); el.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
   return shut; };
 const pageCheck = () => { const p = A.page; G.autoPick(p);
