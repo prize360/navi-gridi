@@ -12,7 +12,9 @@ G.GRID_LAYOUTS = ['grid', 'gridct', 'people', 'stats', 'cols'];
 /* группа: больше 4 пунктов в шаблоне-сетке — ряды подряд, но это ОДИН блок.
    Поля, лимиты и адаптация считаются по всем пунктам: шаблон «растягивается» до числа пунктов, лимиты — на каждый пункт. */
 G.rowsFor = (b, t = G.tpl(b.tpl)) => { if (!t || !t.items || t.items.any || !G.GRID_LAYOUTS.includes(t.layout)) return null; const n = G.src(b).items.length; return n > 4 ? G.rowsOf(n) : null; };
-G.tplFor = (b, t = G.tpl(b.tpl)) => { const plan = G.rowsFor(b, t); return plan ? {...t, items: {...t.items, n: plan.reduce((a, x) => a + x, 0)}, _rows: plan} : t; };
+/* список — один, любой длины: шаблон растягивается до числа пунктов, без рядов */
+G.tplFor = (b, t = G.tpl(b.tpl)) => { if (t && t.items && t.layout === 'olist' && !t.items.any) { const n = G.src(b).items.length; if (n > (t.items.n || 0)) return {...t, items: {...t.items, n}}; }
+  const plan = G.rowsFor(b, t); return plan ? {...t, items: {...t.items, n: plan.reduce((a, x) => a + x, 0)}, _rows: plan} : t; };
 G.rowsOf = n => { if (n <= 4) return [n]; const r = Math.ceil(n / 4), base = Math.floor(n / r), extra = n % r; return Array.from({length: r}, (_, i) => base + (i >= r - extra ? 1 : 0)); };
 
 /* ---------- что в шаблоне ---------- */
@@ -84,7 +86,7 @@ G.leftovers = (b, t, v) => {
   /* абзац мог разойтись по двум полям: «Имя, должность» — в имя и должность цитаты */
   s.paras.forEach(p => { if (!has(p) && !p.split(/\s*[,—–]\s*/).every(has)) out.push(p); });
   /* пункт мог разойтись по слотам через « — »: должность и тема, тема и описание шага */
-  s.items.forEach(i => [i.title, i.text, i.meta, i.cta].forEach(x => { if (x && !has(x) && !String(x).split(/\n|\s+—\s+/).every(has)) out.push(x); }));
+  s.items.forEach(i => [i.title, i.text, i.meta, i.cta].forEach(x => { if (x && !has(x) && !String(x).split(/\n|\s+—\s+/).every(has) && !String(x).split(/\n|\s+—\s+|,\s+/).every(has)) out.push(x); }));
   s.cta.forEach(c => { if (!has(c)) out.push(c); });
   return out;
 };
@@ -177,6 +179,7 @@ G.score = (b, t, page) => {
     if (bi.n) badk('design', 'пунктам нет места');
   } else if (bi.n) {
     if (!t.items) badk('design', 'пунктам нет места');
+    else if (!ti.any && t.layout === 'olist' && bi.n > ti.n) { if (ti.n >= 4) why.push(`список на ${bi.n}`); else pen('count', 10, `список на ${bi.n}`); }
     else if (!ti.any && G.GRID_LAYOUTS.includes(t.layout) && bi.n > 4 && !bi.faq) {
       /* больше 4 пунктов — ряды; шаблон берётся под самый длинный ряд */
       const plan = G.rowsOf(bi.n), k = Math.max(...plan);
@@ -322,7 +325,10 @@ const autoFill0 = (b, t, page) => {
       /* должность и тема без подписи: «Имя — должность — тема» — второе тире делит текст пункта на подпись и текст */
       if (!mk && !it.meta && t.items.fields.some(f => f.role === 'meta') && / — /.test(it.text || '')) { const k = it.text.indexOf(' — '); Object.assign(it, {meta: it.text.slice(0, k).trim(), text: it.text.slice(k + 3).trim()}); }
       /* люди: «Имя — должность» — короткое пояснение без точки и есть должность */
-      else if (!mk && !it.meta && t.layout === 'people' && it.title && it.text && !/[.!?]$/.test(it.text.trim())) { const mf = t.items.fields.find(f => f.role === 'meta'); if (mf && G.len(it.text) <= 2 * (mf.max || 60)) Object.assign(it, {meta: it.text.trim(), text: ''}); }
+      else if (!mk && !it.meta && t.layout === 'people' && it.title && it.text && !/[.!?]$/.test(it.text.trim())) { const mf = t.items.fields.find(f => f.role === 'meta'), tf = t.items.fields.find(f => f.role === 'text'), x = it.text.trim(), mx = (mf && mf.max) || 60;
+        /* длинная должность: до первой запятой — должность, остальное — в описание (если оно есть у шаблона) */
+        if (mf && G.len(x) <= mx) Object.assign(it, {meta: x, text: ''});
+        else if (mf) { const k = x.indexOf(', '); if (k > 0 && k <= mx && tf) Object.assign(it, {meta: x.slice(0, k), text: x.slice(k + 2)}); else if (G.len(x) <= 2 * mx) Object.assign(it, {meta: x, text: ''}); } }
       /* пункт одной строкой, без заголовка: в шаге с меткой он и есть заголовок, если влезает */
       /* пункт одной короткой строкой — это заголовок пункта: «Кейсы», «Контакты»; текст пункта — по желанию */
       if (!it.title && it.text && ti.iTitle && G.len(it.text) <= (ti.iTitle.max || 140)) { it.title = it.text; it.text = ''; }
@@ -496,6 +502,8 @@ G.formFamily = b => { const s = G.src(b), it = s.items, bi = G.blockInfo(b), o =
   if (s.table || bi.table) o.push('Таблица');
   if (it.length && it.filter(x => /\?/.test(x.title || x.text)).length * 2 >= it.length) o.push('Аккордеон', 'Список');
   if (it.length >= 2 && it.every(x => /^\d{1,2}[:.]\d{2}/.test(x.title || x.text))) o.push('Шаги');
+  /* длинные пункты-предложения (больше 50 знаков в среднем) — список: в карточку они встанут только обрезанными */
+  if (it.length >= 3 && it.reduce((n, x) => n + G.len([x.title, x.text].filter(Boolean).join(' — ')), 0) / it.length > 50) o.push('Список');
   if (it.length >= 2 && it.every(x => /\d/.test(x.title || '')) && !it.every(x => G.isMark(x.title))) o.push('Цифры');
   if (s.images.length >= 2 && !it.length) o.push('Галерея');
   if (!it.length && /^[«"„“]/.test(s.lead || '') && (s.meta.length || G.quoteWho(s))) o.push('Цитата');

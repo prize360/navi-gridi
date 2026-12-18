@@ -651,7 +651,11 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
     if (!btn && L.length > 1 && last.length <= 30 && !/[.!?]$/.test(last)) btn = '[кнопка] ' + last; /* «Перейти в Академию» последней строкой — кнопка */
-    const rest = L.filter(l => l !== btn && '[кнопка] ' + l !== btn); return [`[h2] ${rest[0] || 'Что ещё полезного'}`, ...rest.slice(1), btn || ''].filter(Boolean).join('\n'); };
+    const rest = L.filter(l => l !== btn && '[кнопка] ' + l !== btn);
+    /* длинная первая строка — не заголовок: заголовок — до двоеточия или первой точки, остальное — текстом */
+    let h = rest[0] || 'Что ещё полезного', tail = rest.slice(1);
+    if (h.length > 70) { const m = h.match(/^(.{12,70}?)(?::\s+|\.\s+)(.+)$/); if (m) { tail = [m[2], ...tail]; h = m[1]; } }
+    return [`[h2] ${h}`, ...tail, btn || ''].filter(Boolean).join('\n'); };
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
   p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
@@ -1045,7 +1049,7 @@ const blockHTML0 = (b, p, t, bare) => {
   /* что не встало в поля шаблона — подписью под блоком только в редакторе; в превью и выгрузку не идёт */
   /* «не встало в шаблон» автору не показываем: подбор берёт шаблон без потерь, а нет такого — список или текст (G.pool, tier). Остаток виден в замере */
   const lostHTML = v => { const L = A.showLost ? G.leftovers(b, t, v || {}) : []; return L.length ? `<div class="wf-lost"><b>Не встало в шаблон — выберите другой шаблон или поправьте текст</b>${L.map(x => `<p>${e(x)}</p>`).join('')}</div>` : ''; };
-  if (!plan) { const v = t && (t.id === b.tpl ? G.values(b, p) : G.autoFill(b, t, p)); return `<div class="wf-page">${G.wireBlock(t, v, G.wireImgs(b, t))}</div>${!bare && t.id === b.tpl ? lostHTML(v) : ''}`; }
+  if (!plan) { const tF = G.tplFor(b, t), v = t && (t.id === b.tpl ? G.values(b, p) : G.autoFill(b, tF, p)); return `<div class="wf-page">${G.wireBlock(tF, v, G.wireImgs(b, t))}</div>${!bare && t.id === b.tpl ? lostHTML(v) : ''}`; }
   const all = G.autoFill(b, {...t, items: {...t.items, n: G.src(b).items.length}}, p), imgs = G.wireImgs(b, t); let at = 0;
   /* люди рядами — одна сетка на все ряды: аватары стоят столбцами, неполный ряд не растягивается */
   const colsN = t.layout === 'people' ? Math.max(...plan) : 0;
