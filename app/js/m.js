@@ -568,6 +568,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
 /* второе действие гостя: материалы самого события (презентация, запись, чек-лист, слайды) со ссылкой — не баннер «что ещё»,
    а второстепенная кнопка в первом экране рядом с главной. «Скачать» без предмета — дописываем предмет из заголовка */
 const MAT = [[/презентац/i, 'презентацию'], [/слайд/i, 'слайды'], [/чек-?лист/i, 'чек-лист'], [/конспект/i, 'конспект'], [/материал/i, 'материалы'], [/гайд|руководств/i, 'гайд'], [/запис/i, 'запись'], [/трансляц/i, 'трансляцию']];
+const NEXT_RE = /следующ\w*\s+(конференц|встреч|событи|вебинар|митап|форум|раз|сезон|поток)|оставьте\s+(почту|e-?mail|контакт|телефон)|узна(ть|йте)\s+(первым|о следующ)/i;
 const pkAct2 = L => { const all = L.join(' '), bl = L.find(l => /^\s*\[кнопка\]/i.test(l)) || ''; const [lb, href] = bl.replace(/^\s*\[кнопка\]\s*/i, '').split('|').map(x => (x || '').trim());
   const head = L.filter(l => l !== bl).slice(0, 1).join(' '), m = MAT.find(([re]) => re.test(head) || re.test(lb)); if (!m || !href || !/^https?:\/\//i.test(href)) return null;
   if (/академи|курс|счёт|счет|подписк|продукт/i.test(head) && !MAT.slice(0, 6).some(([re]) => re.test(head))) return null;
@@ -577,6 +578,8 @@ const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', 
   /* несколько ответов «Мне ли это?» — один: смысл один, повторять его в разных блоках нельзя */
   const whos = D.answers.filter(a => a.k === 'for_whom' && pkLines(a).length), list = whos.length > 1 ? [{...whos[0], lines: whos.flatMap(pkLines)}, ...D.answers.filter(a => a.k !== 'for_whom')] : D.answers;
   list.forEach(a => { const L = pkLines(a); if (!L.length) return; const len = L.join(' ').length;
+    /* прошедшее событие и «следующее — оставьте почту»: это не баннер, а второе действие — форма «Узнать о следующем» */
+    if (/запис/i.test(D.facts.action || '') && NEXT_RE.test(L.join(' ')) && !L.some(l => /^\s*\[кнопка\].*https?:/i.test(l))) { meta.next = L.filter(l => !/^\s*\[кнопка\]/i.test(l)).join(' '); return; }
     if (a.k === 'next') { const x = !meta.act2 && pkAct2(L); if (x) { meta.act2 = {...x, aid: a.id}; return; } meta.banners.push(Object.assign(L, {aid: a.id})); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
     if (/длится|продолжительн/i.test(a.q) && L.length === 1 && len < 40) { meta.line.push(L[0]); return; }
     if (a.k === 'for_whom' && L.length === 1 && len <= 140) { meta.who = L[0]; return; }
@@ -654,7 +657,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   const got = id => { const x = j && j.blocks.find(b => b && b.id === id), b = blocks.find(y => y.id === id), t = x ? String(x.text || '').replace(/\\n/g, '\n').trim() : ''; return t && honest(b, t) ? t : ''; };
   const L0 = HLIM(), sub0 = (j && String(j.subtitle || '').trim()) || '', sub = sub0.length <= L0.subtitle ? sub0 : '', ctT = (j && String(j.cta_title || '').trim()) || '';
   const t0 = (j && String(j.title || '').trim()) || '', title = t0 && t0.length <= L0.title ? t0 : '';
-  const H0 = pkHero(f, meta, sub, title), hero = H0.hero, act = H0.act, cta = pkCta(f, act, ctT, H0.href);
+  const H0 = pkHero(f, meta, sub, title), hero = H0.hero, act = H0.act, cta = H0.next ? pkCta(f, 'Узнать о следующем', meta.next, '#cta') : pkCta(f, act, ctT, H0.href);
   const p = G.newPage(String(f.what || 'Мероприятие').slice(0, 80), 'free', ''); if (S.page) p.id = S.page;
   /* баннер: первая строка — заголовок, остальное — текст, строка с кнопкой — кнопка */
   const banner = L => { let btn = L.find(l => /^\s*\[кнопка\]/i.test(l)); const last = L[L.length - 1];
@@ -715,25 +718,27 @@ const pkAct = f => { const st = pkStates(f).includes(f.state) ? f.state : '', ba
   return {act: base, href: f.link || '#cta', why: f.link ? 'ваша ссылка' : 'форма на странице'}; };
 const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; let {act, href, act2, href2} = pkAct(f);
   if (!act2 && meta && meta.act2 && meta.act2.label !== act) { act2 = meta.act2.label; href2 = meta.act2.href; } /* материалы события — второстепенной кнопкой */
+  /* запись + «узнать о следующем»: блок внизу — форма на следующее событие; в первом экране — второй кнопкой, если место не занято материалами */
+  const next = !!(meta && meta.next && /запис/i.test(act)); if (next && !act2) { act2 = 'Узнать о следующем'; href2 = '#cta'; }
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
-  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = +f.price > 0 || f.price === '0' ? pkPriceText(f.price) : '', full = st === 'Мест нет' ? 'Мест нет' : '';
+  const L0 = HLIM(), place = rec ? '' : f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = !rec && (+f.price > 0 || f.price === '0') ? pkPriceText(f.price) : '', full = st === 'Мест нет' ? 'Мест нет' : '';
   const P0 = +f.price > 0 ? pr : '', variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], P0, full], [date, tm, P0, full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.meta) || date;
   /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
   const T0 = pkTitle(f.what, title), sb = [sub, T0.rest, meta && meta.who].find(x => x && x.length <= L0.subtitle) || '';
-  return {act, href, hero: [`[h1] ${T0.t}`, line, sb, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].filter(Boolean).join('\n')}; };
+  return {act, href, next, hero: [`[h1] ${T0.t}`, line, sb, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].filter(Boolean).join('\n')}; };
 /* форма на странице — только когда гость оставляет данные здесь: регистрация, заявка, «узнать первым» без своей ссылки.
    Есть своя ссылка (продажа билетов, запись, внешняя регистрация) — блок с кнопкой, без формы */
 const pkCtaTpl = (p, f) => { const c = p.blocks.find(b => b.role === 'cta'); if (!c || c.tplLock) return; const t = G.tpl(c.tpl) || {}, act = pkAct(f).act || '';
   const needForm = !f.link && !/смотреть|купить/i.test(act);
   if (needForm || !/форма|^tf-/i.test(`${t.id} ${t.name}`)) return;
   const R0 = G.rank(c, p).filter(x => G.typeOf(x.t) === 'Регистрация'); if (R0.length) c.tpl = R0[0].t.id; };
-const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ|запись/i.test(act) ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : f.place].filter(Boolean).join(' · '); /* у кнопки — полный адрес: в первом экране он часто сокращён до города */
+const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ|запись/i.test(act) ? (act === 'Узнать о следующем' && ct && ct.length <= 140 ? ct : '') : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : f.place].filter(Boolean).join(' · '); /* у кнопки — полный адрес: в первом экране он часто сокращён до города */
   return [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, ...(ln ? [ln] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
-const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
+const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = H0.next ? pkCta(f, 'Узнать о следующем', meta.next, '#cta') : pkCta(f, H0.act, I0.ctaTitle, H0.href);
   const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');
   if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
   pkCtaTpl(p, f); if (f.what) p.name = String(f.what).slice(0, 80); };
