@@ -788,12 +788,14 @@ const settings = () => {
   const s = sheet(`<div class="sh-h"><h2>Настройки</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="list">
         <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Не подключена'}</small></span></button>
+        <button class="row ic" id="sTpls">${I.note}<span><b>Шаблоны для подбора</b><small>${G.starterSet() ? `Стартовый набор — ${G.starterSet().size} самых частых. Нажмите, чтобы брать из всей библиотеки` : 'Вся библиотека. Нажмите, чтобы вернуть стартовый набор'}</small></span></button>
         <button class="row ic" id="sBench">${I.note}<span><b>Замер на наборе материалов</b><small>${(G.ls.get('bench', []) || []).length ? 'Последний: ' + new Date(G.ls.get('bench', [])[0].at).toLocaleString('ru') : '12 разных анонсов через всю сборку — нужна модель по API'}</small></span></button>
         <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы, ключи, правки библиотеки — всё, что Гриди хранит здесь</small></span></button>
       </div></div>`, {cls: 'tall'});
   s.$('#sModelR').onclick = () => { s.close(true); modelSheet(); };
   s.$('#sReset').onclick = () => { s.close(true); resetSheet(); };
   s.$('#sBench').onclick = () => { s.close(true); benchView(); };
+  s.$('#sTpls').onclick = () => { const st = G.ls.get('settings', {}); st.allTemplates = !st.allTemplates; G.ls.set('settings', st); G.lib.bump(); s.close(true); toast(st.allTemplates ? 'Подбор берёт из всей библиотеки' : 'Подбор берёт из стартового набора'); };
 };
 /* замер: набор материалов (bench/events) проходит всю сборку — разбор, план, текст, чтение глазами гостя — без правок автора.
    По каждому: сколько чисел и имён из материала дошло до страницы, блоки и шаблоны, замечания проверки, правки Гриди, время, сбои модели.
@@ -811,17 +813,19 @@ const benchOne = async (name, text) => { const t0 = Date.now(), log0 = G.log.len
   p.name = 'Замер · ' + name; await G.store.put(p);
   const sp = x => String(x).replace(/[\u00a0\u202f\u2009]/g, ' ').toLowerCase(), page = sp([p.blocks.map(b => b.text).join('\n'), JSON.stringify(p.intake.D.facts)].join('\n')), tok = benchTokens(text), lost = tok.filter(x => !page.includes(sp(x)) && !page.replace(/ /g, '').includes(sp(x).replace(/ /g, '')));
   const r = ready(p.intake.D, p), tp = p.blocks.map(b => (G.tpl(b.tpl) || {}).name || '—'), left = p.intake.D.left.filter(x => !x.done);
+  /* шаблоны: красные пустые поля на странице и текст, который не встал в поля (автор его не видит — тем важнее считать) */
+  const holes = document.querySelectorAll('#eMain .wf-miss, #eMain .wf-item-miss').length, notFit = p.blocks.reduce((a, b) => { const t = G.tpl(b.tpl); try { return a + (t ? G.leftovers(b, t, G.values(b, p)).length : 0); } catch (err) { return a; } }, 0);
   return {...R0, keep: tok.length ? Math.round(100 * (tok.length - lost.length) / tok.length) : 100, lost: lost.slice(0, 12), blocks: p.blocks.length, roles: p.blocks.map(b => b.role), tpls: tp,
     twins: tp.filter((x, i) => i && x === tp[i - 1] && x !== '—').length, stuck: r.blk.length, doubt: r.miss.length, fixed: pkRead(p).fixed.length,
     dropped: left.filter(x => x.reason === 'extra').length, internal: left.filter(x => x.reason === 'internal').length,
     fails: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).length, failSteps: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).map(x => x.label + (x.err ? ': ' + x.err : '')).slice(0, 6),
-    plan: S.planSrc || '', action: p.intake.D.facts.action, format: p.intake.D.facts.format, stuckT: r.blk.map(x => x.text), doubtT: r.miss.map(x => x.text), fixedT: pkRead(p).fixed.map(x => `${x.wasLine} → ${x.nowLine}`), id: p.id}; };
+    holes, notFit, plan: S.planSrc || '', action: p.intake.D.facts.action, format: p.intake.D.facts.format, stuckT: r.blk.map(x => x.text), doubtT: r.miss.map(x => x.text), fixedT: pkRead(p).fixed.map(x => `${x.wasLine} → ${x.nowLine}`), id: p.id}; };
 const benchAvg = rs => { const ok = rs.filter(x => !x.fail), m = k => ok.length ? Math.round(ok.reduce((a, x) => a + (x[k] || 0), 0) / ok.length * 10) / 10 : 0;
-  return {n: rs.length, ok: ok.length, keep: m('keep'), blocks: m('blocks'), twins: m('twins'), stuck: m('stuck'), doubt: m('doubt'), fixed: m('fixed'), dropped: m('dropped'), sec: m('intakeS') + m('buildS'), fails: m('fails')}; };
+  return {n: rs.length, ok: ok.length, keep: m('keep'), blocks: m('blocks'), twins: m('twins'), stuck: m('stuck'), doubt: m('doubt'), fixed: m('fixed'), dropped: m('dropped'), sec: m('intakeS') + m('buildS'), fails: m('fails'), holes: m('holes'), notFit: m('notFit')}; };
 const benchView = () => { const runs = G.ls.get('bench', []) || [], st = G.llmSettings(), api = st.mode === 'api' && st.key;
   const el = document.createElement('div'); el.className = 'pv ex';
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
-  const cols = [['keep', 'Факты дошли, %'], ['blocks', 'Блоков'], ['twins', 'Одинаковых подряд'], ['stuck', 'Застрянет'], ['doubt', 'Сомневается'], ['fixed', 'Гриди поправила'], ['dropped', 'Не вошло'], ['sec', 'Сборка, с'], ['fails', 'Сбоев модели']];
+  const cols = [['keep', 'Факты дошли, %'], ['blocks', 'Блоков'], ['twins', 'Одинаковых подряд'], ['stuck', 'Застрянет'], ['doubt', 'Сомневается'], ['fixed', 'Гриди поправила'], ['dropped', 'Не вошло'], ['holes', 'Пустых полей'], ['notFit', 'Не встало'], ['sec', 'Сборка, с'], ['fails', 'Сбоев модели']];
   const sum = (a, b) => `<table class="bn-t"><tr><th></th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr><tr><td>Сейчас</td>${cols.map(c => `<td>${a[c[0]]}${b ? `<small>${a[c[0]] === b[c[0]] ? '' : (a[c[0]] > b[c[0]] ? '+' : '') + Math.round((a[c[0]] - b[c[0]]) * 10) / 10}</small>` : ''}</td>`).join('')}</tr>${b ? `<tr class="mute"><td>Прошлый</td>${cols.map(c => `<td>${b[c[0]]}</td>`).join('')}</tr>` : ''}</table>`;
   const rows = rs => `<table class="bn-t"><tr><th>Материал</th><th>Факты, %</th><th>Блоки и шаблоны</th><th>Застрянет / сомн.</th><th>Поправила</th><th>Не дошло</th></tr>${rs.map(x => x.fail ? `<tr><td>${e(x.name)}</td><td colspan="5">${e(x.fail)}</td></tr>` : `<tr><td>${e(x.name)}<small>${x.intakeS + x.buildS} с${x.plan ? ' · план: ' + (x.plan === 'model' ? 'модель' : 'код') : ''}</small></td><td>${x.keep}</td><td><small>${x.roles.map((r, i) => e(r) + ': ' + e(x.tpls[i])).join('<br>')}</small></td><td>${x.stuck} / ${x.doubt}${(x.stuckT || []).length + (x.doubtT || []).length ? `<details><summary><small>что</small></summary><small>${[...(x.stuckT || []).map(t => '⛔ ' + e(t)), ...(x.doubtT || []).map(e)].join('<br>')}</small></details>` : ''}</td><td>${x.fixed}${(x.fixedT || []).length ? `<details><summary><small>что</small></summary><small>${x.fixedT.map(e).join('<br>')}</small></details>` : ''}</td><td><small>${x.lost.map(e).join(', ') || '—'}</small></td></tr>`).join('')}</table>`;
   const draw = (busyMsg) => { const a = runs[0], b = runs[1];
@@ -993,7 +997,7 @@ const pageSettings = () => { if (A.page.intake && A.page.intake.D && A.page.inta
 const done = async (p, note) => {
   if (p.name === 'Без названия') { const h = p.blocks.find(b => b.role === 'hero'); const t = h && G.src(h).title; if (t) p.name = t.slice(0, 80); }
   A.mode = 'page'; A.after = null; await G.store.put(p); editor();
-  const R = report(p).rows, fixN = R.stop.length + R.fit.length; toast(note || `Готово: ${G.num(p.blocks.length, 'блок', 'блока', 'блоков')}${fixN ? ' · ' + G.num(fixN, 'блок', 'блока', 'блоков') + ' поправить' : ''}${R.hint.length ? ' · ' + G.num(R.hint.length, 'подсказка', 'подсказки', 'подсказок') : ''}`);
+  const R = report(p).rows, fixN = R.stop.length + R.fit.length; toast(note || `Готово: ${G.num(p.blocks.length, 'блок', 'блока', 'блоков')}${R.stop.length ? ' · ' + G.num(R.stop.length, 'блок', 'блока', 'блоков') + ' поправить' : ''}${R.hint.length ? ' · ' + G.num(R.hint.length, 'подсказка', 'подсказки', 'подсказок') : ''}`);
 };
 
 /* 2б. Заметки: блоки — линии с ролью, строки — разметка */
@@ -1025,7 +1029,7 @@ const caretTo = (node, off) => { if (!node) return; const r = document.createRan
 /* ---------- ряды: больше 4 пунктов — несколько шаблонов подряд, меньший ряд первым ----------
    В тексте блок один; на странице он раскладывается на ряды по 2–4 пункта. */
 const GRID = G.GRID_LAYOUTS;
-const sibling = (t, k) => { const c = t.ctor; if (c) { const key = o => JSON.stringify({...o, n: 0}); const x = G.tpls().find(y => y.ctor && y.ctor.type === c.type && key(y.ctor.p) === key(c.p) && +y.ctor.p.n === k); if (x) return x; }
+const sibling = (t, k) => { const c = t.ctor; if (c) { const key = o => JSON.stringify({...o, n: 0}), S = G.starterSet(), L = G.tpls(); const x = (S ? [...L.filter(y => S.has(y.id)), ...L] : L).find(y => y.ctor && y.ctor.type === c.type && key(y.ctor.p) === key(c.p) && +y.ctor.p.n === k); if (x) return x; }
   return {...t, items: {...t.items, n: k}, cols: Math.min(k, 4), _virtual: true}; };
 const rowsPlan = (b, t) => { if (!t || !t.items || !GRID.includes(t.layout)) return null; const n = G.src(b).items.length; return n > 4 ? G.rowsOf(n) : null; };
 /* один сломанный блок не должен ронять всю страницу: показываем заглушку и пишем в консоль */
@@ -1037,7 +1041,8 @@ const blockHTML0 = (b, p, t, bare) => {
   const plan = rowsPlan(b, t);
   /* текст без поля в шаблоне — подписью под блоком в редакторе (см. lostHTML) */
   /* что не встало в поля шаблона — подписью под блоком только в редакторе; в превью и выгрузку не идёт */
-  const lostHTML = v => { const L = G.leftovers(b, t, v || {}); return L.length ? `<div class="wf-lost"><b>Не встало в шаблон — выберите другой шаблон или поправьте текст</b>${L.map(x => `<p>${e(x)}</p>`).join('')}</div>` : ''; };
+  /* «не встало в шаблон» автору не показываем: подбор берёт шаблон без потерь, а нет такого — список или текст (G.pool, tier). Остаток виден в замере */
+  const lostHTML = v => { const L = A.showLost ? G.leftovers(b, t, v || {}) : []; return L.length ? `<div class="wf-lost"><b>Не встало в шаблон — выберите другой шаблон или поправьте текст</b>${L.map(x => `<p>${e(x)}</p>`).join('')}</div>` : ''; };
   if (!plan) { const v = t && (t.id === b.tpl ? G.values(b, p) : G.autoFill(b, t, p)); return `<div class="wf-page">${G.wireBlock(t, v, G.wireImgs(b, t))}</div>${!bare && t.id === b.tpl ? lostHTML(v) : ''}`; }
   const all = G.autoFill(b, {...t, items: {...t.items, n: G.src(b).items.length}}, p), imgs = G.wireImgs(b, t); let at = 0;
   /* люди рядами — одна сетка на все ряды: аватары стоят столбцами, неполный ряд не растягивается */

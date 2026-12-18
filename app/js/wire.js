@@ -21,6 +21,9 @@ const media = (t, img, opts = {}) => {
   const cls = `wf-media wf-m-${m.kind}${opts.small ? ' wf-m-sm' : ''}`;
   if (m.kind === 'icon') return `<div class="${cls}${img && img.svg ? ' wf-has-ic' + (img.auto ? ' wf-ic-auto' : '') : ''}" data-img="${opts.key || 'main'}" title="${img && img.name ? e(img.name) + (img.auto ? ' — подобрана автоматически' : '') : 'Иконка'}">${img && img.svg ? img.svg : ''}</div>`;
   if (img && img.data) return `<div class="${cls}" style="aspect-ratio:${m.kind === 'photo' ? '1/1' : ar}" data-img="${opts.key || 'main'}"><img src="${img.data}" alt="${e(img.alt || '')}"></div>`;
+  /* человек без фото — аватар с инициалами, а не пустая рамка */
+  if (m.kind === 'photo' && opts.who) { const ini = String(opts.who).trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(), hue = [...String(opts.who)].reduce((a, c) => a + c.charCodeAt(0), 0) % 6;
+    return `<div class="${cls} wf-ava wf-ava-${hue}" style="aspect-ratio:1/1" data-img="${opts.key || 'main'}" aria-hidden="true"><span>${e(ini)}</span></div>`; }
   const label = m.kind === 'photo' ? 'фото' : m.kind === 'logo' ? 'логотип' : (m.ratio || '');
   return `<div class="${cls}" style="aspect-ratio:${m.kind === 'photo' ? '1/1' : ar}" data-img="${opts.key || 'main'}"><span>${e(label)}${m.size && m.kind === 'img' ? ' · ' + m.size : ''}</span></div>`;
 };
@@ -32,7 +35,8 @@ const field0 = (f, v, opts = {}) => {
   if (f.role === 'num') return `<span class="wf-num">${e(x)}</span>`;
   /* кнопки шаблона — «до N»: пустая вторая кнопка не ошибка и не показывается */
   if (!x.trim() && f.role === 'btn' && /^b[2-9]$/.test(f.k)) return '';
-  if (!x.trim()) return opts.skipEmpty ? '' : empty(f);
+  /* пустое поле: красное — только ядро (заголовок, число, метка шага, главная кнопка, единственный текст блока). Остальное «если есть»: пустое просто не показывается */
+  if (!x.trim()) return opts.skipEmpty || !opts.core ? '' : empty(f);
   switch (f.role) {
     case 'title': return `<${hTag(f)} class="wf-${hTag(f)}">${e(x)}</${hTag(f)}>`;
     case 'lead': return `<div class="wf-lead">${paras(x)}</div>`;
@@ -58,15 +62,16 @@ const topHTML = (t, v, roles) => {
   const fs = (t.fields || []).filter(f => !roles || roles.includes(f.role));
   const btn = fs.filter(f => f.role === 'btn'), rest = fs.filter(f => f.role !== 'btn');
   const badges = rest.filter(f => f.role === 'badge').map(f => field(f, v.top[f.k], {path: 'top.' + f.k})).join('');
-  const body = rest.filter(f => f.role !== 'badge').map(f => f.role === 'title' && v.head && !v.top[f.k] ? '' : field(f, v.top[f.k], {path: 'top.' + f.k})).join('');
-  const bt = btn.map(f => field(f, v.top[f.k], {path: 'top.' + f.k})).join('');
+  const solo = rest.filter(f => f.role !== 'badge').length === 1, coreTop = f => f.role === 'title' || f.role === 'num' || (f.role === 'btn' && f.k === 'b1') || (solo && !t.items);
+  const body = rest.filter(f => f.role !== 'badge').map(f => f.role === 'title' && v.head && !v.top[f.k] ? '' : field(f, v.top[f.k], {path: 'top.' + f.k, core: coreTop(f)})).join('');
+  const bt = btn.map(f => field(f, v.top[f.k], {path: 'top.' + f.k, core: coreTop(f)})).join('');
   return (badges ? `<div class="wf-badges">${badges}</div>` : '') + body + (bt ? `<div class="wf-actions">${bt}</div>` : '');
 };
 const itemHTML = (t, it, i, imgs) => {
   const per = t.media && t.media.per;
   /* шаг с меткой: текст по желанию — пустой не показывается, если у шага есть заголовок */
   const opt = f => f.role === 'text' && (t.layout === 'people' || t.items.fields.some(x => x.role === 'mark')) && t.items.fields.some(x => x.role === 'title' && String(it[x.k] || '').trim());
-  return `<div class="wf-item">${per ? media(t, imgs['i' + i], {key: 'i' + i, small: t.media.size === 'S'}) : ''}<div class="wf-item-body">${t.items.fields.map(f => field(f, it[f.k], {path: `items.${i}.${f.k}`, skipEmpty: opt(f)})).join('')}</div></div>`;
+  return `<div class="wf-item">${per ? media(t, imgs['i' + i], {key: 'i' + i, small: t.media.size === 'S', who: (t.items.fields.find(f => f.role === 'title') || {}).k ? it[t.items.fields.find(f => f.role === 'title').k] : ''}) : ''}<div class="wf-item-body">${t.items.fields.map(f => field(f, it[f.k], {path: `items.${i}.${f.k}`, skipEmpty: opt(f), core: ['title', 'num', 'mark'].includes(f.role) || t.items.fields.length === 1})).join('')}</div></div>`;
 };
 const itemsHTML = (t, v, imgs, cls = '') => t.items ? `<div class="wf-items ${cls}" style="--cols:${t.cols || Math.min(3, (v.items || []).length || 1)}">${(() => { const its = [...(v.items || [])], n = t.items.any ? 0 : (t.items.n || 0); const extra = Math.max(0, n - its.length); return its.map((it, i) => itemHTML(t, it, i, imgs)).join('') + Array.from({length: extra}, (_, j) => `<div class="wf-item wf-item-miss"><div class="wf-item-body">${t.items.fields.filter(f => f.role !== 'num').map(f => empty(f).replace('<span', `<span data-path="items.${its.length + j}.${f.k}"`)).join('')}</div></div>`).join(''); })()}</div>` : '';
 
@@ -125,7 +130,7 @@ G.WIRE_CSS = `
 .wf-media{width:100%;background:var(--wf-media);border-radius:0;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--wf-mute);font-size:12px}
 .wf-media img{width:100%;height:100%;object-fit:cover;display:block}
 .wf-m-icon{width:36px;height:36px;border-radius:var(--border-radius-s);background:var(--wf-media);flex:none}
-.wf-m-photo{width:72px;border-radius:50%;flex:none}.wf-m-logo{border-radius:8px}
+.wf-m-photo{width:72px;border-radius:50%;flex:none}.wf-ava{display:grid;place-items:center;font-weight:600;font-size:22px;letter-spacing:.02em;color:#fff}.wf-ava-0{background:#21a038}.wf-ava-1{background:#2a72f8}.wf-ava-2{background:#7d4ce8}.wf-ava-3{background:#e8813a}.wf-ava-4{background:#16a5b8}.wf-ava-5{background:#5a6b7d}.wf-m-logo{border-radius:8px}
 .wf-m-sm{max-width:120px}
 .wf-split{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}.wf-rev .wf-col-m{order:-1}
 .wf-col{display:flex;flex-direction:column;gap:16px}

@@ -93,7 +93,10 @@ G.leftovers = (b, t, v) => {
 /* первый экран — по роли, а не по месту: блок не по порядку остаётся собой, Гриди предложит переставить */
 const isHeroRole = b => b.role === 'hero';
 const isCtaRole = r => r === 'cta' || r === 'subscribe';
-G.pool = (b, page) => {
+/* стартовый набор (настройки библиотеки): подбор и каталог берут только его; нет подходящего в наборе — вся библиотека */
+G.starterSet = () => { const st = G.lib.settings(); return st.allTemplates || !(st.starter || []).length ? null : new Set(st.starter); };
+G.pool = (b, page) => { const r = G.pool0(b, page), S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
+G.pool0 = (b, page) => {
   const sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role), all = G.tpls();
   const allowed = G.refTpls(role.templates || role.tpl);
   /* регистрация: кнопка ведёт на внешний сайт — шаблоны с кнопкой; ссылки нет — форма на странице */
@@ -194,7 +197,10 @@ G.score = (b, t, page) => {
       const metaK = (rf.find(f => f.role === 'meta') || {}).k; if (metaK && v0 && (v0.items || []).some(o => o[metaK])) need.meta = true;
       if (!need.meta && hasR(['meta'])) pen('fields', 15, 'пустые должности');
       /* у шага с меткой текст — по желанию: шаг может быть одной строкой */
-      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 15, 'пустой текст у элементов');
+      /* текст пункта — «если есть»: пустой не показывается, поэтому почти не штраф */
+      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 3, 'пустой текст у элементов');
+      /* время и даты — не цифры: «9:00 — Сбор» в шаблоне «Цифры» читается как показатель */
+      if (its.length > 1 && t.items.fields.some(f => f.role === 'num') && !hasMarkF(t) && s.items.every(i => G.isMark(i.title || '') || /^\d{1,2}[:.]\d{2}/.test(i.title || i.text || ''))) pen('design', 25, 'время и даты — не показатели');
       /* даты и время в начале пунктов — место им в метке шаблона, а не в заголовке рядом с номером */
       if (its.length > 1 && !hasMarkF(t) && hasR(['num']) && s.items.every(i => G.isMark(i.title || ''))) pen('fields', 20, 'даты встали в заголовки, а не в метки');
       if (need.title && hasR(['title'])) { const k = its.filter(i => !i.title).length; if (k) pen('fields', 10 * k, `пустых заголовков у элементов: ${k}`); }
@@ -315,7 +321,8 @@ const autoFill0 = (b, t, page) => {
       /* люди: «Имя — должность» — короткое пояснение без точки и есть должность */
       else if (!mk && !it.meta && t.layout === 'people' && it.title && it.text && !/[.!?]$/.test(it.text.trim())) { const mf = t.items.fields.find(f => f.role === 'meta'); if (mf && G.len(it.text) <= 2 * (mf.max || 60)) Object.assign(it, {meta: it.text.trim(), text: ''}); }
       /* пункт одной строкой, без заголовка: в шаге с меткой он и есть заголовок, если влезает */
-      if ((mk || t.items.fields.some(f => f.role === 'num')) && !it.title && it.text && ti.iTitle && G.len(it.text) <= (ti.iTitle.max || 140)) { it.title = it.text; it.text = ''; }
+      /* пункт одной короткой строкой — это заголовок пункта: «Кейсы», «Контакты»; текст пункта — по желанию */
+      if (!it.title && it.text && ti.iTitle && G.len(it.text) <= (ti.iTitle.max || 140)) { it.title = it.text; it.text = ''; }
       for (const f of t.items.fields) {
         if (f.role === 'num') o[f.k] = String(i + 1);
         else if (f.role === 'mark') o[f.k] = it.mark || (src[i] ? G.autoMark(i) : '');
