@@ -210,8 +210,10 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   if (p && p.intake && p.intake.built) { const B = id => p.blocks.find(b => b.id === id);
     [...btnChecks(p), ...textChecks(p), ...pkRead(p).need].forEach(x => { const b = B(x.bid); if (!miss.some(m => m.text === x.text)) miss.push({text: x.text, block: b, offer: x.offer, read: !x.code}); });
     const drop = D.left.filter(x => !x.done && x.reason === 'extra').length; if (drop) miss.push({text: `${G.num(drop, 'ответ', 'ответа', 'ответов')} не ${drop === 1 ? 'вошёл' : 'вошли'} на страницу: гостю ${drop === 1 ? 'он не нужен' : 'они не нужны'} для решения — проверьте в «Не вошло»`, q: ''}); }
+  /* «Не важно» у сомнения — автор решил, что гостю это не нужно: больше не показываем */
+  if (p && p.dismissed) for (let i = miss.length - 1; i >= 0; i--) if (p.dismissed.includes(miss[i].text)) miss.splice(i, 1);
   const pct = Math.round(100 * got / (tot || 1)), lv = blk.length ? 'stuck' : pct < 70 ? 'doubt' : 'ready';
-  return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? `${miss[0].text} — ответьте на «${miss[0].q}»` : 'Гостю хватает ответов, чтобы решить'}; };
+  return {lv, pct, blk, miss, tip: blk[0] ? blk[0].text : miss[0] ? (miss[0].q ? `${miss[0].text} — ответьте на «${miss[0].q}»` : miss[0].text) : 'Гостю хватает ответов, чтобы решить'}; };
 const scoreBar = r => `<i class="scb sc-${r.lv}"><i style="width:${Math.max(8, r.lv === 'stuck' ? Math.min(r.pct, 33) : r.pct)}%"></i></i>`;
 /* виджет в шапке: шкала и подпись; на странице — это кнопка «Поделиться» */
 /* иконка ошибки и счётчик: сколько гость застрянет и усомнится; красная — есть блокеры, оранжевая — только сомнения, без ошибок — не видна */
@@ -669,11 +671,13 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     return [`[h2] ${h}`, ...tail, btn || ''].filter(Boolean).join('\n'); };
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
   /* запись со ссылкой — плеер сразу после первого экрана: гость пришёл смотреть */
-  const vid = /запис|трансляц/i.test(act) && /^https?:/i.test(H0.href || '') ? [G.newBlock('video', `[h2] ${/трансляц/i.test(act) ? 'Трансляция' : 'Запись'}${sub ? '\n' + sub : ''}\n[кнопка] ${act} | ${H0.href}`)] : [];
+  /* запись — это и есть целевой блок: он собирается плеером (G.pool: шаблоны «Видео» для «Смотреть … | ссылка»).
+     Внизу форма «Узнать о следующем» — тогда плеер отдельным блоком перед ней */
+  const vid = H0.next && /запис|трансляц/i.test(act) && /^https?:/i.test(H0.href || '') ? [G.newBlock('video', `[h2] Запись\n[кнопка] ${act} | ${H0.href}`)] : [];
   /* место: адрес строкой и кнопка маршрута, если её нет */
   const mid = blocks.map(b => { const nb = Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids});
     if (nb.role === 'location' && f.place && f.format !== 'Онлайн' && !/\[кнопка\]/.test(nb.text)) nb.text += `\n[кнопка] Построить маршрут | https://yandex.ru/maps/?text=${encodeURIComponent(f.place)}`; return nb; });
-  p.blocks = [G.newBlock('hero', hero), ...vid, ...mid, G.newBlock('cta', cta), ...bans];
+  p.blocks = [G.newBlock('hero', hero), ...mid, ...vid, G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
   /* зерно разнообразия: среди одинаково подходящих шаблонов у каждой страницы свой выбор */
   p.seed = 1 + Math.floor(Math.random() * 9973);
@@ -1490,7 +1494,7 @@ const checkView = (r, {name, go, ans}) => {
   const el = document.createElement('div'); el.className = 'pv ex';
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
   const p = A.page, rd = p ? pkRead(p) : {fixed: []}, api = (s0 => s0.mode === 'api' && s0.key)(G.llmSettings());
-  const n = r ? r.blk.length + r.miss.length : 0, it = (x, i, k) => `<div class="xr go" data-${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.offer ? `<small>Гриди предлагает: ${e(x.offer.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}</small>` : x.block ? `<small>${e(roleName(x.block))}</small>` : x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div>${x.offer ? `<button class="pill" data-ofr="${i}">Поправить</button>` : ''}</div>`;
+  const n = r ? r.blk.length + r.miss.length : 0, it = (x, i, k) => `<div class="xr go" data-${k}="${i}" role="button" tabindex="0"><div class="xr-t">${e(x.text)}${x.offer ? `<small>Гриди предлагает: ${e(x.offer.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}</small>` : x.block ? `<small>${e(roleName(x.block))}</small>` : x.q ? `<small>ответьте на «${e(x.q)}»</small>` : ''}</div>${x.offer ? `<button class="pill" data-ofr="${i}">Поправить</button>` : ''}${k === 'm' && p && p.intake && p.intake.built && !x.offer ? `<button class="pill" data-nv="${i}" title="Гостю это не нужно — больше не показывать">Не важно</button>` : ''}</div>`;
   const fx = (x, i) => `<div class="xr${x.undone ? ' off' : ''}"><div class="xr-t">${e(x.why || 'Сказано понятнее')}<small>${x.undone ? 'Вернули как было' : `Было: ${e(x.wasLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())} → ${e(x.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}`}</small></div><button class="pill" data-fx="${i}">${x.undone ? 'Поправить снова' : 'Вернуть'}</button></div>`;
   el.innerHTML = `<header class="hd"><button class="ib round" id="xX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Проверка</b><small>${e(name)}</small></div></header>
     <main class="ex-b">${r ? `<div class="xs sc-${r.lv}"><b>${RLV[r.lv]}</b>${scoreBar(r)}<small>${r.lv === 'stuck' ? 'Пока это не закрыто, архив для вёрстки не соберётся' : e(r.tip)}</small></div>` : ''}
@@ -1510,6 +1514,7 @@ const checkView = (r, {name, go, ans}) => {
   const fin = () => { save(); try { editor(); } catch (err) { /* не в редакторе */ } reopen(); };
   el.querySelectorAll('[data-ofr]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const x = r.miss[+b.dataset.ofr]; if (!readFix(p, x.offer)) return toast('Блок уже изменился — поправьте его сами');
     const R0 = pkRead(p); R0.need = R0.need.filter(y => y.offer !== x.offer && !(y.offer && y.offer.wasLine === x.offer.wasLine)); R0.fixed.push({...x.offer}); p.intake.read = R0; fin(); });
+  el.querySelectorAll('[data-nv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const x = r.miss[+b.dataset.nv]; p.dismissed = [...(p.dismissed || []), x.text]; fin(); });
   el.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { const x = rd.fixed[+b.dataset.fx], back = {...x, wasLine: x.undone ? x.wasLine : x.nowLine, nowLine: x.undone ? x.nowLine : x.wasLine};
     if (!readFix(p, back)) return toast('Блок уже изменился — правка не возвращается'); x.undone = !x.undone; const bb = p.blocks.find(y => y.id === x.bid); if (bb && p.intake.built && !manualB(p, bb)) p.intake.built[bb.id] = bb.text; fin(); });
   const xr = el.querySelector('#xRead'); if (xr) xr.onclick = async () => { xr.disabled = true; xr.textContent = 'Читаю…'; const R1 = await guestRead(p); if (R1) { toast(R1.fixed.length ? `Поправила ${G.num(R1.fixed.length, 'место', 'места', 'мест')}` : R1.need.length ? 'Есть вопросы гостя к вам' : 'Гостю всё понятно'); fin(); } else { xr.disabled = false; xr.textContent = 'Прочитать глазами гостя'; } };

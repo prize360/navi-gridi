@@ -103,7 +103,10 @@ G.pool0 = (b, page) => {
   const allowed = G.refTpls(role.templates || role.tpl);
   /* регистрация: кнопка ведёт на внешний сайт — шаблоны с кнопкой; ссылки нет — форма на странице */
   /* форма — только если гость оставляет данные: «Добавить в календарь», «Смотреть запись» без ссылки — тоже кнопка */
-  if (allowed.length && isCtaRole(b.role)) { const ext = G.src(b).urls.some(u => /^https?:/i.test(u)) || /\[кнопка\]\s*(добавить в календарь|смотреть)/i.test(b.text || ''), form = allowed.filter(t => t.layout === 'naviform'), rest = allowed.filter(t => t.layout !== 'naviform');
+  /* запись или трансляция со ссылкой — целевое действие и есть плеер: гость пришёл смотреть */
+  if (allowed.length && isCtaRole(b.role)) { const vids = allowed.filter(t => G.typeOf(t) === 'Видео'); if (vids.length && /\[кнопка\]\s*смотреть[^|\n]*\|\s*https?:/i.test(b.text || '')) return vids; }
+  const allowedNV = allowed.filter(t => G.typeOf(t) !== 'Видео');
+  if (allowed.length && isCtaRole(b.role)) { const allowed = allowedNV; const ext = G.src(b).urls.some(u => /^https?:/i.test(u)) || /\[кнопка\]\s*(добавить в календарь|смотреть)/i.test(b.text || ''), form = allowed.filter(t => t.layout === 'naviform'), rest = allowed.filter(t => t.layout !== 'naviform');
     return ext ? (rest.length ? rest : allowed) : (form.length ? form : allowed); }
   if (allowed.length) return allowed;
   const hero = isHeroRole(b), bi = G.blockInfo(b), prefer = G.refTpls(role.prefer);
@@ -523,10 +526,11 @@ G.candidates = (b, page) => { const r = G.rank(b, page);
   return r; };
 /* П8 внутри кандидатов: шаблон из админки, пока с ним достаточно поправить текст (уровни 0–2);
    если в админке только «изменить число пунктов» или «изменить текст под дизайн», а без админки есть подходящий лучше, — он, с пометкой «нужен дизайн» */
-const bestOf = c => { const live = c.find(x => G.isLive(x.t)), need = c.find(x => !G.isLive(x.t));
-  return live && lv(live) <= 2 ? live : need && lv(need) < lv(live) ? need : live || need || null; };
+/* решено: считаем, что в админке есть всё — «в админке или нет» на выбор не влияет. Берём самый низкий уровень (меньше всего правок текста) */
+const bestOf = c => c.reduce((a, x) => !a || lv(x) < lv(a) ? x : a, null);
 /* равные лучшему: тот же уровень и тот же статус «в админке» — между ними перебирает «Другой дизайн» (page.seed) */
-const peers = (c, best) => c.filter(x => lv(x) <= Math.max(1, lv(best)) && G.isLive(x.t) === G.isLive(best.t));
+/* «Другой дизайн» перебирает только равных лучшему по уровню: шаблон, где текст надо резать, не подменяет тот, где всё встаёт */
+const peers = (c, best) => c.filter(x => lv(x) === lv(best));
 /* сколько вариантов у страницы для «Другого дизайна»: блоки, где есть из чего выбрать */
 G.designChoices = page => page.blocks.filter(b => b.role !== 'unparsed' && b.role !== 'content' && !b.tplLock).reduce((n, b) => { const c = G.candidates(b, page), best = bestOf(c); return n + (best && !G.tpl(best.t.id).component && peers(c, best).length > 1 ? 1 : 0); }, 0);
 /* маска сценария: пустой блок показывает пример своей роли — серым в «Тексте» и в шаблоне в «Шаблонах»; на страницу и в выгрузку не идёт */

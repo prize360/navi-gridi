@@ -130,7 +130,7 @@ Gridi.library.add('scenarios', [
    L('hero', {req: 1, templates: [{type: 'Первый экран', meta: 'да'}], meaning: 'заголовок-ответ, ключевые условия и главное действие',
     example: '[h1] Ответ на главный вопрос\n12 ноября · Москва\n[кнопка] Зарегистрироваться | #cta'}),
    L('block'),
-   L('cta', {req: 1, templates: [{type: 'Регистрация'}, 'tf-reg'], meaning: 'главное действие: форма или кнопка', example: '[h2] Ждём вас\n[кнопка] Зарегистрироваться'}),
+   L('cta', {req: 1, templates: [{type: 'Регистрация'}, 'tf-reg', {type: 'Видео'}], meaning: 'главное действие: форма, кнопка или плеер записи', example: '[h2] Ждём вас\n[кнопка] Зарегистрироваться'}),
   ]},
 
  {id: 'article', name: 'Статья', kind: 'article', prompt: 'parse', button: '', action: 'Целевого действия нет', maxText: 60000, rhythm: {maxRun: 1000},
