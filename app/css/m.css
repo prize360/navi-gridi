@@ -1311,3 +1311,9 @@ body:has(.sh-wrap.on:not(.dkw)) .bbar{display:none}
 .bbar:not(.on) .bb-l,.bbar:not(.on) .bb-r{animation:sbIn .12s var(--ease)}
 .sh.dd.sty .sk *{stroke:none!important}.sh.dd.sty .sk{transform:none!important;width:100%!important;height:100%!important}
 .sh.dd.sty svg.sk{fill:currentColor!important;stroke:none!important}
+/* полосы блока и подсветка — внутри холста, едут вместе с ним */
+body.shell #eMain{position:relative}
+#eMain>.bbar{position:absolute!important}
+#eBand{position:absolute;left:0;right:0;background:rgba(8,8,8,.05);pointer-events:none;z-index:0;border-radius:0}
+#eBand[hidden]{display:none}
+#eMain .cv.cvp{position:relative;z-index:1}

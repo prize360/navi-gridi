@@ -308,7 +308,8 @@ const sheet = (html, {onClose, cls = '', free = false, onFull} = {}) => {
   const h = {root, sh, $: s => root.querySelector(s), $$: s => [...root.querySelectorAll(s)], closed: false,
     set: html2 => { root.querySelector('.sh-in').innerHTML = html2; },
     full: on => { sh.classList.toggle('full', on); if (onFull) onFull(on); },
-    close: (silent) => { if (h.closed) return; h.closed = true; root.classList.remove('on'); root.classList.remove('dkw'); if (dk && !document.querySelector('.sh-wrap.dkw')) document.body.classList.remove('dk-open'); setTimeout(() => root.remove(), 200); if (!silent && onClose) onClose(); }};
+    close: (silent) => { if (h.closed) return; h.closed = true; root.classList.remove('on');
+      setTimeout(() => { if (A.selTmp && !document.querySelector('.sh-wrap.on')) { A.selTmp = false; unselect(); } }, 0); root.classList.remove('dkw'); if (dk && !document.querySelector('.sh-wrap.dkw')) document.body.classList.remove('dk-open'); setTimeout(() => root.remove(), 200); if (!silent && onClose) onClose(); }};
   root._sheet = h; /* смена экрана закрывает шторку как крестик: ожидание ответа модели отменяется, а не висит */
   root.querySelector('.sh-dim').onclick = () => free && sh.classList.contains('full') ? h.full(false) : h.close();
   const esc = ev => { if (ev.key !== 'Escape' || h.closed || document.querySelector('.sh-wrap:last-of-type') !== root) return; free && sh.classList.contains('full') ? h.full(false) : h.close(); };
@@ -1117,6 +1118,7 @@ let GOFF = null;
 const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
   const p = A.page, main = $app.querySelector('#eMain');
   if (!A.seen || A.seen.page !== p.id) A.seen = Object.assign(new Set(), {page: p.id});
+  { const gg = document.getElementById('eGear'); if (gg && gg.parentNode === main) main.after(gg); }
   main.innerHTML = sheetHTML(p, false); fitCv(main); GOFF = guestOn(main, p, A.seen);
   main.querySelectorAll('.cb').forEach(x => { x.onmouseenter = () => { if (!A.sel) gearAt(x); };
     x.ondblclick = ev => { ev.preventDefault(); const b = p.blocks.find(y => y.id === x.dataset.id); if (!b) return; if (A.sel !== b.id) select(b.id, true); textSheet(b); };
@@ -1175,15 +1177,20 @@ const styleDrop = (b, k, fast) => { const p = A.page, slots = G.imageSlots(b, p)
 let barFor = '';
 const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
   if (A.sel) el = M && M.querySelector(`.cb[data-id="${A.sel}"]`);
-  if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; return; } gearB = el.dataset.id;
+  if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; const bd = M && M.querySelector('#eBand'); if (bd) bd.hidden = true; return; } gearB = el.dataset.id;
   const p = A.page, b = p.blocks.find(x => x.id === gearB), i = p.blocks.indexOf(b), key = (A.sel ? 'S' : 'H') + gearB + ':' + i + ':' + p.blocks.length;
   if (barFor !== key) { barFor = key;
     /* при наведении сразу видны карандаш и палитра, справа ↑ ↓ ⋯; у выбранного блока слева ещё ✕ */
-    { g.innerHTML = `<div class="bb-l">${A.sel ? `<button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>` : ''}${BBAR_L.map(([k, n, ic]) => `<button class="bb-i" data-a="${k}" aria-label="${n}" title="${n}">${ic()}</button>`).join('')}</div>
+    { g.innerHTML = `<div class="bb-l">${BBAR_L.map(([k, n, ic]) => `<button class="bb-i" data-a="${k}" aria-label="${n}" title="${n}">${ic()}</button>`).join('')}</div>
         <div class="bb-r"><button data-a="up" aria-label="Выше" title="Выше" ${i ? '' : 'disabled'}>${sd('ArrowUp', I.up)}</button><button data-a="down" aria-label="Ниже" title="Ниже" ${i >= p.blocks.length - 1 ? 'disabled' : ''}>${sd('ArrowDown', I.down)}</button><button data-a="more" aria-label="Ещё" title="Ещё">${sd('DotsHorizontal', '⋯')}</button></div>`; } }
   g.classList.toggle('on', !!A.sel);
-  const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 6;
-  if (!A.sel && (r.bottom < hd + 40 || r.top > innerHeight)) { g.hidden = true; return; }
+  /* полосы и подсветка живут внутри холста: едут вместе со страницей, по краям холста на высоте блока — даже если блок узкий (телефон) */
+  if (g.parentNode !== M) M.appendChild(g);
+  let band = M.querySelector('#eBand'); if (!band) { band = document.createElement('div'); band.id = 'eBand'; M.prepend(band); }
+  const mr = M.getBoundingClientRect(), r = el.getBoundingClientRect(), y = r.top - mr.top + M.scrollTop;
+  band.style.top = y + 'px'; band.style.height = r.height + 'px'; band.hidden = false;
+  g.style.top = y + 10 + 'px'; g.style.left = '12px'; g.style.width = (M.clientWidth - 24) + 'px'; g.hidden = false; return;
+  const cv = cvp.getBoundingClientRect(), hd = 0;
   const left = Math.max(cv.left, r.left) + 8, w = Math.min(cv.right, r.right) - 8 - left;
   /* над блоком, наполовину на его верхнем крае; блок выше экрана — полоса прилипает к шапке, пока блок виден, и остаётся там, когда он ушёл */
   const top = A.sel ? Math.max(hd, Math.min(r.top - 20, r.bottom - 52)) : Math.max(hd, r.top - 20);
@@ -1193,10 +1200,10 @@ const blockAct = (k, b) => { const p = A.page, i = p.blocks.indexOf(b); if (!b) 
   if (k === 'text') return textSheet(b);
   /* выпадающему окну нужно место: блок подъезжает к верху экрана, окно — под полосой */
   { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el) { const r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom;
-    if (r.top - 20 > hd + 140 || r.top - 20 < hd) { M.scrollTop += r.top - hd - 40; gearAt(); } } }
+    if (r.top > hd + 140 || r.top < hd) { M.scrollTop += r.top - hd - 16; gearAt(); } } }
   if (k === 'design') return styleDrop(b);
   if (k === 'up' || k === 'down') { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`), y0 = el ? el.getBoundingClientRect().top : 0, j = i + (k === 'up' ? -1 : 1); if (j < 0 || j >= p.blocks.length) return;
-    p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas(); const el1 = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0; select(b.id, true); return; }
+    p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas(); const el1 = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0; barFor = ''; gearAt(el1); return; }
   if (k === 'more') return moreMenu(b); };
 /* ⋯: редкое и необратимое — на шаг глубже */
 const moreMenu = b => { const g = document.getElementById('eGear'), bt = g && g.querySelector('[data-a="more"]'); if (!bt) return; let m = document.getElementById('eMore'); if (m) { m.remove(); return; }
@@ -1205,7 +1212,7 @@ const moreMenu = b => { const g = document.getElementById('eGear'), bt = g && g.
   document.body.appendChild(m); const r = bt.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
   const off = ev => { if (!m.contains(ev.target) && ev.target !== bt && !bt.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }; document.addEventListener('pointerdown', off, true);
   m.onclick = ev => { const x = ev.target.closest('[data-m]'); if (!x) return; m.remove(); document.removeEventListener('pointerdown', off, true); const p = A.page, i = p.blocks.indexOf(b);
-    if (x.dataset.m === 'dup') { const c = JSON.parse(JSON.stringify(b)); c.id = G.uid ? G.uid() : 'b' + Math.random().toString(36).slice(2, 10); p.blocks.splice(i + 1, 0, c); save(); canvas(); select(c.id); toast('Блок продублирован'); }
+    if (x.dataset.m === 'dup') { const c = JSON.parse(JSON.stringify(b)); c.id = G.uid ? G.uid() : 'b' + Math.random().toString(36).slice(2, 10); p.blocks.splice(i + 1, 0, c); save(); canvas(); barFor = ''; gearAt($app.querySelector(`.cb[data-id="${c.id}"]`)); toast('Блок продублирован'); }
     if (x.dataset.m === 'back') resetBlock(b);
     if (x.dataset.m === 'del') { closeDk(); unselect(); p.blocks.splice(i, 1); save(); canvas(); undoToast('Блок удалён', () => { p.blocks.splice(i, 0, b); save(); canvas(); select(b.id); }); } }; };
 /* удаление — единственное, что нельзя «Вернуть» у блока: несколько секунд кнопка «Вернуть» в уведомлении */
@@ -1214,12 +1221,14 @@ const undoToast = (text, undo) => { document.querySelectorAll('.utoast').forEach
   t.querySelector('button').onclick = () => { clearTimeout(tm); t.remove(); undo(); }; };
 const bindGear = () => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'); if (!g || !M) return;
   g.onclick = ev => { const x = ev.target.closest('[data-a]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.a;
-    if (!A.sel && gearB) select(gearB, true);
-    const b = A.page.blocks.find(y => y.id === A.sel); if (b) blockAct(k, b); };
+    const b = A.page.blocks.find(y => y.id === (A.sel || gearB)); if (!b) return;
+    /* текст и дизайн выбирают блок, пока открыто окно; закрыли окно — выбор снимается сам */
+    if ((k === 'text' || k === 'design') && A.sel !== b.id) { select(b.id, true); A.selTmp = true; }
+    blockAct(k, b); };
   /* выбранный блок ушёл за экран, окна настройки нет — выбор снимается сам; открыто выпадающее окно — едет за кнопкой */
   M.addEventListener('scroll', () => { const em = document.getElementById('eMore'); if (em) em.remove();
     if (A.sel && !document.querySelector('.sh-wrap.dkw')) { const el = M.querySelector(`.cb[data-id="${A.sel}"]`); if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 90 || r.top > innerHeight) { unselect(); return; } } }
-    if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`));
+
     const dsh = document.querySelector('.sh.dd'); if (dsh && dsh._anchor) placeDrop(dsh, dsh._anchor); }, {passive: true});
   if (!window.__bbEsc) { window.__bbEsc = 1; document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && A.sel && !document.querySelector('.sh-wrap')) { unselect(); } }); } };
 /* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
