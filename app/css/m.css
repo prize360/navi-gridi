@@ -1256,3 +1256,42 @@ body:has(.sh-wrap.on:not(.dkw)) .bbar{display:none}
 .sh.dd .sh-h .ib.round.ok{background:var(--ink)!important;color:#fff;box-shadow:none!important}
 .sh.dd.cat .tc-n{align-items:flex-start;text-align:left!important;padding:0!important;flex:1;min-width:0}
 .sh.dd.cat .tc-s{font-family:inherit!important;letter-spacing:0!important;text-align:left;margin:0!important;padding:0!important}
+/* окно «Дизайн»: вкладки слева, содержимое справа — без заголовков и подписей */
+.bbar .bb-l .bb-i{width:40px;padding:0;justify-content:center}.bbar .bb-l .bb-i svg{width:20px;height:20px}
+.sh-wrap.nofx,.sh-wrap.nofx .sh{transition:none!important;animation:none!important}
+.sh.dd.sty{display:grid!important;grid-template-columns:150px minmax(0,1fr);padding:0!important;overflow:hidden!important;height:min(420px,var(--mh,420px))}
+.sh.dd.sty .sh-grab{display:none}
+.sty-n{display:flex;flex-direction:column;gap:2px;padding:8px;border-right:1px solid rgba(8,8,8,.08)}
+.sty-n button{text-align:left;height:40px;padding:0 12px;border-radius:12px;font:400 15px/20px inherit;color:var(--ink);background:none;border:0;cursor:pointer}
+.sty-n button:hover{background:var(--bg)}.sty-n button.on{background:var(--bg);font-weight:500}
+.sh.dd.sty .sh-in{overflow:auto;padding:8px 12px 12px!important;min-height:0}
+.sh.dd.sty .sh-h{position:static;padding:0 0 8px!important;justify-content:flex-end;gap:6px}
+.sh.dd.sty .sh-h>div:first-child,.sh.dd.sty .sh-h h2,.sh.dd.sty .sh-h .sub{display:none}
+.sh.dd.sty .sty-x,.sh.dd.sty .tc-s,.sh.dd.sty .hint,.sh.dd.sty .dvd,.sh.dd.sty .tabs,.sh.dd.sty .seg{display:none!important}
+/* сетка плиток: макет и картинки */
+.sh.dd.sty .tgrid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;padding:0!important}
+.sh.dd.sty .tc{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;width:auto!important;padding:0!important;background:none!important;box-shadow:none!important;border:0;cursor:pointer;text-align:left}
+.sh.dd.sty .tc-pv{width:100%!important;height:auto!important;aspect-ratio:3/2;border-radius:12px!important;background:var(--bg);box-shadow:inset 0 0 0 1px rgba(8,8,8,.06)!important;overflow:hidden;position:relative}
+.sh.dd.sty .tc:hover .tc-pv{box-shadow:inset 0 0 0 2px rgba(8,8,8,.18)!important}
+.sh.dd.sty .tc.on .tc-pv{box-shadow:inset 0 0 0 2px var(--ink)!important}
+.sh.dd.sty .tc-ok{display:none}
+.sh.dd.sty .tc-n{font:400 13px/16px inherit!important;color:var(--ink);padding:0 2px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block!important}
+.sh.dd.sty .pv-img{display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.sh.dd.sty .pv-img img{width:100%;height:100%;object-fit:cover}.sh.dd.sty .pv-img svg{width:24px;height:24px}
+/* цвет: мелкие кружки, под ними полоса тона */
+.swg{display:grid;grid-template-columns:repeat(auto-fill,28px);gap:8px;margin:4px 0 14px}
+.swg button{width:28px;height:28px;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(8,8,8,.08)}
+.swg button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.sh.dd.sty .stp{margin:0!important}
+/* анимации: чипсы */
+.sh.dd.sty .lbl{margin:10px 0 6px!important}.sh.dd.sty .lbl:first-of-type{margin-top:0!important}
+.sh.dd.sty .opts{flex-direction:row!important;flex-wrap:wrap!important;gap:6px!important}
+.sh.dd.sty .opts button{width:auto!important;height:32px!important;padding:0 12px!important;border-radius:16px!important;background:var(--bg)!important;font-size:14px!important;flex:none}
+.sh.dd.sty .opts button.on{background:var(--ink)!important;color:var(--card)!important;font-weight:400}
+.sh.dd.sty .opts button.on::after{display:none}
+@media(max-width:600px){.sh.dd.sty{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sty-n{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid rgba(8,8,8,.08)}.sty-n button{flex:none}.sh.dd.sty .tgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.sh.dd.sty{width:min(620px,calc(100vw - 16px))!important}
+.sty-n button{font-family:inherit;font-size:15px;font-weight:400}
+.sh.dd.sty .tc-n{font-family:inherit!important;font-size:13px!important;line-height:16px!important;font-weight:400!important}
+.sh.dd.sty .lbl{font-family:inherit!important;letter-spacing:0!important;font-size:12px!important}
+.sh.dd.sty .stp{height:24px!important;overflow:hidden}.sh.dd.sty .sh-in{padding-bottom:16px!important}

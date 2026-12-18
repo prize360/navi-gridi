@@ -291,18 +291,20 @@ const toast = text => { if (A.bench) return; /* замер идёт — подс
 /* в редакторе окна — панель снизу вместо тулбара: страница остаётся видна и работает */
 const closeDk = () => document.querySelectorAll('.sh-wrap.dkw').forEach(x => x._sheet ? x._sheet.close() : x.remove());
 /* настройки блока (Макет, Картинки, Цвет, Анимации) — выпадающим окном под кнопкой полосы блока; A.dropAnchor ставит полоса перед открытием */
-const placeDrop = (sh, a) => { if (!a || !a.isConnected) return; const r = a.getBoundingClientRect(), w = Math.min(sh.classList.contains('cat') ? 760 : 440, innerWidth - 16);
+const placeDrop = (sh, a) => { if (!a || !a.isConnected) return; const r = a.getBoundingClientRect(), w = Math.min(sh.classList.contains('sty') ? 620 : sh.classList.contains('cat') ? 760 : 440, innerWidth - 16);
   const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), top = r.bottom + 8; sh.style.left = left + 'px'; sh.style.top = top + 'px'; sh.style.width = w + 'px'; sh.style.maxHeight = Math.max(220, innerHeight - top - 12) + 'px'; };
 const sheet = (html, {onClose, cls = '', free = false, onFull} = {}) => {
-  const anchor = A.dropAnchor; A.dropAnchor = null;
+  const anchor = A.dropAnchor; A.dropAnchor = null; const nav = A.styNav, fast = A.styFast; A.styNav = null; A.styFast = false;
   const dd = !!anchor && A.view === 'edit' && !free && !/\bnodk\b/.test(cls);
   const dk = !dd && A.view === 'edit' && !free && !/\bnodk\b/.test(cls); if (dk || dd) closeDk();
-  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '') + (dd ? ' dkw ddw' : '');
-  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls.replace(/\b(full|tall)\b/g, dd ? '' : '$1')}${dk ? ' dk' : ''}${dd ? ' dd' : ''}" role="dialog" aria-modal="${free || dk || dd ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
+  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '') + (dd ? ' dkw ddw' : '') + (dd && fast ? ' nofx' : '');
+  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls.replace(/\b(full|tall)\b/g, dd ? '' : '$1')}${dk ? ' dk' : ''}${dd ? ' dd' : ''}${dd && nav ? ' sty' : ''}" role="dialog" aria-modal="${free || dk || dd ? 'false' : 'true'}"><div class="sh-grab"></div>${dd && nav ? `<nav class="sty-n">${nav}</nav>` : ''}<div class="sh-in">${html}</div></div>`;
   if (dk) { document.body.classList.add('dk-open'); requestAnimationFrame(() => { const M = document.getElementById('eMain'), el = A.sel && M && M.querySelector(`.cb[data-id="${A.sel}"]`); if (!el) return;
     const r = el.getBoundingClientRect(), lim = innerHeight - Math.min(460, innerHeight * .62) - 24; if (r.top < 84 || r.top > lim - 120) M.scrollBy({top: r.top - 96, behavior: 'smooth'}); }); }
-  document.body.appendChild(root); requestAnimationFrame(() => root.classList.add('on'));
+  document.body.appendChild(root); if (dd && fast) root.classList.add('on'); else requestAnimationFrame(() => root.classList.add('on'));
   const sh = root.querySelector('.sh'); if (dd) { sh.classList.toggle('cat', /\bcat\b/.test(cls)); placeDrop(sh, anchor); sh._anchor = anchor; }
+  /* «Дизайн»: вкладки слева — переключение открывает соседнее окно на том же месте, без анимации */
+  if (dd && nav) root.querySelector('.sty-n').onclick = ev => { const x = ev.target.closest('[data-sty]'); if (!x || x.classList.contains('on')) return; const b = A.page && A.page.blocks.find(y => y.id === A.sel); if (!b) return; root.style.display = 'none'; styleDrop(b, x.dataset.sty, true); };
   const h = {root, sh, $: s => root.querySelector(s), $$: s => [...root.querySelectorAll(s)], closed: false,
     set: html2 => { root.querySelector('.sh-in').innerHTML = html2; },
     full: on => { sh.classList.toggle('full', on); if (onFull) onFull(on); },
@@ -1127,7 +1129,13 @@ let gearB = null;
 /* у выбранного блока на месте шестерёнки — крестик: выйти из настройки блока */
 /* блок: при наведении — карандаш над левым верхним углом; нажали — блок выбран, вместо карандаша полоса над блоком:
    слева ✕ и что править (Текст, Макет, Картинки, Цвет, Анимации), справа ↑ ↓ ⋯. Полоса едет за блоком, выбор снимается только крестиком, Esc или кликом мимо */
-const BBAR_L = [['text', 'Текст', () => sd('Text', I.note)], ['tpl', 'Макет', () => sd('CardstackHoriz', I.grid)], ['img', 'Картинки', () => sd('PictureCopy', I.img)], ['color', 'Цвет', () => sd('Palette', I.star)], ['anim', 'Анимации', () => sd('PlayCircle', I.eye)]];
+const BBAR_L = [['text', 'Текст', () => sd('Edit', I.note)], ['design', 'Дизайн', () => sd('Palette', I.star)]];
+/* «Дизайн» — одно окно: слева Макет, Цвет, Картинки, Анимации; последняя открытая вкладка запоминается */
+const STY = [['tpl', 'Макет'], ['color', 'Цвет'], ['img', 'Картинки'], ['anim', 'Анимации']];
+const styleDrop = (b, k, fast) => { const p = A.page, slots = G.imageSlots(b, p).length || iconSlots(b).length; k = k || A.styTab || 'tpl'; if (k === 'img' && !slots) k = 'tpl'; A.styTab = k;
+  const g = document.getElementById('eGear'); A.dropAnchor = g && g.querySelector('[data-a="design"]'); A.styFast = !!fast;
+  A.styNav = STY.filter(([x]) => x !== 'img' || slots).map(([x, n]) => `<button data-sty="${x}" class="${x === k ? 'on' : ''}">${n}</button>`).join('');
+  if (k === 'tpl') return catalog(); return propSheet(k, 'block'); };
 let barFor = '';
 const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
   if (A.sel) el = M && M.querySelector(`.cb[data-id="${A.sel}"]`);
@@ -1136,7 +1144,7 @@ const gearAt = el => { const g = document.getElementById('eGear'), M = document.
   if (barFor !== key) { barFor = key;
     if (!A.sel) g.innerHTML = `<button class="bb-ed" data-a="edit" aria-label="Изменить блок" title="Изменить блок">${sd('Edit', I.tune)}</button>`;
     else { const slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
-      g.innerHTML = `<div class="bb-l"><button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>${BBAR_L.filter(([k]) => k !== 'img' || slots).map(([k, n, ic]) => `<button data-a="${k}" title="${n}">${ic()}<span>${n}</span></button>`).join('')}</div>
+      g.innerHTML = `<div class="bb-l"><button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>${BBAR_L.map(([k, n, ic]) => `<button class="bb-i" data-a="${k}" aria-label="${n}" title="${n}">${ic()}</button>`).join('')}</div>
         <div class="bb-r"><button data-a="up" aria-label="Выше" title="Выше" ${i ? '' : 'disabled'}>${sd('ArrowUp', I.up)}</button><button data-a="down" aria-label="Ниже" title="Ниже" ${i >= p.blocks.length - 1 ? 'disabled' : ''}>${sd('ArrowDown', I.down)}</button><button data-a="more" aria-label="Ещё" title="Ещё">${sd('DotsHorizontal', '⋯')}</button></div>`; } }
   g.classList.toggle('on', !!A.sel);
   const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 6;
@@ -1151,10 +1159,7 @@ const blockAct = (k, b) => { const p = A.page, i = p.blocks.indexOf(b); if (!b) 
   /* выпадающему окну нужно место: блок подъезжает к верху экрана, окно — под полосой */
   { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el) { const r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom;
     if (r.top - 20 > hd + 140 || r.top - 20 < hd) { M.scrollTop += r.top - hd - 40; gearAt(); } } }
-  const g = document.getElementById('eGear'); A.dropAnchor = g && g.querySelector(`[data-a="${k}"]`);
-  if (k === 'tpl') return catalog();
-  if (k === 'img') return propSheet('img', 'block');
-  if (k === 'color' || k === 'anim') return propSheet(k, 'block');
+  if (k === 'design') return styleDrop(b);
   if (k === 'up' || k === 'down') { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`), y0 = el ? el.getBoundingClientRect().top : 0, j = i + (k === 'up' ? -1 : 1); if (j < 0 || j >= p.blocks.length) return;
     p.blocks.splice(i, 1); p.blocks.splice(j, 0, b); save(); canvas(); const el1 = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el1) M.scrollTop += el1.getBoundingClientRect().top - y0; select(b.id, true); return; }
   if (k === 'more') return moreMenu(b); };
@@ -1326,24 +1331,29 @@ const propSheet = (k, scope, host) => {
   const strip = (id, items, cur) => `<div class="stp" id="${id}" role="radiogroup">${items.map(([v, c, n]) => `<button role="radio" aria-checked="${v === cur}" aria-label="${e(n)}" title="${e(n)}" data-v="${e(v)}" style="background:${c}"></button>`).join('')}</div>`;
   const draw = () => { let body = '';
     if (k === 'img') { const rows = (b ? [b] : p.blocks).map(x => ({b: x, sl: G.imageSlots(x, p), ic: iconSlots(x), t: G.tpl(x.tpl)})).filter(r => r.sl.length || r.ic.length);
-      body = rows.length ? rows.map(r => `<p class="dvd"><span>${p.blocks.indexOf(r.b) + 1}. ${e(roleName(r.b))}</span><i>${e(r.t ? tplLabel(r.t).name : '')}</i></p><div class="list">${
+      /* в окне «Дизайн» — плитки как у макета: картинка или пустое место под неё, нажал — загрузить */
+      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = `<div class="tgrid pg">${rows.map(r => r.sl.map(o => `<label class="tc" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="tc-pv pv-img">${o.data ? `<img src="${o.data}" alt="">` : sd('PictureCopy', I.img)}</span><span class="tc-n">${o.n ? 'Картинка ' + o.n : 'Картинка'}</span></label>`).join('')
+        + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="tc" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" title="Сменить иконку"><span class="tc-pv pv-img ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span class="tc-n">${o.n ? 'Иконка ' + o.n : 'Иконка'}</span></button>`; }).join('')).join('')}</div>`;
+      else body = rows.length ? rows.map(r => `<p class="dvd"><span>${p.blocks.indexOf(r.b) + 1}. ${e(roleName(r.b))}</span><i>${e(r.t ? tplLabel(r.t).name : '')}</i></p><div class="list">${
           r.sl.map(o => `<label class="row pimg" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="pimg-t">${o.data ? `<img src="${o.data}" alt="">` : `<i style="aspect-ratio:${o.ratio.replace(':', '/')}"></i>`}</span><span><b>${o.n ? 'Картинка ' + o.n : 'Картинка'} · ${e(o.ratio)}</b><small>${e(o.alt || '')}</small></span><em class="pimg-a">${o.data ? 'Заменить' : 'Загрузить'}</em></label>`).join('')
           + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="row pimg" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}"><span class="pimg-t ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><small>${e((o.title || '').slice(0, 60))}${f && f.auto ? ' · подобрана' : ''}</small></span><em class="pimg-a">Сменить</em></button>`; }).join('')}</div>`).join('')
         : empty(b ? 'В шаблоне этого блока нет картинок и иконок' : 'На странице нет картинок и иконок', b ? 'Выберите шаблон с картинкой.' : ''); }
     if (k === 'anim') { const own = animOf((b ? b.look : p.look) && (b ? b.look : p.look).anim) || {}, res = animRes(b, p);
       const cur = g => b ? own[g] || 'auto' : own[g] && own[g] !== 'auto' ? own[g] : PAGE_ANIM[g];
-      body = AG.map(([g, n, list]) => `<p class="lbl">${n}${b && cur(g) === 'auto' ? ` · сейчас: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.filter(([v]) => b || v !== 'auto').map(([v, t]) => `<button class="${cur(g) === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
-        + `<p class="hint">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки оживают при наведении.</p>
+      body = AG.map(([g, n, list]) => `<p class="lbl">${n}${b && cur(g) === 'auto' && !(s.sh && s.sh.classList.contains('sty')) ? ` · сейчас: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.filter(([v]) => b || v !== 'auto').map(([v, t]) => `<button class="${cur(g) === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
+        + `<p class="hint sty-x">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки оживают при наведении.</p>
         <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Вернуть</button></div>`; }
     if (k === 'color') { const own = b ? b.look && b.look.bg : p.look && p.look.bg, l = own || lookOf(b, p).bg, hue = l ? l.hue : null, step = l ? l.step : null;
       /* в выпадающем окне — список: кружок цвета и название, выбранный с галочкой; тон — узкой полосой под списком */
       const ddm = s.sh && s.sh.classList.contains('dd');
-      body = ddm ? `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}<p class="lbl">Цвет</p><div class="ddl" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="ddi${h === hue ? ' on' : ''}" role="radio" aria-checked="${h === hue}" data-v="${h}"><i class="sw" style="background:${PAL.c[h][8]}"></i><span>${PAL_LBL[h]}</span>${h === hue ? I.check : ''}</button>`).join('')}</div>`
+      const sty = s.sh && s.sh.classList.contains('sty');
+      body = sty ? `<div class="swg" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="${h === hue ? 'on' : ''}" role="radio" aria-checked="${h === hue}" aria-label="${PAL_LBL[h]}" title="${PAL_LBL[h]}" data-v="${h}" style="background:${PAL.c[h][8]}"></button>`).join('')}</div>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`
+        : ddm ? `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}<p class="lbl">Цвет</p><div class="ddl" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="ddi${h === hue ? ' on' : ''}" role="radio" aria-checked="${h === hue}" data-v="${h}"><i class="sw" style="background:${PAL.c[h][8]}"></i><span>${PAL_LBL[h]}</span>${h === hue ? I.check : ''}</button>`).join('')}</div>`
         : `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}`;
       body += `
-        ${ddm ? '' : `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`}
+        ${ddm || sty ? '' : `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`}
         ${b ? '' : `<p class="lbl">Чередование</p><div class="opts" id="cRh">${RHY.map(([v, t]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`}
-        <p class="hint">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
+        <p class="hint sty-x">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Вернуть</button>` : '<button class="pill sm" id="cAll">Вернуть</button>'}</div>`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } }
@@ -1444,7 +1454,7 @@ const catalog = () => {
     /* ✓ — макет принят: текст подгоняется под него. Закрыли мимо — остаётся прежний */
     if (ok) { if (b.tpl !== was.tpl) fitToTpl(b, true); } else if (b.tpl !== was.tpl) { b.tpl = was.tpl; b.tplLock = was.lock; b.values = null; save(); redrawBlock(b); } }});
   draw();
-  cat.root.addEventListener('click', ev => { if (ev.target.closest('[data-close]')) ok = true; }, true); /* ✓ раньше, чем шторка закроется */
+  cat.root.addEventListener('click', ev => { if (ev.target.closest('[data-close],[data-sty]')) ok = true; }, true); /* ✓ раньше, чем шторка закроется */
   cat.root.addEventListener('click', ev => {
     const tb = ev.target.closest('[data-tab]'), tp = ev.target.closest('[data-t]'), es = ev.target.closest('[data-es]');
     if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') textSheet(b); return; }
