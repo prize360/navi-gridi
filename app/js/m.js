@@ -1131,6 +1131,42 @@ let gearB = null;
    слева ✕ и что править (Текст, Макет, Картинки, Цвет, Анимации), справа ↑ ↓ ⋯. Полоса едет за блоком, выбор снимается только крестиком, Esc или кликом мимо */
 const BBAR_L = [['text', 'Текст', () => sd('Edit', I.note)], ['design', 'Дизайн', () => sd('Palette', I.star)]];
 /* «Дизайн» — одно окно: слева Макет, Цвет, Картинки, Анимации; последняя открытая вкладка запоминается */
+/* схема макета для превью — как в прототипе: серые плашки вместо живого блока */
+const tplSketch = t => { const o = [], m = t.media || {}, kd = m.kind, L = t.layout, it = t.items;
+  const R = (x, y, w, h, r = 1.5, a = .16) => o.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, w).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="${r}" fill-opacity="${a}"/>`);
+  const has = (fs, role) => (fs || []).some(f => f.role === role), btn = has(t.fields, 'btn');
+  if (it) { R(6, 5, 30, 4); const fs = it.fields, steps = it.style === 'steps' && L !== 'program', stats = L === 'stats' || has(fs, 'num2'), cols = /program|olist|faq|table/.test(L) ? 1 : t.cols || (/stack/.test(L) ? 1 : 3), n = Math.min(it.n || 3, cols > 1 ? cols : 3), y0 = 14, H = 47;
+    if (cols === 1) { const h = (H - (n - 1) * 4) / n; for (let k = 0; k < n; k++) { const y = y0 + k * (h + 4); let x = 6;
+        if (/img|photo|icon|logo/.test(kd || '')) { R(x, y, h, h, kd === 'photo' ? h / 2 : 2); x += h + 4; }
+        if (has(fs, 'num') || has(fs, 'mark') || has(fs, 'meta') && /program|timeline/.test(L)) { R(x, y + 1, 14, 3.5, 1, .3); x += 20; }
+        R(x, y + 1, 34, 3, 1, .3); if (h > 9) R(x, y + 6, 46, 2); R(6, y + h + 1.5, 88, .4, 0, .12); } }
+    else { const w = (88 - (cols - 1) * 4) / cols; if (steps) R(6, y0 + 4, 88, .6, 0, .25);
+      for (let k = 0; k < Math.min(n, cols); k++) { const x = 6 + k * (w + 4); let y = y0;
+        /* шаги — линия с номерами, цифры — крупное число без карточки, остальное — карточки */
+        if (steps) { if (has(fs, 'mark')) R(x, y + 1, 14, 6, 2, .34); else o.push(`<circle cx="${(x + 4).toFixed(1)}" cy="${(y + 4).toFixed(1)}" r="4" fill-opacity=".34"/>`); y += 12;
+          if (/img|photo/.test(kd || '')) { R(x, y, w * .5, w * .5, 2, .2); y += w * .5 + 4; } R(x, y, w * .7, 3, 1, .3); y += 6; R(x, y, w - 4, 2); R(x, y + 4, (w - 4) * .6, 2); continue; }
+        if (stats) { R(x, y + 4, w * .6, 10, 1.5, .34); R(x, y + 19, w - 4, 2); R(x, y + 23, (w - 4) * .6, 2); continue; }
+        R(x, y0, w, H, 3, .06); y += 3;
+        if (L === 'people' || kd === 'photo') { const r = Math.min(w * .22, 7); o.push(`<circle cx="${(x + 3 + r).toFixed(1)}" cy="${(y + r).toFixed(1)}" r="${r.toFixed(1)}" fill-opacity=".22"/>`); y += r * 2 + 4; }
+        else if (/img|video|map/.test(kd || '')) { R(x + 3, y, w - 6, H * .42, 2, .2); y += H * .42 + 4; }
+        else if (/icon|logo/.test(kd || '')) { R(x + 3, y, 7, 7, 2, .22); y += 11; }
+        if (has(fs, 'num')) { R(x + 3, y, w * .55, 6, 1, .3); y += 9; }
+        R(x + 3, y, w * .7, 3, 1, .3); y += 6; if (y < y0 + H - 6) { R(x + 3, y, w - 6, 2); y += 4; } if (y < y0 + H - 6) R(x + 3, y, (w - 6) * .6, 2);
+        if (has(fs, 'btn')) R(x + 3, y0 + H - 8, w * .5, 5, 2.5, .3); } } }
+  else { const img = /img|photo|video|map/.test(kd || '');
+    if (L === 'bg') R(0, 0, 100, 66, 0, .1);
+    if (L === 'split' && img) R(54, 8, 40, 50, 3, .2);
+    if (/figure|wide|gal/.test(L) && img) { R(6, 6, 88, 42, 3, .2); R(6, 53, 40, 3, 1, .3); }
+    else { const c = /center|promo|bannerct|ctatext|quote|pull/.test(L), w = L === 'split' && img ? 40 : c ? 60 : 56, x = c ? 50 - w / 2 : 6, y = /center|bg|promo/.test(L) ? 16 : 10;
+      if (kd === 'icon') R(c ? 45 : 6, y - 8, 10, 7, 2, .22);
+      R(x, y, w, 6, 1.5, .32); R(x + (c ? 6 : 0), y + 10, w - (c ? 12 : 8), 2.5); R(x + (c ? 12 : 0), y + 15, w - (c ? 24 : 20), 2.5);
+      if (btn) { R(x + (c ? w / 2 - 12 : 0), y + 24, 24, 7, 3.5, .34); } } }
+  return `<svg class="sk" viewBox="0 0 100 66" preserveAspectRatio="none" fill="currentColor">${o.join('')}</svg>`; };
+/* шапка окна «Дизайн»: название вкладки, «Сбросить» и «Применить» */
+const styHead = (s, can) => { if (!s || !s.sh || !s.sh.classList.contains('sty')) return; const hh = s.$('.sh-h'); if (!hh) return;
+  const ok = hh.querySelector('[data-close]'); if (ok && !ok.classList.contains('pri')) { ok.className = 'pill sm pri'; ok.textContent = 'Применить'; }
+  let rs = hh.querySelector('#catReset,#cOff,#aOff,.es-a button'); if (!rs && can !== undefined) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset" disabled>Сбросить</button>'); rs = hh.querySelector('#catReset'); }
+  if (rs) rs.textContent = 'Сбросить'; };
 const STY = [['tpl', 'Макет'], ['color', 'Цвет'], ['img', 'Картинки'], ['anim', 'Анимации']];
 const styleDrop = (b, k, fast) => { const p = A.page, slots = G.imageSlots(b, p).length || iconSlots(b).length; k = k || A.styTab || 'tpl'; if (k === 'img' && !slots) k = 'tpl'; A.styTab = k;
   const g = document.getElementById('eGear'); A.dropAnchor = g && g.querySelector('[data-a="design"]'); A.styFast = !!fast;
@@ -1142,9 +1178,8 @@ const gearAt = el => { const g = document.getElementById('eGear'), M = document.
   if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; return; } gearB = el.dataset.id;
   const p = A.page, b = p.blocks.find(x => x.id === gearB), i = p.blocks.indexOf(b), key = (A.sel ? 'S' : 'H') + gearB + ':' + i + ':' + p.blocks.length;
   if (barFor !== key) { barFor = key;
-    if (!A.sel) g.innerHTML = `<button class="bb-ed" data-a="edit" aria-label="Изменить блок" title="Изменить блок">${sd('Edit', I.tune)}</button>`;
-    else { const slots = b ? G.imageSlots(b, p).length || iconSlots(b).length : 0;
-      g.innerHTML = `<div class="bb-l"><button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>${BBAR_L.map(([k, n, ic]) => `<button class="bb-i" data-a="${k}" aria-label="${n}" title="${n}">${ic()}</button>`).join('')}</div>
+    /* при наведении сразу видны карандаш и палитра, справа ↑ ↓ ⋯; у выбранного блока слева ещё ✕ */
+    { g.innerHTML = `<div class="bb-l">${A.sel ? `<button class="bb-x" data-a="x" aria-label="Готово" title="Готово (Esc)">${I.x}</button>` : ''}${BBAR_L.map(([k, n, ic]) => `<button class="bb-i" data-a="${k}" aria-label="${n}" title="${n}">${ic()}</button>`).join('')}</div>
         <div class="bb-r"><button data-a="up" aria-label="Выше" title="Выше" ${i ? '' : 'disabled'}>${sd('ArrowUp', I.up)}</button><button data-a="down" aria-label="Ниже" title="Ниже" ${i >= p.blocks.length - 1 ? 'disabled' : ''}>${sd('ArrowDown', I.down)}</button><button data-a="more" aria-label="Ещё" title="Ещё">${sd('DotsHorizontal', '⋯')}</button></div>`; } }
   g.classList.toggle('on', !!A.sel);
   const cv = cvp.getBoundingClientRect(), r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom + 6;
@@ -1152,7 +1187,7 @@ const gearAt = el => { const g = document.getElementById('eGear'), M = document.
   const left = Math.max(cv.left, r.left) + 8, w = Math.min(cv.right, r.right) - 8 - left;
   /* над блоком, наполовину на его верхнем крае; блок выше экрана — полоса прилипает к шапке, пока блок виден, и остаётся там, когда он ушёл */
   const top = A.sel ? Math.max(hd, Math.min(r.top - 20, r.bottom - 52)) : Math.max(hd, r.top - 20);
-  g.style.left = left + 'px'; g.style.top = top + 'px'; g.style.width = A.sel ? w + 'px' : ''; g.hidden = false; };
+  g.style.left = left + 'px'; g.style.top = top + 'px'; g.style.width = w + 'px'; g.hidden = false; };
 const blockAct = (k, b) => { const p = A.page, i = p.blocks.indexOf(b); if (!b) return;
   if (k === 'x') { closeDk(); unselect(); return; }
   if (k === 'text') return textSheet(b);
@@ -1179,7 +1214,7 @@ const undoToast = (text, undo) => { document.querySelectorAll('.utoast').forEach
   t.querySelector('button').onclick = () => { clearTimeout(tm); t.remove(); undo(); }; };
 const bindGear = () => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'); if (!g || !M) return;
   g.onclick = ev => { const x = ev.target.closest('[data-a]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.a;
-    if (k === 'edit') { const id = gearB; if (id) select(id); return; }
+    if (!A.sel && gearB) select(gearB, true);
     const b = A.page.blocks.find(y => y.id === A.sel); if (b) blockAct(k, b); };
   /* выбранный блок ушёл за экран, окна настройки нет — выбор снимается сам; открыто выпадающее окно — едет за кнопкой */
   M.addEventListener('scroll', () => { const em = document.getElementById('eMore'); if (em) em.remove();
@@ -1332,8 +1367,8 @@ const propSheet = (k, scope, host) => {
   const draw = () => { let body = '';
     if (k === 'img') { const rows = (b ? [b] : p.blocks).map(x => ({b: x, sl: G.imageSlots(x, p), ic: iconSlots(x), t: G.tpl(x.tpl)})).filter(r => r.sl.length || r.ic.length);
       /* в окне «Дизайн» — плитки как у макета: картинка или пустое место под неё, нажал — загрузить */
-      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = `<div class="tgrid pg">${rows.map(r => r.sl.map(o => `<label class="tc" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="tc-pv pv-img">${o.data ? `<img src="${o.data}" alt="">` : sd('PictureCopy', I.img)}</span><span class="tc-n">${o.n ? 'Картинка ' + o.n : 'Картинка'}</span></label>`).join('')
-        + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="tc" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" title="Сменить иконку"><span class="tc-pv pv-img ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span class="tc-n">${o.n ? 'Иконка ' + o.n : 'Иконка'}</span></button>`; }).join('')).join('')}</div>`;
+      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = (rows.some(r => r.sl.length) ? '<p class="lbl">Картинки</p>' : '') + `<div class="tgrid pg">${rows.map(r => r.sl.map(o => `<label class="tc" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="tc-pv pv-img">${o.data ? `<img src="${o.data}" alt="">` : sd('PictureCopy', I.img)}</span><span class="tc-n">${o.n ? 'Картинка ' + o.n : 'Картинка'}</span></label>`).join('')
+        ).join('')}</div>` + (rows.some(r => r.ic.length) ? `<p class="lbl">Иконки</p><div class="icg">${rows.map(r => r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" aria-label="${o.n ? 'Иконка ' + o.n : 'Иконка'}" title="${o.n ? 'Иконка ' + o.n : 'Иконка'} — сменить">${f ? f.ic.svg : sd('StarCircle', I.icons)}</button>`; }).join('')).join('')}</div>` : '');
       else body = rows.length ? rows.map(r => `<p class="dvd"><span>${p.blocks.indexOf(r.b) + 1}. ${e(roleName(r.b))}</span><i>${e(r.t ? tplLabel(r.t).name : '')}</i></p><div class="list">${
           r.sl.map(o => `<label class="row pimg" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="pimg-t">${o.data ? `<img src="${o.data}" alt="">` : `<i style="aspect-ratio:${o.ratio.replace(':', '/')}"></i>`}</span><span><b>${o.n ? 'Картинка ' + o.n : 'Картинка'} · ${e(o.ratio)}</b><small>${e(o.alt || '')}</small></span><em class="pimg-a">${o.data ? 'Заменить' : 'Загрузить'}</em></label>`).join('')
           + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="row pimg" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}"><span class="pimg-t ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><small>${e((o.title || '').slice(0, 60))}${f && f.auto ? ' · подобрана' : ''}</small></span><em class="pimg-a">Сменить</em></button>`; }).join('')}</div>`).join('')
@@ -1347,7 +1382,7 @@ const propSheet = (k, scope, host) => {
       /* в выпадающем окне — список: кружок цвета и название, выбранный с галочкой; тон — узкой полосой под списком */
       const ddm = s.sh && s.sh.classList.contains('dd');
       const sty = s.sh && s.sh.classList.contains('sty');
-      body = sty ? `<div class="swg" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="${h === hue ? 'on' : ''}" role="radio" aria-checked="${h === hue}" aria-label="${PAL_LBL[h]}" title="${PAL_LBL[h]}" data-v="${h}" style="background:${PAL.c[h][8]}"></button>`).join('')}</div>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`
+      body = sty ? `${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}<div style="height:10px"></div>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`
         : ddm ? `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}<p class="lbl">Цвет</p><div class="ddl" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="ddi${h === hue ? ' on' : ''}" role="radio" aria-checked="${h === hue}" data-v="${h}"><i class="sw" style="background:${PAL.c[h][8]}"></i><span>${PAL_LBL[h]}</span>${h === hue ? I.check : ''}</button>`).join('')}</div>`
         : `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}`;
       body += `
@@ -1356,7 +1391,7 @@ const propSheet = (k, scope, host) => {
         <p class="hint sty-x">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
         <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Вернуть</button>` : '<button class="pill sm" id="cAll">Вернуть</button>'}</div>`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
-    if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } }
+    if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } styHead(s); }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
     s.$$('[data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
@@ -1440,13 +1475,13 @@ const catalog = () => {
   /* карточка: превью, название и одна метка; параметры шаблона и что поменять — во всплывающей подсказке */
   const card = r => { const l = tplLabel(r.t), w = why(r), tier = r.tier || 0, bad = tier >= 2, live = G.isLive(r.t);
     const tag = G.TIERS[tier], tip = [l.name, l.sub, tier ? G.TIERS[tier] + (w ? ': ' + w : '') : ''].filter(Boolean).join(' · ');
-    return `<button class="tc ${r.t.id === b.tpl ? 'on' : ''} ${bad ? 'dim' : ''}" data-t="${e(r.t.id)}" title="${e(tip)}"><div class="tc-pv">${blockHTML(b, p, r.t, true)}${r.t.id === b.tpl ? `<i class="tc-ok">${I.check}</i>` : ''}</div>
+    return `<button class="tc ${r.t.id === b.tpl ? 'on' : ''} ${bad ? 'dim' : ''}" data-t="${e(r.t.id)}" title="${e(tip)}"><div class="tc-pv">${cat && cat.sh.classList.contains('sty') ? tplSketch(r.t) : blockHTML(b, p, r.t, true)}${r.t.id === b.tpl ? `<i class="tc-ok">${I.check}</i>` : ''}</div>
       <span class="tc-n">${e(l.name)}${l.sub ? `<small class="tc-s">${e(l.sub)}</small>` : ''}</span></button>`; };
   const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
   const draw = () => { const L = list();
     cat.set(`<div class="sh-h"><div><h2>Макет</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
       <div class="sh-b">${L.length ? `<div class="tgrid">${L.map(card).join('')}</div>` : !ranked.length ? empty('Шаблонов для этой роли нет', 'Попробуйте другую роль блока или добавьте шаблон в библиотеке.', [['role', 'Сменить роль', true]]) : empty('Подходящих шаблонов нет', 'Поменяйте текст блока или попробуйте другую роль. В категориях выше — все шаблоны и что в них придётся поменять.', [['text', 'Изменить текст', true], ['role', 'Сменить роль']])}</div>`);
-    const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Макет — как подобрала Гриди'); };
+    styHead(cat, !!b.tplLock); const cr = cat.$('#catReset'); if (cr && !cr.disabled) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Макет — как подобрала Гриди'); };
     requestAnimationFrame(() => { if (!cat) return; cat.$$('.tc-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)); }); };
   if (cat) cat.close(true);
   const was = {tpl: b.tpl, lock: b.tplLock}; let ok = false;
@@ -1460,7 +1495,7 @@ const catalog = () => {
     if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') textSheet(b); return; }
     if (tb) { tab = tb.dataset.tab; draw(); cat.$('.sh-b').scrollTop = 0; }
     if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Вернуть</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
-      cat.$$('.tc').forEach(x => { x.classList.toggle('on', x === tp); const o = x.querySelector('.tc-ok'); if (o) o.remove(); });
+      styHead(cat); cat.$$('.tc').forEach(x => { x.classList.toggle('on', x === tp); const o = x.querySelector('.tc-ok'); if (o) o.remove(); });
       tp.querySelector('.tc-pv').insertAdjacentHTML('beforeend', `<i class="tc-ok">${I.check}</i>`); }
   });
 };

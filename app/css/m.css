@@ -1295,3 +1295,19 @@ body:has(.sh-wrap.on:not(.dkw)) .bbar{display:none}
 .sh.dd.sty .tc-n{font-family:inherit!important;font-size:13px!important;line-height:16px!important;font-weight:400!important}
 .sh.dd.sty .lbl{font-family:inherit!important;letter-spacing:0!important;font-size:12px!important}
 .sh.dd.sty .stp{height:24px!important;overflow:hidden}.sh.dd.sty .sh-in{padding-bottom:16px!important}
+/* шапка «Дизайна»: название вкладки слева, Сбросить и Применить справа */
+.sh.dd.sty .sh-h{justify-content:space-between!important;padding:2px 0 10px!important}
+.sh.dd.sty .sh-h>div:first-child{display:block!important;flex:1}.sh.dd.sty .sh-h h2{display:block!important;font-size:16px!important;line-height:32px!important;font-weight:600;margin:0}
+.sh.dd.sty .sh-h .es-a{display:contents}
+.sh.dd.sty .sh-h .pill.sm{height:32px;padding:0 12px;font-size:14px;border-radius:16px}
+.sh.dd.sty .sh-h .pill.sm:not(.pri){background:var(--bg)!important;color:var(--ink)!important}
+.sh.dd.sty .sh-h .pill.pri{background:var(--ink)!important;color:var(--card)!important;width:auto;min-width:0}
+.sh.dd.sty .sh-h .pill:disabled{opacity:.4}
+.sh.dd.sty .sk{position:absolute;inset:0;width:100%;height:100%;color:var(--ink)}
+.sh.dd.sty .tc-pv{background:var(--card)!important}
+.icg{display:grid;grid-template-columns:repeat(auto-fill,48px);gap:8px}
+.icg button{width:48px;height:48px;border-radius:12px;background:var(--bg);border:0;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.icg button:hover{box-shadow:inset 0 0 0 2px rgba(8,8,8,.18)}.icg svg{width:24px;height:24px}
+.bbar:not(.on) .bb-l,.bbar:not(.on) .bb-r{animation:sbIn .12s var(--ease)}
+.sh.dd.sty .sk *{stroke:none!important}.sh.dd.sty .sk{transform:none!important;width:100%!important;height:100%!important}
+.sh.dd.sty svg.sk{fill:currentColor!important;stroke:none!important}
