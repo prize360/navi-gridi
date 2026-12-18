@@ -100,7 +100,8 @@ G.pool0 = (b, page) => {
   const sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role), all = G.tpls();
   const allowed = G.refTpls(role.templates || role.tpl);
   /* регистрация: кнопка ведёт на внешний сайт — шаблоны с кнопкой; ссылки нет — форма на странице */
-  if (allowed.length && isCtaRole(b.role)) { const ext = G.src(b).urls.some(u => /^https?:/i.test(u)), form = allowed.filter(t => t.layout === 'naviform'), rest = allowed.filter(t => t.layout !== 'naviform');
+  /* форма — только если гость оставляет данные: «Добавить в календарь», «Смотреть запись» без ссылки — тоже кнопка */
+  if (allowed.length && isCtaRole(b.role)) { const ext = G.src(b).urls.some(u => /^https?:/i.test(u)) || /\[кнопка\]\s*(добавить в календарь|смотреть)/i.test(b.text || ''), form = allowed.filter(t => t.layout === 'naviform'), rest = allowed.filter(t => t.layout !== 'naviform');
     return ext ? (rest.length ? rest : allowed) : (form.length ? form : allowed); }
   if (allowed.length) return allowed;
   const hero = isHeroRole(b), bi = G.blockInfo(b), prefer = G.refTpls(role.prefer);
@@ -199,6 +200,8 @@ G.score = (b, t, page) => {
       /* у шага с меткой текст — по желанию: шаг может быть одной строкой */
       /* текст пункта — «если есть»: пустой не показывается, поэтому почти не штраф */
       if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 3, 'пустой текст у элементов');
+      /* нумерованные шаги — только у программы и «как это работает»: польза или для кого — не последовательность */
+      if (G.typeOf(t) === 'Шаги' && b.role && !['program', 'how', 'block'].includes(b.role) && !hasMarkF(t)) pen('design', 15, 'это не шаги');
       /* время и даты — не цифры: «9:00 — Сбор» в шаблоне «Цифры» читается как показатель */
       if (its.length > 1 && t.items.fields.some(f => f.role === 'num') && !hasMarkF(t) && s.items.every(i => G.isMark(i.title || '') || /^\d{1,2}[:.]\d{2}/.test(i.title || i.text || ''))) pen('design', 25, 'время и даты — не показатели');
       /* даты и время в начале пунктов — место им в метке шаблона, а не в заголовке рядом с номером */

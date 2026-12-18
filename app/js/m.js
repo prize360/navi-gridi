@@ -201,7 +201,9 @@ const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts;
   const built = !!(p && p.intake && p.intake.built), read = built && !!pkRead(p).at;
   const has = k => D.answers.some(a => a.k === k && pkLines(a).length) || (built && p.blocks.some(b => (COVER[k] || []).includes(b.role)));
   /* после чтения глазами гостя спикеров и дорогу спрашивает модель по смыслу: ярмарке спикеры не нужны */
-  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && (f.format === 'Онлайн' || /запис|следующ/i.test(f.action || ''))) && !(read && (k === 'speakers' || k === 'place_how')));
+  /* после чтения глазами гостя общие «гость не поймёт…» не нужны: модель пишет конкретно. Остаются, только если страница почти пустая */
+  const thin = built && p.blocks.filter(b => !['hero', 'cta'].includes(b.role)).length < 2;
+  const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && (f.format === 'Онлайн' || /запис|следующ/i.test(f.action || ''))) && !(read && !thin) && !(read && (k === 'speakers' || k === 'place_how')));
   const tot = ks.reduce((s, k) => s + RQ[k], 0), got = ks.filter(has).reduce((s, k) => s + RQ[k], 0);
   const miss = ks.filter(k => !has(k)).sort((a, b) => RQ[b] - RQ[a]).map(k => ({k, text: RMISS[k], q: QOF[k]}));
   /* кнопки по словарю и замечания чтения глазами гостя — тоже «гость сомневается» */
@@ -715,7 +717,7 @@ const pkCtaTpl = (p, f) => { const c = p.blocks.find(b => b.role === 'cta'); if 
   const needForm = !f.link && !/смотреть|купить/i.test(act);
   if (needForm || !/форма|^tf-/i.test(`${t.id} ${t.name}`)) return;
   const R0 = G.rank(c, p).filter(x => G.typeOf(x.t) === 'Регистрация'); if (R0.length) c.tpl = R0[0].t.id; };
-const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ/i.test(act) ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : String(f.place || '').split(',')[0]].filter(Boolean).join(' · ');
+const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ|запись/i.test(act) ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : f.place].filter(Boolean).join(' · '); /* у кнопки — полный адрес: в первом экране он часто сокращён до города */
   return [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, ...(ln ? [ln] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
 const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
