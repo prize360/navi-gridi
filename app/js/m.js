@@ -565,11 +565,19 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelector('#pkBuild').onclick = pkBuild;
 };
 /* план страницы — код: ответы по весу и по пути гостя; модель пишет только текст блоков */
+/* второе действие гостя: материалы самого события (презентация, запись, чек-лист, слайды) со ссылкой — не баннер «что ещё»,
+   а второстепенная кнопка в первом экране рядом с главной. «Скачать» без предмета — дописываем предмет из заголовка */
+const MAT = [[/презентац/i, 'презентацию'], [/слайд/i, 'слайды'], [/чек-?лист/i, 'чек-лист'], [/конспект/i, 'конспект'], [/материал/i, 'материалы'], [/гайд|руководств/i, 'гайд'], [/запис/i, 'запись'], [/трансляц/i, 'трансляцию']];
+const pkAct2 = L => { const all = L.join(' '), bl = L.find(l => /^\s*\[кнопка\]/i.test(l)) || ''; const [lb, href] = bl.replace(/^\s*\[кнопка\]\s*/i, '').split('|').map(x => (x || '').trim());
+  const head = L.filter(l => l !== bl).slice(0, 1).join(' '), m = MAT.find(([re]) => re.test(head) || re.test(lb)); if (!m || !href || !/^https?:\/\//i.test(href)) return null;
+  if (/академи|курс|счёт|счет|подписк|продукт/i.test(head) && !MAT.slice(0, 6).some(([re]) => re.test(head))) return null;
+  const verb = (lb || 'Скачать').split(/\s+/)[0], label = lb && lb.split(/\s+/).length > 1 ? lb : `${verb} ${m[1]}`;
+  return label.length <= 24 ? {label: label[0].toUpperCase() + label.slice(1), href} : null; };
 const pkPlan = D => { const blocks = [], short = [], meta = {line: [], who: '', banners: []};
   /* несколько ответов «Мне ли это?» — один: смысл один, повторять его в разных блоках нельзя */
   const whos = D.answers.filter(a => a.k === 'for_whom' && pkLines(a).length), list = whos.length > 1 ? [{...whos[0], lines: whos.flatMap(pkLines)}, ...D.answers.filter(a => a.k !== 'for_whom')] : D.answers;
   list.forEach(a => { const L = pkLines(a); if (!L.length) return; const len = L.join(' ').length;
-    if (a.k === 'next') { meta.banners.push(Object.assign(L, {aid: a.id})); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
+    if (a.k === 'next') { const x = !meta.act2 && pkAct2(L); if (x) { meta.act2 = {...x, aid: a.id}; return; } meta.banners.push(Object.assign(L, {aid: a.id})); return; } /* баннер — словами автора, после регистрации: «что ещё», когда главное решение принято или гость решил не идти */
     if (/длится|продолжительн/i.test(a.q) && L.length === 1 && len < 40) { meta.line.push(L[0]); return; }
     if (a.k === 'for_whom' && L.length === 1 && len <= 140) { meta.who = L[0]; return; }
     if (!KOWN.includes(a.k) && (a.k === 'faq' || (L.length === 1 && len <= 140))) { short.push(a); return; }
@@ -705,7 +713,8 @@ const pkAct = f => { const st = pkStates(f).includes(f.state) ? f.state : '', ba
   /* офлайн и онлайн: главная кнопка — действие, вторая — трансляция для тех, кто не придёт */
   if (f.format === 'Офлайн и онлайн' && f.streamLink && !/трансляц|запис/i.test(base)) return {act: base, href: f.link || '#cta', act2: 'Смотреть трансляцию', href2: f.streamLink, why: 'можно прийти или смотреть онлайн'};
   return {act: base, href: f.link || '#cta', why: f.link ? 'ваша ссылка' : 'форма на странице'}; };
-const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; const {act, href, act2, href2} = pkAct(f);
+const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.state) ? f.state : ''; let {act, href, act2, href2} = pkAct(f);
+  if (!act2 && meta && meta.act2 && meta.act2.label !== act) { act2 = meta.act2.label; href2 = meta.act2.href; } /* материалы события — второстепенной кнопкой */
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
