@@ -424,7 +424,7 @@ const pkLines = a => (a.lines || []).filter(x => String(x).trim());
 const pkPrice = x => { const t = String(x == null ? '' : x).trim(); if (!t) return ''; if (/бесплат|free|^0$/i.test(t)) return '0'; const d = t.replace(/[^\d]/g, ''); return d ? String(+d) : ''; };
 const pkPriceText = v => v === '' ? '' : +v ? (+v).toLocaleString('ru-RU') + ' ₽' : 'Бесплатно';
 const pkNorm = j => { const f = (j && j.facts) || {}, str = x => String(x == null ? '' : x).trim(), K = Object.keys(KSTAGE).concat('faq');
-  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : ''), streamLink: str(f.stream), recLink: str(f.rec)};
+  const facts = {what: str(f.what), when: str(f.when), time: str(f.time), format: /гибрид|офлайн.*онлайн|онлайн.*офлайн/i.test(f.format) || (str(f.stream) && str(f.place) && !/^https?:/i.test(str(f.place))) ? 'Офлайн и онлайн' : /онлайн/i.test(f.format) ? 'Онлайн' : str(f.format) || (str(f.place) ? 'Офлайн' : ''), place: /онлайн/i.test(f.format) && !/офлайн/i.test(f.format) ? '' : str(f.place), price: pkPrice(f.price), action: str(f.action), link: str(f.link) || (/^https?:/i.test(str(f.place)) ? str(f.place) : ''), streamLink: str(f.stream), recLink: str(f.rec)};
   const lines = x => (Array.isArray(x) ? x : String(x || '').split('\n')).map(str).filter(Boolean);
   let answers = (Array.isArray(j && j.answers) ? j.answers : []).filter(a => a && (a.q || a.k)).map(a => ({k: K.includes(a.k) ? a.k : 'own', q: str(a.q) || QOF[a.k] || 'Что ещё важно знать?', lines: lines(a.lines), from: a.from === 'draft' ? 'draft' : 'materials', id: pkUid()}));
   if (!answers.some(a => a.k === 'for_whom')) answers.unshift({k: 'for_whom', q: QOF.for_whom, lines: [], from: 'user', id: pkUid()});
@@ -594,14 +594,14 @@ const pkPlanAI = async D => {
   /* не для гостя — в «Не вошло» с причиной: вернуть можно оттуда */
   drop.forEach(({a, why}) => { D.left.push({text: `${a.q} ${pkLines(a).join(' ')}`, reason: 'extra', why, a: {...a}}); D.answers = D.answers.filter(x => x !== a); });
   blocks.forEach((b, i) => { if (b.id !== 'faq') b.id = 'b' + i; });
-  return {blocks, meta}; };
+  return {blocks, meta, src: 'model'}; };
 /* запрос 2 и сборка: первый экран и регистрация — из фактов кодом; блоки — текст модели; шаблоны — код; укладка — если не влезло */
 const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true;
   const miss = pkProblems().filter(x => x[0] === 'err');
   S.wait = 'Раскладываю ответы по пути гостя'; chat(); let P0;
   try { P0 = await pkPlanAI(D); } catch (err) { S.wait = ''; return chat(); }
   if (PK !== S) return;
-  const {blocks, meta} = P0, all = b => b.from.flatMap(a => a.lines);
+  const {blocks, meta} = P0; S.planSrc = P0.src || 'code'; const all = b => b.from.flatMap(a => a.lines);
   const raw = b => `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? all(b) : all(b).map(l => '- ' + l)).join('\n');
   /* шаблон до текста: код подбирает шаблон под ответ как есть, модель пишет сразу в его лимиты — укладка и обрезка не нужны */
   const draft = G.newPage('', 'free', ''); draft.blocks = blocks.map(b => G.newBlock(b.role || KROLE[b.k] || 'block', raw(b))); G.autoPick(draft, true);
@@ -642,7 +642,7 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
   /* зерно разнообразия: среди одинаково подходящих шаблонов у каждой страницы свой выбор */
   p.seed = 1 + Math.floor(Math.random() * 9973);
-  G.fixByCode(p); G.autoPick(p, true);
+  G.fixByCode(p); G.autoPick(p, true); pkCtaTpl(p, f);
   A.page = p; A.view = 'edit'; A.sel = null;
   let note = miss.length ? `Страница собрана · гость застрянет в ${G.num(miss.length, 'месте', 'местах', 'местах')} — что дополнить, видно в «Поделиться»` : '';
   if (report(p).rows.fit.length) { S.wait = 'Укладываю текст в шаблоны'; chat(); try { await G.runAdapt(p, 'fit', p.blocks.filter(b => b.role !== 'hero' && b.role !== 'cta' && !bans.includes(b)).map(b => b.id)); } catch (err) { note = (note ? note + ' ' : '') + 'Текст не уложен в шаблоны — уложить можно в меню ИИ.'; } }
@@ -690,19 +690,25 @@ const pkHero = (f, meta, sub, title) => { const st = pkStates(f).includes(f.stat
   const rec = /запись/i.test(f.action || ''), when = f.when;
   const date = st === 'Перенесли' ? (when ? 'Перенесли на ' + when : 'Перенесли — новая дата скоро') : st === 'Прошло' ? (when ? 'Прошло ' + when : 'Прошло') : rec ? (when ? 'Запись от ' + when : 'Запись') : when || 'Дата скоро';
   /* строка фактов — единственный подзаголовок первого экрана (в шаблоне одно поле): не влезает — сначала уходит длительность, потом адрес до города, потом цена */
-  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = '', full = st === 'Мест нет' ? 'Мест нет' : '';
+  const L0 = HLIM(), place = f.format === 'Онлайн' ? 'Онлайн' : f.format === 'Офлайн и онлайн' ? [String(f.place || '').split(',')[0], 'онлайн'].filter(Boolean).join(' и ') : f.place, tm = rec || st === 'Прошло' ? '' : f.time, pr = +f.price > 0 ? pkPriceText(f.price) : '', full = st === 'Мест нет' ? 'Мест нет' : '';
   const variants = [[date, tm, ...((meta && meta.line) || []), place, pr, full], [date, tm, place, pr, full], [date, tm, String(place || '').split(',')[0], pr, full], [date, tm, String(place || '').split(',')[0], full], [date, tm, full]];
   const line = variants.map(v => v.filter(Boolean).join(' · ')).find(x => x.length <= L0.meta) || date;
   /* подзаголовок — отдельное поле: «для кого» или вторая часть длинного названия */
   const T0 = pkTitle(f.what, title), sb = [sub, T0.rest, meta && meta.who].find(x => x && x.length <= L0.subtitle) || '';
   return {act, href, hero: [`[h1] ${T0.t}`, line, sb, `[кнопка] ${act} | ${href}`, ...(act2 ? [`[кнопка] ${act2} | ${href2}`] : [])].filter(Boolean).join('\n')}; };
+/* форма на странице — только когда гость оставляет данные здесь: регистрация, заявка, «узнать первым» без своей ссылки.
+   Есть своя ссылка (продажа билетов, запись, внешняя регистрация) — блок с кнопкой, без формы */
+const pkCtaTpl = (p, f) => { const c = p.blocks.find(b => b.role === 'cta'); if (!c || c.tplLock) return; const t = G.tpl(c.tpl) || {}, act = pkAct(f).act || '';
+  const needForm = !f.link && !/смотреть|купить/i.test(act);
+  if (needForm || !/форма|^tf-/i.test(`${t.id} ${t.name}`)) return;
+  const R0 = G.rank(c, p).filter(x => G.typeOf(x.t) === 'Регистрация'); if (R0.length) c.tpl = R0[0].t.id; };
 const pkCta = (f, act, ct, href) => { const st = pkStates(f).includes(f.state) ? f.state : '', ln = st === 'Прошло' || /следующ/i.test(act) ? '' : [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : String(f.place || '').split(',')[0]].filter(Boolean).join(' · ');
   return [`[h2] ${ct && ct.toLowerCase() !== act.toLowerCase() && !/следующ|запись/i.test(act) ? ct : act === 'Узнать первым' ? 'Узнайте первым о дате' : act === 'Узнать о следующем' ? 'Сообщим о следующем событии' : act === 'Смотреть запись' ? 'Запись доступна' : 'Ждём вас'}`, ...(ln ? [ln] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
 const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).meta, H0 = pkHero(f, meta, I0.sub, I0.titleFor === f.what ? I0.title : ''), cta = pkCta(f, H0.act, I0.ctaTitle, H0.href);
   const h = p.blocks.find(b => b.role === 'hero'), c = p.blocks.find(b => b.role === 'cta');
   if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
-  if (f.what) p.name = String(f.what).slice(0, 80); };
+  pkCtaTpl(p, f); if (f.what) p.name = String(f.what).slice(0, 80); };
 /* ответ изменился, а блок правили руками — плашка в режиме правки */
 const freshPlate = b => b.fresh ? `<div class="tips"><div class="tip"><span class="tip-t">Ответ изменился — обновить блок?</span><button class="pill sm" data-fresh="${e(b.id)}">Обновить</button><button class="pill sm ghost" data-keep="${e(b.id)}">Оставить</button></div></div>` : '';
 const bindFresh = main => { const p = A.page;
@@ -790,12 +796,13 @@ const benchOne = async (name, text) => { const t0 = Date.now(), log0 = G.log.len
   const t1 = Date.now(); await pkBuild(); R0.buildS = Math.round((Date.now() - t1) / 1000);
   const p = A.page; if (!p || !p.intake || p.intake.text !== text) return {...R0, fail: 'сборка не прошла'};
   p.name = 'Замер · ' + name; await G.store.put(p);
-  const page = [p.blocks.map(b => b.text).join('\n'), JSON.stringify(p.intake.D.facts)].join('\n').toLowerCase(), tok = benchTokens(text), lost = tok.filter(x => !page.includes(x.toLowerCase()));
+  const sp = x => String(x).replace(/[\u00a0\u202f\u2009]/g, ' ').toLowerCase(), page = sp([p.blocks.map(b => b.text).join('\n'), JSON.stringify(p.intake.D.facts)].join('\n')), tok = benchTokens(text), lost = tok.filter(x => !page.includes(sp(x)) && !page.replace(/ /g, '').includes(sp(x).replace(/ /g, '')));
   const r = ready(p.intake.D, p), tp = p.blocks.map(b => (G.tpl(b.tpl) || {}).name || '—'), left = p.intake.D.left.filter(x => !x.done);
   return {...R0, keep: tok.length ? Math.round(100 * (tok.length - lost.length) / tok.length) : 100, lost: lost.slice(0, 12), blocks: p.blocks.length, roles: p.blocks.map(b => b.role), tpls: tp,
     twins: tp.filter((x, i) => i && x === tp[i - 1] && x !== '—').length, stuck: r.blk.length, doubt: r.miss.length, fixed: pkRead(p).fixed.length,
     dropped: left.filter(x => x.reason === 'extra').length, internal: left.filter(x => x.reason === 'internal').length,
-    fails: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).length, id: p.id}; };
+    fails: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).length, failSteps: G.log.slice(0, Math.max(0, G.log.length - log0)).filter(x => x.err || !x.ok).map(x => x.label + (x.err ? ': ' + x.err : '')).slice(0, 6),
+    plan: S.planSrc || '', action: p.intake.D.facts.action, format: p.intake.D.facts.format, stuckT: r.blk.map(x => x.text), doubtT: r.miss.map(x => x.text), fixedT: pkRead(p).fixed.map(x => `${x.wasLine} → ${x.nowLine}`), id: p.id}; };
 const benchAvg = rs => { const ok = rs.filter(x => !x.fail), m = k => ok.length ? Math.round(ok.reduce((a, x) => a + (x[k] || 0), 0) / ok.length * 10) / 10 : 0;
   return {n: rs.length, ok: ok.length, keep: m('keep'), blocks: m('blocks'), twins: m('twins'), stuck: m('stuck'), doubt: m('doubt'), fixed: m('fixed'), dropped: m('dropped'), sec: m('intakeS') + m('buildS'), fails: m('fails')}; };
 const benchView = () => { const runs = G.ls.get('bench', []) || [], st = G.llmSettings(), api = st.mode === 'api' && st.key;
@@ -803,7 +810,7 @@ const benchView = () => { const runs = G.ls.get('bench', []) || [], st = G.llmSe
   const shut = () => { el.remove(); document.body.classList.remove('noscroll'); };
   const cols = [['keep', 'Факты дошли, %'], ['blocks', 'Блоков'], ['twins', 'Одинаковых подряд'], ['stuck', 'Застрянет'], ['doubt', 'Сомневается'], ['fixed', 'Гриди поправила'], ['dropped', 'Не вошло'], ['sec', 'Сборка, с'], ['fails', 'Сбоев модели']];
   const sum = (a, b) => `<table class="bn-t"><tr><th></th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr><tr><td>Сейчас</td>${cols.map(c => `<td>${a[c[0]]}${b ? `<small>${a[c[0]] === b[c[0]] ? '' : (a[c[0]] > b[c[0]] ? '+' : '') + Math.round((a[c[0]] - b[c[0]]) * 10) / 10}</small>` : ''}</td>`).join('')}</tr>${b ? `<tr class="mute"><td>Прошлый</td>${cols.map(c => `<td>${b[c[0]]}</td>`).join('')}</tr>` : ''}</table>`;
-  const rows = rs => `<table class="bn-t"><tr><th>Материал</th><th>Факты, %</th><th>Блоки и шаблоны</th><th>Застрянет / сомн.</th><th>Поправила</th><th>Не дошло</th></tr>${rs.map(x => x.fail ? `<tr><td>${e(x.name)}</td><td colspan="5">${e(x.fail)}</td></tr>` : `<tr><td>${e(x.name)}<small>${x.intakeS + x.buildS} с</small></td><td>${x.keep}</td><td><small>${x.roles.map((r, i) => e(r) + ': ' + e(x.tpls[i])).join('<br>')}</small></td><td>${x.stuck} / ${x.doubt}</td><td>${x.fixed}</td><td><small>${x.lost.map(e).join(', ') || '—'}</small></td></tr>`).join('')}</table>`;
+  const rows = rs => `<table class="bn-t"><tr><th>Материал</th><th>Факты, %</th><th>Блоки и шаблоны</th><th>Застрянет / сомн.</th><th>Поправила</th><th>Не дошло</th></tr>${rs.map(x => x.fail ? `<tr><td>${e(x.name)}</td><td colspan="5">${e(x.fail)}</td></tr>` : `<tr><td>${e(x.name)}<small>${x.intakeS + x.buildS} с${x.plan ? ' · план: ' + (x.plan === 'model' ? 'модель' : 'код') : ''}</small></td><td>${x.keep}</td><td><small>${x.roles.map((r, i) => e(r) + ': ' + e(x.tpls[i])).join('<br>')}</small></td><td>${x.stuck} / ${x.doubt}${(x.stuckT || []).length + (x.doubtT || []).length ? `<details><summary><small>что</small></summary><small>${[...(x.stuckT || []).map(t => '⛔ ' + e(t)), ...(x.doubtT || []).map(e)].join('<br>')}</small></details>` : ''}</td><td>${x.fixed}${(x.fixedT || []).length ? `<details><summary><small>что</small></summary><small>${x.fixedT.map(e).join('<br>')}</small></details>` : ''}</td><td><small>${x.lost.map(e).join(', ') || '—'}</small></td></tr>`).join('')}</table>`;
   const draw = (busyMsg) => { const a = runs[0], b = runs[1];
     el.innerHTML = `<header class="hd"><button class="ib round" id="bX" aria-label="Закрыть">${I.x}</button><div class="ttl"><b>Замер</b><small>${BENCH.length} материалов из bench/events</small></div></header>
     <main class="ex-b bench">${busyMsg ? `<p class="hint">${e(busyMsg)}</p>` : ''}
