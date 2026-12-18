@@ -1201,3 +1201,15 @@ body:has(.sh-wrap:not(.dkw)) .gear{display:none}
 .utoast .pill{background:#fff;color:var(--ink)}
 .bbar[hidden]{display:none}
 .cvp .cb>.bn{display:none!important} /* имя и номер блока не нужны: панель над блоком */
+/* выпадающие окна настроек блока: под кнопкой полосы, без затемнения */
+.sh-wrap.ddw .sh-dim{background:transparent!important}
+.sh.dd{position:fixed!important;bottom:auto!important;right:auto!important;transform:none!important;margin:0!important;height:auto!important;border-radius:20px!important;box-shadow:0 16px 48px rgba(0,0,0,.2)!important;overflow:auto;animation:sbIn .14s var(--ease)}
+.sh.dd .sh-grab{display:none}
+/* текст — отдельное большое окно */
+.sh.tbig{width:min(820px,calc(100vw - 32px))!important;max-width:none!important;height:min(80vh,760px)!important}
+/* карандаш и полоса блока — стеклянная обводка, видна и на тёмном фоне */
+.bbar .bb-ed{box-shadow:0 0 0 4px rgba(249,249,249,.56),0 6px 18px rgba(0,0,0,.18)}
+.bbar .bb-l,.bbar .bb-r{box-shadow:0 0 0 4px rgba(249,249,249,.4),0 8px 24px rgba(0,0,0,.14)}
+.sh.dd{pointer-events:auto!important}
+body:has(.sh-wrap.on:not(.dkw)) .bbar{display:none}
+.sh.tbig .sh-in{display:flex;flex-direction:column;height:100%}.sh.tbig .sh-b{flex:1;display:flex;flex-direction:column;min-height:0}.sh.tbig .rte{flex:1;overflow:auto;font-size:16px}

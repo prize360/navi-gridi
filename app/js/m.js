@@ -290,14 +290,19 @@ const toast = text => { if (A.bench) return; /* замер идёт — подс
 };
 /* в редакторе окна — панель снизу вместо тулбара: страница остаётся видна и работает */
 const closeDk = () => document.querySelectorAll('.sh-wrap.dkw').forEach(x => x._sheet ? x._sheet.close() : x.remove());
+/* настройки блока (Макет, Картинки, Цвет, Анимации) — выпадающим окном под кнопкой полосы блока; A.dropAnchor ставит полоса перед открытием */
+const placeDrop = (sh, a) => { if (!a || !a.isConnected) return; const r = a.getBoundingClientRect(), w = Math.min(sh.classList.contains('cat') ? 760 : 440, innerWidth - 16);
+  const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)), top = r.bottom + 8; sh.style.left = left + 'px'; sh.style.top = top + 'px'; sh.style.width = w + 'px'; sh.style.maxHeight = Math.max(220, innerHeight - top - 12) + 'px'; };
 const sheet = (html, {onClose, cls = '', free = false, onFull} = {}) => {
-  const dk = A.view === 'edit' && !free && !/\bnodk\b/.test(cls); if (dk) closeDk();
-  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '');
-  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls}${dk ? ' dk' : ''}" role="dialog" aria-modal="${free || dk ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
+  const anchor = A.dropAnchor; A.dropAnchor = null;
+  const dd = !!anchor && A.view === 'edit' && !free && !/\bnodk\b/.test(cls);
+  const dk = !dd && A.view === 'edit' && !free && !/\bnodk\b/.test(cls); if (dk || dd) closeDk();
+  const root = document.createElement('div'); root.className = 'sh-wrap' + (free ? ' free' : '') + (dk ? ' dkw' : '') + (dd ? ' dkw ddw' : '');
+  root.innerHTML = `<div class="sh-dim"></div><div class="sh ${cls.replace(/\b(full|tall)\b/g, dd ? '' : '$1')}${dk ? ' dk' : ''}${dd ? ' dd' : ''}" role="dialog" aria-modal="${free || dk || dd ? 'false' : 'true'}"><div class="sh-grab"></div><div class="sh-in">${html}</div></div>`;
   if (dk) { document.body.classList.add('dk-open'); requestAnimationFrame(() => { const M = document.getElementById('eMain'), el = A.sel && M && M.querySelector(`.cb[data-id="${A.sel}"]`); if (!el) return;
     const r = el.getBoundingClientRect(), lim = innerHeight - Math.min(460, innerHeight * .62) - 24; if (r.top < 84 || r.top > lim - 120) M.scrollBy({top: r.top - 96, behavior: 'smooth'}); }); }
   document.body.appendChild(root); requestAnimationFrame(() => root.classList.add('on'));
-  const sh = root.querySelector('.sh');
+  const sh = root.querySelector('.sh'); if (dd) { sh.classList.toggle('cat', /\bcat\b/.test(cls)); placeDrop(sh, anchor); sh._anchor = anchor; }
   const h = {root, sh, $: s => root.querySelector(s), $$: s => [...root.querySelectorAll(s)], closed: false,
     set: html2 => { root.querySelector('.sh-in').innerHTML = html2; },
     full: on => { sh.classList.toggle('full', on); if (onFull) onFull(on); },
@@ -1138,11 +1143,15 @@ const gearAt = el => { const g = document.getElementById('eGear'), M = document.
   if (!A.sel && (r.bottom < hd + 40 || r.top > innerHeight)) { g.hidden = true; return; }
   const left = Math.max(cv.left, r.left) + 8, w = Math.min(cv.right, r.right) - 8 - left;
   /* над блоком, наполовину на его верхнем крае; блок выше экрана — полоса прилипает к шапке, пока блок виден, и остаётся там, когда он ушёл */
-  const top = A.sel ? Math.max(hd, Math.min(r.top - 20, Math.max(hd, r.bottom - 52))) : Math.max(hd, r.top - 20);
+  const top = A.sel ? Math.max(hd, Math.min(r.top - 20, r.bottom - 52)) : Math.max(hd, r.top - 20);
   g.style.left = left + 'px'; g.style.top = top + 'px'; g.style.width = A.sel ? w + 'px' : ''; g.hidden = false; };
 const blockAct = (k, b) => { const p = A.page, i = p.blocks.indexOf(b); if (!b) return;
   if (k === 'x') { closeDk(); unselect(); return; }
   if (k === 'text') return textSheet(b);
+  /* выпадающему окну нужно место: блок подъезжает к верху экрана, окно — под полосой */
+  { const M = document.getElementById('eMain'), el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (M && el) { const r = el.getBoundingClientRect(), hd = (document.getElementById('eHd') || {getBoundingClientRect: () => ({bottom: 0})}).getBoundingClientRect().bottom;
+    if (r.top - 20 > hd + 140 || r.top - 20 < hd) { M.scrollTop += r.top - hd - 40; gearAt(); } } }
+  const g = document.getElementById('eGear'); A.dropAnchor = g && g.querySelector(`[data-a="${k}"]`);
   if (k === 'tpl') return catalog();
   if (k === 'img') return propSheet('img', 'block');
   if (k === 'color' || k === 'anim') return propSheet(k, 'block');
@@ -1167,8 +1176,11 @@ const bindGear = () => { const g = document.getElementById('eGear'), M = documen
   g.onclick = ev => { const x = ev.target.closest('[data-a]'); if (!x) return; ev.stopPropagation(); const k = x.dataset.a;
     if (k === 'edit') { const id = gearB; if (id) select(id); return; }
     const b = A.page.blocks.find(y => y.id === A.sel); if (b) blockAct(k, b); };
-  /* выбор при прокрутке не снимается: полоса едет за блоком */
-  M.addEventListener('scroll', () => { const em = document.getElementById('eMore'); if (em) em.remove(); if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`)); }, {passive: true});
+  /* выбранный блок ушёл за экран, окна настройки нет — выбор снимается сам; открыто выпадающее окно — едет за кнопкой */
+  M.addEventListener('scroll', () => { const em = document.getElementById('eMore'); if (em) em.remove();
+    if (A.sel && !document.querySelector('.sh-wrap.dkw')) { const el = M.querySelector(`.cb[data-id="${A.sel}"]`); if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 90 || r.top > innerHeight) { unselect(); return; } } }
+    if (gearB) gearAt(A.sel ? null : M.querySelector(`.cb[data-id="${gearB}"]`));
+    const dsh = document.querySelector('.sh.dd'); if (dsh && dsh._anchor) placeDrop(dsh, dsh._anchor); }, {passive: true});
   if (!window.__bbEsc) { window.__bbEsc = 1; document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && A.sel && !document.querySelector('.sh-wrap')) { unselect(); } }); } };
 /* гость: анимации при прокрутке, параллакс, якоря справа. Возвращает функцию, которая всё снимает */
 const guestOn = (M, p, seen = new Set()) => { const cv = M.querySelector('.cvp'); if (!cv) return () => {}; const offs = [];
@@ -1400,7 +1412,7 @@ const aiRun = async (b, id) => { const p = A.page, P = G.prompt(id);
 /* каталог шаблонов: категории по типу, сначала подходящие, у каждого — почему не подходит */
 /* выбрали макет руками — текст подгоняется под его поля и лимиты (модель; без модели — раскладывает код). Даты, числа, ссылки модель не трогает */
 let fitT = null;
-const fitToTpl = b => { clearTimeout(fitT); fitT = setTimeout(async () => { const p = A.page, t = G.tpl(b.tpl), st = G.llmSettings(); if (!t || !(st.mode === 'api' && st.key)) return;
+const fitToTpl = (b, now) => { clearTimeout(fitT); fitT = setTimeout(async () => { const p = A.page, t = G.tpl(b.tpl), st = G.llmSettings(); if (!t || !(st.mode === 'api' && st.key)) return;
   const v = G.values(b, p), lost = G.leftovers(b, G.tplFor(b, t), v || {}), over = (G.overflow ? G.overflow(b, p) : []).length; if (!lost.length && !over) return;
   try { const n = await G.runAdapt(p, 'fit', [b.id]); if (n) { b.tpl = t.id; b.tplLock = true; b.values = null; save(); redrawBlock(b); toast('Текст подогнан под макет'); } } catch (err) { if (err.message !== 'cancel') toast('Не получилось подогнать текст: ' + err.message); } }, 700); };
 const catalog = () => {
@@ -1418,18 +1430,22 @@ const catalog = () => {
       <span class="tc-n">${e(l.name)}</span></button>`; };
   const list = () => tab === 'fit' ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
   const draw = () => { const L = list();
-    cat.set(`<div class="sh-h"><div><h2>Шаблон</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    cat.set(`<div class="sh-h"><div><h2>Макет</h2><p class="sub">${e(roleName(b))}</p></div>${b.tplLock ? '<button class="pill sm" id="catReset">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
       <div class="sh-b">${L.length ? `<div class="tgrid">${L.map(card).join('')}</div>` : !ranked.length ? empty('Шаблонов для этой роли нет', 'Попробуйте другую роль блока или добавьте шаблон в библиотеке.', [['role', 'Сменить роль', true]]) : empty('Подходящих шаблонов нет', 'Поменяйте текст блока или попробуйте другую роль. В категориях выше — все шаблоны и что в них придётся поменять.', [['text', 'Изменить текст', true], ['role', 'Сменить роль']])}</div>`);
     const cr = cat.$('#catReset'); if (cr) cr.onclick = () => { b.tplLock = false; repick(b); save(); canvas(); select(b.id); draw(); toast('Макет — как подобрала Гриди'); };
     requestAnimationFrame(() => { if (!cat) return; cat.$$('.tc-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)); }); };
   if (cat) cat.close(true);
-  cat = sheet('', {cls: 'full cat', onClose: () => { cat = null; }});
+  const was = {tpl: b.tpl, lock: b.tplLock}; let ok = false;
+  cat = sheet('', {cls: 'full cat', onClose: () => { cat = null;
+    /* ✓ — макет принят: текст подгоняется под него. Закрыли мимо — остаётся прежний */
+    if (ok) { if (b.tpl !== was.tpl) fitToTpl(b, true); } else if (b.tpl !== was.tpl) { b.tpl = was.tpl; b.tplLock = was.lock; b.values = null; save(); redrawBlock(b); } }});
   draw();
+  cat.root.addEventListener('click', ev => { if (ev.target.closest('[data-close]')) ok = true; }, true); /* ✓ раньше, чем шторка закроется */
   cat.root.addEventListener('click', ev => {
     const tb = ev.target.closest('[data-tab]'), tp = ev.target.closest('[data-t]'), es = ev.target.closest('[data-es]');
     if (es) { const k = es.dataset.es; cat.close(); if (k === 'text') textSheet(b); return; }
     if (tb) { tab = tb.dataset.tab; draw(); cat.$('.sh-b').scrollTop = 0; }
-    if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); fitToTpl(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Вернуть</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
+    if (tp) { b.tpl = tp.dataset.t; b.tplLock = true; b.values = null; save(); redrawBlock(b); if (!cat.$('#catReset')) { const ok = cat.$('.sh-h [data-close]'); if (ok) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset">Вернуть</button>'); cat.$('#catReset').onclick = () => { b.tplLock = false; repick(b); save(); redrawBlock(b); cat.$('#catReset').remove(); cat.$$('.tc').forEach(x => x.classList.toggle('on', x.dataset.t === b.tpl)); toast('Шаблон подобран автоматически'); }; } }
       cat.$$('.tc').forEach(x => { x.classList.toggle('on', x === tp); const o = x.querySelector('.tc-ok'); if (o) o.remove(); });
       tp.querySelector('.tc-pv').insertAdjacentHTML('beforeend', `<i class="tc-ok">${I.check}</i>`); }
   });
@@ -1516,7 +1532,7 @@ const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k =
     <div class="sh-b"><div class="rte-k" role="toolbar" aria-label="Вид строки">${RTK.map(([k, n]) => `<button class="chip sm" data-rk="${k}">${n}</button>`).join('')}</div>
       <div class="rte" contenteditable="true" spellcheck="true">${(L0.length ? L0 : [{k: 'p', t: ''}]).map(l => ln(l.k, l.t)).join('')}</div>
       <p class="hint">Кнопка — «Текст | ссылка».</p></div>`,
-    {cls: 'tall text', onClose: () => { document.removeEventListener('selectionchange', mark); const t = back ? orig : out();
+    {cls: 'tall text nodk tbig', onClose: () => { document.removeEventListener('selectionchange', mark); const t = back ? orig : out();
       /* текст поменяли — макет подбирается заново: макет всегда из текста */
       if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; b.tplLock = false; repick(b); save(); }
       canvas(); select(b.id); }});
