@@ -197,7 +197,7 @@ G.score = (b, t, page) => {
       const need = {title: its.some(i => i.title), text: its.some(i => i.text), meta: its.some(i => i.meta), btn: its.some(i => i.cta)};
       const hasR = rr => rf.some(f => rr.includes(f.role));
       if (need.btn && !hasR(['btn'])) badk('design', 'у пунктов кнопки, в шаблоне нет');
-      if (!need.btn && hasR(['btn'])) pen('design', 15, 'пустые кнопки у элементов');
+      if (!need.btn && hasR(['btn'])) { score -= 2; why.push('кнопки у пунктов — если есть'); } /* кнопка пункта — «если есть»: пустая не видна, уровень не меняет */
       const metaK = (rf.find(f => f.role === 'meta') || {}).k; if (metaK && v0 && (v0.items || []).some(o => o[metaK])) need.meta = true;
       if (!need.meta && hasR(['meta'])) pen('fields', 15, 'пустые должности');
       /* у шага с меткой текст — по желанию: шаг может быть одной строкой */

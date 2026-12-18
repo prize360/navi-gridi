@@ -397,7 +397,7 @@ const home = async () => {
    короткие — в «Вопросы и ответы», порядок — по пути гостя. Модель разбирает материалы, предлагает вопросы и ответы, пишет текст блоков. */
 const QOF = {next: 'Что ещё полезного?', for_whom: 'Мне ли это?', value: 'Что я получу?', program: 'Что там будет?', speakers: 'Кто будет выступать?', price_includes: 'Что входит в цену?', place_how: 'Как добраться?', partners: 'Кто это делает вместе с вами?', faq: 'А если у меня вопрос?'};
 const KSEC = {for_whom: 'Кому подойдёт', value: 'Что вы получите', program: 'Программа', speakers: 'Спикеры', price_includes: 'Что входит в цену', place_how: 'Как добраться', partners: 'Партнёры', proof: 'Отзывы'};
-const KROLE = {for_whom: 'audience', value: 'benefits', program: 'program', speakers: 'speakers', price_includes: 'pricing', place_how: 'location', faq: 'faq', proof: 'proof'};
+const KROLE = {for_whom: 'audience', value: 'benefits', program: 'program', speakers: 'speakers', price_includes: 'pricing', place_how: 'location', faq: 'faq', proof: 'proof', partners: 'partners'};
 /* путь гостя: сначала то, без чего он не решится прийти */
 const KSTAGE = {for_whom: 1, value: 2, program: 3, speakers: 4, proof: 5, price_includes: 6, partners: 7, place_how: 8, own: 8, faq: 9, after: 10, next: 11};
 const KOWN = ['for_whom', 'value', 'program', 'speakers', 'partners', 'proof'];
@@ -668,7 +668,12 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if (h.length > 70) { const m = h.match(/^(.{12,70}?)(?::\s+|\.\s+)(.+)$/); if (m) { tail = [m[2], ...tail]; h = m[1]; } }
     return [`[h2] ${h}`, ...tail, btn || ''].filter(Boolean).join('\n'); };
   const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
-  p.blocks = [G.newBlock('hero', hero), ...blocks.map(b => Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids})), G.newBlock('cta', cta), ...bans];
+  /* запись со ссылкой — плеер сразу после первого экрана: гость пришёл смотреть */
+  const vid = /запис|трансляц/i.test(act) && /^https?:/i.test(H0.href || '') ? [G.newBlock('video', `[h2] ${/трансляц/i.test(act) ? 'Трансляция' : 'Запись'}${sub ? '\n' + sub : ''}\n[кнопка] ${act} | ${H0.href}`)] : [];
+  /* место: адрес строкой и кнопка маршрута, если её нет */
+  const mid = blocks.map(b => { const nb = Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', got(b.id) || raw(b)), {aids: b.aids});
+    if (nb.role === 'location' && f.place && f.format !== 'Онлайн' && !/\[кнопка\]/.test(nb.text)) nb.text += `\n[кнопка] Построить маршрут | https://yandex.ru/maps/?text=${encodeURIComponent(f.place)}`; return nb; });
+  p.blocks = [G.newBlock('hero', hero), ...vid, ...mid, G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
   /* зерно разнообразия: среди одинаково подходящих шаблонов у каждой страницы свой выбор */
   p.seed = 1 + Math.floor(Math.random() * 9973);
