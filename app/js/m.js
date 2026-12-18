@@ -387,7 +387,7 @@ const home = async () => {
   for (const x of raw) if (!x.blocks.length && !x.draft && !String(x.text || '').trim()) await G.store.del(x.id); /* пустые страницы без текста — их создали и бросили */
   const pages = raw.filter(x => (x.blocks.length || x.draft) && !x.guide).sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
   $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Настройки">${I.menu}</button></header>
-    <main class="home">${(d => d && (d.D || String(d.text || '').trim()) ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.D && d.D.facts.what) || d.text || 'новая страница').slice(0, 60))}</b><small>Продолжить</small></button>` : '')(G.ls.get('intakeDraft', null) && !G.ls.get('intakeDraft', null).D ? G.ls.get('intakeDraft', null) : null)}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${p.draft ? '<i class="tl-b">Ответы</i>' : ''}${e(p.name)}</span>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
+    <main class="home">${(st => st.mode === 'api' && st.key ? '' : `<div class="hm-ban" role="note">${I.ai}<span><b>Подключите модель</b><small>Без неё часть функций недоступна: сборка из текста, проверка глазами гостя, ИИ в редакторе текста.</small></span><button class="pill sm pri" id="hModel">Подключить</button></div>`)(G.llmSettings())}${(d => d && (d.D || String(d.text || '').trim()) ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.D && d.D.facts.what) || d.text || 'новая страница').slice(0, 60))}</b><small>Продолжить</small></button>` : '')(G.ls.get('intakeDraft', null) && !G.ls.get('intakeDraft', null).D ? G.ls.get('intakeDraft', null) : null)}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${p.draft ? '<i class="tl-b">Ответы</i>' : ''}${e(p.name)}</span>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
       : empty('Здесь пока нет страниц', 'Расскажите, какая страница нужна, — Гриди задаст пару вопросов и соберёт её.', [['new', 'Создать', true]])}</main>
     <div class="dock"><button class="pill grad wide" id="hNew">Создать</button></div>`;
   $app.querySelectorAll('.tl').forEach(c => { let t = null;
@@ -399,6 +399,7 @@ const home = async () => {
   const fresh = () => { G.ls.set('intakeDraft', null); PK = null; go('chat'); };
   const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = fresh;
   $app.querySelector('#hNew').onclick = fresh;
+  { const hm = $app.querySelector('#hModel'); if (hm) hm.onclick = () => modelSheet(() => home()); }
   const dr = $app.querySelector('#hDraft'); if (dr) dr.onclick = () => { PK = null; go('chat'); };
   $app.querySelector('#hMenu').onclick = settings;
   requestAnimationFrame(() => $app.querySelectorAll('.tl-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)));
@@ -1166,7 +1167,8 @@ const tplSketch = t => { const o = [], m = t.media || {}, kd = m.kind, L = t.lay
   return `<svg class="sk" viewBox="0 0 100 66" preserveAspectRatio="none" fill="currentColor">${o.join('')}</svg>`; };
 /* шапка окна «Дизайн»: название вкладки, «Сбросить» и «Применить» */
 const styHead = (s, can) => { if (!s || !s.sh || !s.sh.classList.contains('sty')) return; const hh = s.$('.sh-h'); if (!hh) return;
-  const ok = hh.querySelector('[data-close]'); if (ok && !ok.classList.contains('pri')) { ok.className = 'pill sm pri'; ok.textContent = 'Применить'; }
+  /* «Применить» нет: всё меняется сразу, окно закрывается кликом мимо или Esc */
+  const ok = hh.querySelector('[data-close]'); if (ok) ok.hidden = true;
   let rs = hh.querySelector('#catReset,#cOff,#aOff,.es-a button'); if (!rs && can !== undefined) { ok.insertAdjacentHTML('beforebegin', '<button class="pill sm" id="catReset" disabled>Сбросить</button>'); rs = hh.querySelector('#catReset'); }
   if (rs) rs.textContent = 'Сбросить'; };
 const STY = [['tpl', 'Макет'], ['color', 'Цвет'], ['img', 'Картинки'], ['anim', 'Анимации']];
@@ -1177,7 +1179,7 @@ const styleDrop = (b, k, fast) => { const p = A.page, slots = G.imageSlots(b, p)
 let barFor = '';
 const gearAt = el => { const g = document.getElementById('eGear'), M = document.getElementById('eMain'), cvp = M && M.querySelector('.cvp'); if (!g) return;
   if (A.sel) el = M && M.querySelector(`.cb[data-id="${A.sel}"]`);
-  if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; const bd = M && M.querySelector('#eBand'); if (bd) bd.hidden = true; return; } gearB = el.dataset.id;
+  if (!el || !cvp) { g.hidden = true; gearB = null; barFor = ''; const bd = M && M.querySelector('#eBand'); if (bd) bd.hidden = true; if (M) M.querySelectorAll('.cb.hov').forEach(x => x.classList.remove('hov')); return; } gearB = el.dataset.id;
   const p = A.page, b = p.blocks.find(x => x.id === gearB), i = p.blocks.indexOf(b), key = (A.sel ? 'S' : 'H') + gearB + ':' + i + ':' + p.blocks.length;
   if (barFor !== key) { barFor = key;
     /* при наведении сразу видны карандаш и палитра, справа ↑ ↓ ⋯; у выбранного блока слева ещё ✕ */
@@ -1188,7 +1190,7 @@ const gearAt = el => { const g = document.getElementById('eGear'), M = document.
   if (g.parentNode !== M) M.appendChild(g);
   let band = M.querySelector('#eBand'); if (!band) { band = document.createElement('div'); band.id = 'eBand'; M.prepend(band); }
   const mr = M.getBoundingClientRect(), r = el.getBoundingClientRect(), y = r.top - mr.top + M.scrollTop;
-  band.style.top = y + 'px'; band.style.height = r.height + 'px'; band.hidden = false;
+  band.style.top = y + 'px'; band.style.height = r.height + 'px'; band.hidden = false; M.querySelectorAll('.cb.hov').forEach(x => x !== el && x.classList.remove('hov')); el.classList.add('hov');
   g.style.top = y + 10 + 'px'; g.style.left = '12px'; g.style.width = (M.clientWidth - 24) + 'px'; g.hidden = false; return;
   const cv = cvp.getBoundingClientRect(), hd = 0;
   const left = Math.max(cv.left, r.left) + 8, w = Math.min(cv.right, r.right) - 8 - left;
@@ -1375,9 +1377,12 @@ const propSheet = (k, scope, host) => {
   const strip = (id, items, cur) => `<div class="stp" id="${id}" role="radiogroup">${items.map(([v, c, n]) => `<button role="radio" aria-checked="${v === cur}" aria-label="${e(n)}" title="${e(n)}" data-v="${e(v)}" style="background:${c}"></button>`).join('')}</div>`;
   const draw = () => { let body = '';
     if (k === 'img') { const rows = (b ? [b] : p.blocks).map(x => ({b: x, sl: G.imageSlots(x, p), ic: iconSlots(x), t: G.tpl(x.tpl)})).filter(r => r.sl.length || r.ic.length);
-      /* в окне «Дизайн» — плитки как у макета: картинка или пустое место под неё, нажал — загрузить */
-      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = (rows.some(r => r.sl.length) ? '<p class="lbl">Картинки</p>' : '') + `<div class="tgrid pg">${rows.map(r => r.sl.map(o => `<label class="tc" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="tc-pv pv-img">${o.data ? `<img src="${o.data}" alt="">` : sd('PictureCopy', I.img)}</span><span class="tc-n">${o.n ? 'Картинка ' + o.n : 'Картинка'}</span></label>`).join('')
-        ).join('')}</div>` + (rows.some(r => r.ic.length) ? `<p class="lbl">Иконки</p><div class="icg">${rows.map(r => r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" aria-label="${o.n ? 'Иконка ' + o.n : 'Иконка'}" title="${o.n ? 'Иконка ' + o.n : 'Иконка'} — сменить">${f ? f.ic.svg : sd('StarCircle', I.icons)}</button>`; }).join('')).join('')}</div>` : '');
+      /* в окне «Дизайн»: у каждого места — заголовок (что это и к чему), под ним 1–2 строки выбора: своя картинка или подходящие из библиотеки; у иконок — подходящие иконки */
+      const short = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 44 ? t.slice(0, 42) + '…' : t; };
+      const libFor = (bb, o) => { const t0 = G.tpl(bb.tpl), type = t0 ? G.imgSlotType(t0) : 'фото', m = G.imgMatch(G.iconText(bb, o.key), G.imgCtx(p), {type, n: 7}), rest = G.images().filter(x => x.type === type && !m.includes(x)); return [...m, ...rest].slice(0, 7); };
+      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = rows.map(r => r.sl.map(o => `<p class="slt"><b>${o.n ? 'Картинка ' + o.n : 'Картинка'}</b><span>${e(short(o.text || o.alt || G.iconText(r.b, o.key)))}</span></p><div class="igr"><label class="up${o.data ? ' on' : ''}" title="Загрузить свою"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}">${o.data ? `<img src="${o.data}" alt="">` : sd('Upload', I.img) + 'Загрузить'}</label>${o.kind === 'img' ? libFor(r.b, o).map(x => `<button class="${!o.data && x.id === o.lib ? 'on' : ''}" data-libb="${e(r.b.id)}|${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('') : ''}</div>`).join('')
+          + r.ic.map(o => { const f = G.iconFor(r.b, o.key), sug = G.iconMatch(G.iconText(r.b, o.key), 15), list = [...(f ? [f.ic] : []), ...sug.filter(ic => !f || ic.id !== f.ic.id)].slice(0, 15);
+            return `<p class="slt"><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><span>${e(short(o.title))}</span></p><div class="icr">${list.map(ic => `<button class="${f && ic.id === f.ic.id ? 'on' : ''}" data-icp="${e(r.b.id)}|${e(o.key)}|${e(ic.id)}" title="${e(ic.name)}" aria-label="${e(ic.name)}">${ic.svg}</button>`).join('')}<button class="more" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" title="Все иконки">Все</button></div>`; }).join('')).join('');
       else body = rows.length ? rows.map(r => `<p class="dvd"><span>${p.blocks.indexOf(r.b) + 1}. ${e(roleName(r.b))}</span><i>${e(r.t ? tplLabel(r.t).name : '')}</i></p><div class="list">${
           r.sl.map(o => `<label class="row pimg" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="pimg-t">${o.data ? `<img src="${o.data}" alt="">` : `<i style="aspect-ratio:${o.ratio.replace(':', '/')}"></i>`}</span><span><b>${o.n ? 'Картинка ' + o.n : 'Картинка'} · ${e(o.ratio)}</b><small>${e(o.alt || '')}</small></span><em class="pimg-a">${o.data ? 'Заменить' : 'Загрузить'}</em></label>`).join('')
           + r.ic.map(o => { const f = G.iconFor(r.b, o.key); return `<button class="row pimg" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}"><span class="pimg-t ic">${f ? f.ic.svg : sd('StarCircle', I.icons)}</span><span><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><small>${e((o.title || '').slice(0, 60))}${f && f.auto ? ' · подобрана' : ''}</small></span><em class="pimg-a">Сменить</em></button>`; }).join('')}</div>`).join('')
@@ -1403,6 +1408,8 @@ const propSheet = (k, scope, host) => {
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } styHead(s); }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
+    s.$$('[data-libb]').forEach(x => x.onclick = () => { const [bid, key, id] = x.dataset.libb.split('|'), bb = p.blocks.find(y => y.id === bid); bb.images = bb.images || {}; bb.images[key] = {lib: id}; save(); redrawBlock(bb); draw(); });
+    s.$$('[data-icp]').forEach(x => x.onclick = () => { const [bid, key, id] = x.dataset.icp.split('|'), bb = p.blocks.find(y => y.id === bid); bb.images = bb.images || {}; bb.images[key] = {...(bb.images[key] || {}), icon: id}; save(); redrawBlock(bb); draw(); });
     s.$$('[data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
       const bb = p.blocks.find(y => y.id === x.dataset.upb), o = G.imageSlots(bb, p).find(y => y.key === x.dataset.key); if (!o) return;
       try { const r = await webImage(f, o.ratio, o.size, o.kind); bb.images = bb.images || {}; bb.images[o.key] = {...(bb.images[o.key] || {}), data: r.data}; save(); redrawBlock(bb); draw();
@@ -1497,7 +1504,7 @@ const catalog = () => {
   cat = sheet('', {cls: 'full cat', onClose: () => { cat = null;
     /* ✓ — макет принят: текст подгоняется под него. Закрыли мимо — остаётся прежний */
     if (ok) { if (b.tpl !== was.tpl) fitToTpl(b, true); } else if (b.tpl !== was.tpl) { b.tpl = was.tpl; b.tplLock = was.lock; b.values = null; save(); redrawBlock(b); } }});
-  draw();
+  draw(); if (cat.sh.classList.contains('sty')) ok = true; /* в «Дизайне» выбранный макет принимается сразу */
   cat.root.addEventListener('click', ev => { if (ev.target.closest('[data-close],[data-sty]')) ok = true; }, true); /* ✓ раньше, чем шторка закроется */
   cat.root.addEventListener('click', ev => {
     const tb = ev.target.closest('[data-tab]'), tp = ev.target.closest('[data-t]'), es = ev.target.closest('[data-es]');
@@ -1580,17 +1587,19 @@ const webImage = (file, ratio = '16:9', size = '', kind = '') => new Promise((re
 const blockOrig = b => { const bt = A.page && A.page.intake && A.page.intake.built; return bt && bt[b.id] !== undefined ? bt[b.id] : ''; };
 const resetBlock = b => { const o = blockOrig(b); if (o) b.text = o; delete b.look; delete b.images; b.tplLock = false; b.values = null; repick(b); save(); canvas(); select(b.id, true); toast('Блок — как собрала Гриди'); };
 const RTK = [['h2', 'Заголовок'], ['p', 'Текст'], ['li', 'Пункт'], ['btn', 'Кнопка']];
+const TAI = [['better', 'Улучшить', 'сделай текст понятнее и убедительнее для гостя'], ['short', 'Короче', 'сократи примерно вдвое, оставь главное'], ['simple', 'Проще', 'перепиши проще, короткими фразами']];
 const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k === 'img').map(l => md(l.k, l.t));
   const L0 = src.filter(l => l.k !== 'img' && (l.t || l.k !== 'p')), kk = k => k === 'h1' || KIND[k] || k === 'h4' ? k : 'p';
   const ln = (k, t) => `<div data-k="${kk(k)}">${t ? e(t) : '<br>'}</div>`;
   let ed = null;
   const out = () => tidy([...[...ed.children].map(d => md(d.dataset.k || 'p', d.textContent.replace(/\s+/g, ' ').trim())), ...keep]);
   const orig = blockOrig(b); let back = false;
-  const s = sheet(`<div class="sh-h"><div><h2>Текст</h2><p class="sub">${e(roleName(b))}</p></div>${orig && orig !== b.text ? '<button class="pill sm" id="tBack">Вернуть</button>' : ''}<button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-    <div class="sh-b"><div class="rte-k" role="toolbar" aria-label="Вид строки">${RTK.map(([k, n]) => `<button class="chip sm" data-rk="${k}">${n}</button>`).join('')}</div>
+  const s = sheet(`<div class="sh-h"><div><h2>Текст</h2></div>${orig && orig !== b.text ? '<button class="pill sm" id="tBack">Вернуть</button>' : ''}<button class="pill sm pri" data-close>Готово</button></div>
+    <div class="sh-b"><div class="tai" role="toolbar" aria-label="ИИ">${I.ai}${TAI.map(([k, n]) => `<button class="chip sm" data-ai="${k}">${n}</button>`).join('')}<form class="tai-f" id="tAsk"><input class="in" id="tQ" placeholder="Попросить своё: «добавь, что вход по паспорту»" autocomplete="off"><button class="ib round" aria-label="Отправить">${I.check}</button></form></div>
       <div class="rte" contenteditable="true" spellcheck="true">${(L0.length ? L0 : [{k: 'p', t: ''}]).map(l => ln(l.k, l.t)).join('')}</div>
-      <p class="hint">Кнопка — «Текст | ссылка».</p></div>`,
-    {cls: 'tall text nodk tbig', onClose: () => { document.removeEventListener('selectionchange', mark); const t = back ? orig : out();
+      <p class="hint">Выделите текст — появится меню: вид строки и ИИ для выделенного. Кнопка — «Текст | ссылка».</p></div>
+    <div class="rte-pop" id="tPop" role="toolbar" aria-label="Выделенный текст" hidden>${RTK.map(([k, n]) => `<button data-rk="${k}">${n}</button>`).join('')}<i></i>${TAI.map(([k, n]) => `<button data-ai="${k}" class="ai">${n}</button>`).join('')}</div>`,
+    {cls: 'tall text nodk tbig', onClose: () => { document.removeEventListener('selectionchange', mark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); } const t = back ? orig : out();
       /* текст поменяли — макет подбирается заново: макет всегда из текста */
       if (t !== b.text) { if (!t.trim()) return delBlock(b); b.text = t; b.values = null; b.tplLock = false; repick(b); save(); }
       canvas(); select(b.id); }});
@@ -1599,8 +1608,34 @@ const textSheet = b => { const src = lines(b.text), keep = src.filter(l => l.k =
   /* строки — только прямые div: голый текст и вложенные блоки после вставки или Enter выравниваем */
   const norm = () => { [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) { const d = document.createElement('div'); d.dataset.k = 'p'; n.replaceWith(d); d.appendChild(n); } else if (n.nodeType === 1 && n.tagName !== 'DIV') { const d = document.createElement('div'); d.dataset.k = 'p'; d.textContent = n.textContent; n.replaceWith(d); } });
     [...ed.children].forEach(d => { if (!d.dataset.k) d.dataset.k = 'p'; if (d.children.length && [...d.children].some(c => c.tagName === 'DIV')) d.textContent = d.textContent; }); if (!ed.children.length) ed.innerHTML = ln('p', ''); };
-  const mark = () => { const d = cur(); s.$$('[data-rk]').forEach(x => x.classList.toggle('on', !!d && (d.dataset.k === x.dataset.rk || (x.dataset.rk === 'h2' && /^h/.test(d.dataset.k))))); };
-  s.$$('[data-rk]').forEach(x => { x.onpointerdown = ev => ev.preventDefault(); x.onclick = () => { const d = cur() || ed.lastElementChild; if (!d) return; d.dataset.k = x.dataset.rk; mark(); }; });
+  /* строки под выделением; без выделения — курсорная */
+  const selLines = () => { const g = getSelection(); if (!g.rangeCount) return []; const r = g.getRangeAt(0); if (!ed.contains(r.commonAncestorContainer)) return []; return [...ed.children].filter(d => r.intersectsNode(d)); };
+  /* меню выделения — в body: внутри окна с анимацией fixed считается от окна, а не от экрана */
+  const pop = s.$('#tPop'); document.body.appendChild(pop);
+  const mark = () => { const g = getSelection(), on = g.rangeCount && !g.isCollapsed && ed.contains(g.getRangeAt(0).commonAncestorContainer);
+    if (!on) { if (!pop.contains(document.activeElement)) pop.hidden = true; return; }
+    const L = selLines(), k = L.length && L.every(d => d.dataset.k === L[0].dataset.k) ? L[0].dataset.k : '';
+    pop.querySelectorAll('[data-rk]').forEach(x => x.classList.toggle('on', x.dataset.rk === k || (x.dataset.rk === 'h2' && /^h/.test(k))));
+    const rr = g.getRangeAt(0).getBoundingClientRect(); pop.hidden = false; const w = pop.offsetWidth;
+    pop.style.left = Math.max(8, Math.min(rr.left + rr.width / 2 - w / 2, innerWidth - w - 8)) + 'px'; pop.style.top = Math.max(8, rr.top - pop.offsetHeight - 8) + 'px'; };
+  pop.addEventListener('pointerdown', ev => ev.preventDefault());
+  pop.querySelectorAll('[data-rk]').forEach(x => x.onclick = () => { const L = selLines(); (L.length ? L : [cur() || ed.lastElementChild]).forEach(d => { if (d) d.dataset.k = x.dataset.rk; }); mark(); });
+  /* ИИ: выделение — переписать только эти строки; без выделения — весь блок. Цифры, даты, ссылки и кнопки не трогаем */
+  const aiRun = async (how, L) => { const all = !L || !L.length, src = (all ? [...ed.children] : L).filter(d => d.dataset.k !== 'btn' && d.textContent.trim());
+    if (!src.length) return toast('Нечего переписывать');
+    const prompt = `Ты редактор текста страницы мероприятия. Задача: ${how}.
+Правила: сохрани все числа, даты, время, цены, ссылки, имена и названия; не добавляй фактов, которых нет; пиши просто, для гостя; без восклицаний и канцелярита. Количество строк можно менять, если так лучше.
+Верни только JSON: {"lines": ["строка", "..."]}
+
+СТРОКИ:
+${src.map(d => d.textContent.trim()).join('\n')}`;
+    try { const j = await G.ask('Текст блока', prompt); const out = (j && Array.isArray(j.lines) ? j.lines : []).map(x => String(x).trim()).filter(Boolean); if (!out.length) return toast('Модель ничего не вернула');
+      const k0 = src[0].dataset.k, kinds = src.map(d => d.dataset.k), at = src[0];
+      out.forEach((t, i) => { const d = document.createElement('div'); d.dataset.k = out.length === src.length ? kinds[i] : (i === 0 ? k0 : k0 === 'h2' ? 'p' : k0); d.textContent = t; at.before(d); });
+      src.forEach(d => d.remove()); pop.hidden = true; toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
+    catch (err) { if (err.message !== 'cancel') toast(err.message); } };
+  [...s.$$('[data-ai]'), ...pop.querySelectorAll('[data-ai]')].forEach(x => x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2]; aiRun(how, x.closest('#tPop') ? selLines() : null); });
+  s.$('#tAsk').onsubmit = ev => { ev.preventDefault(); const q = s.$('#tQ').value.trim(); if (!q) return; aiRun(q, null); s.$('#tQ').value = ''; };
   ed.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || ev.shiftKey) return; const d = cur(), k = d && d.dataset.k;
     if (k === 'li' && !d.textContent.trim()) { ev.preventDefault(); d.dataset.k = 'p'; mark(); return; }
     setTimeout(() => { norm(); const n = cur(); if (n && n !== d && k && k !== 'li') n.dataset.k = 'p'; mark(); }, 0); });

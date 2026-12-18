@@ -1317,3 +1317,42 @@ body.shell #eMain{position:relative}
 #eBand{position:absolute;left:0;right:0;background:rgba(8,8,8,.05);pointer-events:none;z-index:0;border-radius:0}
 #eBand[hidden]{display:none}
 #eMain .cv.cvp{position:relative;z-index:1}
+/* текст: ИИ над редактором, меню над выделением */
+.tai{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tai>svg{width:20px;height:20px;color:var(--ink2)}
+.tai-f{flex:1;min-width:220px;display:flex;gap:6px;align-items:center}
+.tai-f .in{flex:1;height:36px;border-radius:18px;padding:0 14px;font-size:14px}
+.tai-f .ib{width:36px;height:36px}
+.rte-pop{position:fixed;z-index:calc(var(--z-sheet, 900) + 20);display:flex;align-items:center;gap:2px;padding:4px;background:var(--ink);color:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.24)}
+.rte-pop[hidden]{display:none}
+.rte-pop button{height:32px;padding:0 10px;border-radius:10px;border:0;background:none;color:inherit;font:500 13px/1 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.rte-pop button:hover{background:rgba(255,255,255,.14)}.rte-pop button.on{background:#fff;color:var(--ink)}
+.rte-pop i{width:1px;height:20px;background:rgba(255,255,255,.24);margin:0 4px}
+.rte-pop .ai{color:#c9d8ff}
+.sh.tbig .sh-h .pill.pri{width:auto}
+/* наведение: блок чуть темнее и на своём фоне */
+.cvp .cb.hov{box-shadow:inset 0 0 0 9999px rgba(8,8,8,.04)}
+/* цвет и тон в «Дизайне»: ячейки с зазором, выбранная — в рамке, ничего не обрезано */
+.sh.dd.sty .stp{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:3px!important;background:none!important;border-radius:0;height:auto!important;overflow:visible!important;margin:0 0 4px!important}
+.sh.dd.sty .stp button,.sh.dd.sty .stp button:first-child,.sh.dd.sty .stp button:last-child{height:28px!important;border-radius:7px!important;transform:none!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.sh.dd.sty .stp button[aria-checked=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)!important;z-index:1}
+/* картинки и иконки: заголовок слота, под ним 1–2 строки выбора */
+.sh.dd.sty .slt{margin:12px 0 6px;font-size:13px;line-height:18px;color:var(--ink);display:flex;gap:6px;min-width:0}.sh.dd.sty .slt:first-child{margin-top:0}
+.sh.dd.sty .slt b{font-weight:600;flex:none}.sh.dd.sty .slt span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh.dd.sty .igr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sh.dd.sty .igr>*{aspect-ratio:4/3;border-radius:10px;background:var(--bg);border:0;padding:0;overflow:hidden;cursor:pointer;display:grid;place-items:center;color:var(--mute);box-shadow:inset 0 0 0 1px rgba(8,8,8,.06);position:relative}
+.sh.dd.sty .igr img{width:100%;height:100%;object-fit:cover;display:block}
+.sh.dd.sty .igr>*:hover{box-shadow:inset 0 0 0 2px rgba(8,8,8,.18)}
+.sh.dd.sty .igr>.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.sh.dd.sty .igr .up{border:1.5px dashed var(--line);background:none;box-shadow:none;font-size:12px;gap:2px}.sh.dd.sty .igr .up svg{width:18px;height:18px}
+.sh.dd.sty .icr{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px}
+.sh.dd.sty .icr button{aspect-ratio:1;border-radius:10px;background:var(--bg);border:0;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.sh.dd.sty .icr button svg{width:22px;height:22px}.sh.dd.sty .icr button:hover{box-shadow:inset 0 0 0 2px rgba(8,8,8,.18)}
+.sh.dd.sty .icr button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.sh.dd.sty .icr .more{font-size:12px;color:var(--mute)}
+/* главная: модель не подключена */
+.hm-ban{display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 0 16px;border-radius:18px;background:#fff4de;color:#4a2c00}
+.hm-ban>svg{width:24px;height:24px;flex:none}
+.hm-ban span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.hm-ban b{font-size:15px}.hm-ban small{font-size:13px;line-height:18px;opacity:.85}
+.hm-ban .pill{flex:none;width:auto}
+@media(max-width:600px){.hm-ban{flex-wrap:wrap}.hm-ban .pill{width:100%}}
