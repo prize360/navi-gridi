@@ -555,7 +555,7 @@ G.autoPick = (page, force) => {
       if (seed && free && eq.length > 1) pick = eq[(eq.indexOf(best) + seed + bi) % eq.length];
       /* разнообразие: соседний блок в том же шаблоне или шаблон уже дважды на странице — следующий из равных, затем из кандидатов до «переписать в поля» */
       const bad = x => x.t.id === prev || (uses[x.t.id] || 0) >= 2;
-      if (free && bad(pick)) { const alt = eq.find(x => !bad(x)) || c.find(x => !bad(x) && lv(x) <= Math.max(2, lv(best)) && G.isLive(x.t) === G.isLive(best.t)); if (alt) pick = alt; }
+      if (free && bad(pick)) { const alt = eq.find(x => !bad(x)) || c.find(x => !bad(x) && lv(x) <= lv(best)); if (alt) pick = alt; }
     }
     const nt = pick ? pick.t.id : null;
     if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; }
