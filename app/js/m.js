@@ -726,7 +726,7 @@ const settings = () => {
     <div class="sh-b"><div class="list">
         <button class="row ic" id="sModelR">${I.ai}<span><b>Модель текста</b><small>${st.mode === 'api' && st.key ? 'Свой ключ · ' + e(st.model || 'модель не указана') : 'Не подключена'}</small></span></button>
         <button class="row ic" id="sBench">${I.note}<span><b>Замер на наборе материалов</b><small>${(G.ls.get('bench', []) || []).length ? 'Последний: ' + new Date(G.ls.get('bench', [])[0].at).toLocaleString('ru') : '12 разных анонсов через всю сборку — нужна модель по API'}</small></span></button>
-        <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы, ключи, правки библиотеки — всё, что Гриди хранит здесь</small></span></button>
+        <button class="row ic danger" id="sReset">${I.trash}<span><b>Сбросить данные в этом браузере</b><small>Страницы и ключ модели — всё, что Гриди хранит здесь</small></span></button>
       </div></div>`, {cls: 'tall'});
   s.$('#sModelR').onclick = () => { s.close(true); modelSheet(); };
   s.$('#sReset').onclick = () => { s.close(true); resetSheet(); };
@@ -790,7 +790,7 @@ const modelSheet = (after) => { const st = G.llmSettings(); let mode = st.mode =
   s.$$('#sMode button').forEach(b => b.onclick = () => { mode = b.dataset.v; s.$$('#sMode button').forEach(x => x.classList.toggle('on', x === b)); s.$('#sApi').hidden = mode !== 'api'; });
   s.$('#sOk').onclick = () => { G.ls.set('llm', {mode, base: s.$('#sBase').value.trim(), model: s.$('#sModel').value.trim(), key: s.$('#sKey').value.trim()}); G._modelOkAt = 0; toast('Сохранено'); if (after) { s.close(true); after(); } else { back2set(s); if (A.view === 'chat') chat(); } }; };
 /* сброс: всё, что Гриди хранит в этом браузере. Перед сбросом можно скачать итоги пилота */
-const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбросить данные?</h2><p class="sub">Удалятся страницы, ключи модели и Krea, свои шаблоны, сценарии и промты в этом браузере. Встроенная библиотека останется. Отменить нельзя</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
+const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбросить данные?</h2><p class="sub">Удалятся страницы, ключ модели, свои шаблоны, сценарии и промты в этом браузере. Встроенная библиотека останется. Отменить нельзя</p></div><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
     <div class="sh-b"><div class="list"><button class="row ic" id="rPilot">${I.out}<span><b>Сначала скачать итоги пилота</b><small>Архив без текстов страниц</small></span></button></div></div>
     <div class="sh-f"><button class="pill wide danger" id="rGo">Сбросить всё</button></div>`);
   s.$('#rPilot').onclick = async () => { try { await G.pilotExport(false); toast('Архив итогов скачан'); } catch (err) { toast(err.message); } };
