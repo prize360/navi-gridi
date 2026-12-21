@@ -550,15 +550,15 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     + FL('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте');
   const ans = (a, i) => (a.k === 'own' ? `<label class="gx-f"><span>Вопрос</span><input class="pk-q" data-q="${i}" value="${e(a.q)}" placeholder=" "></label>` : '')
     + `<label class="gx-f ta"><span>${a.k === 'next' ? 'Текст баннера, последней строкой — [кнопка] Подпись | ссылка' : 'Ответ — по строке на пункт'}</span><textarea data-l="${i}" placeholder=" " rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
-    + `<div class="gx-ab"><button class="gx-lnk" data-ai="${i}">✦ ${pkLines(a).length ? 'Дописать с ИИ' : 'Предложить ответ'}</button><button class="gx-lnk gx-mute" data-del="${i}">Убрать вопрос</button></div>`
+    + `<div class="gx-ab"><button class="gx-lnk" data-ai="${i}">${pkLines(a).length ? 'Дописать с ИИ' : 'Предложить ответ'}</button><button class="gx-lnk gx-mute" data-del="${i}">Убрать вопрос</button></div>`
     + (a.from === 'draft' ? '<p class="gx-note">Черновик модели — проверьте факты</p>' : '');
   const left = D.left.filter(x => !x.done);
   $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Закрыть" title="Закрыть — посмотреть страницу">${gxIc.x}</button>`
-      : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1><button class="gx-ib" id="cMenu" aria-label="Настройки" title="Настройки модели">${I.menu}</button>`}</div>
+      : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1>`}</div>
     <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
       ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i))).join('')}
       ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать">✕</button><button class="gx-lnk" data-lin="${i}">Вернуть вопросом</button></div>`).join('')) : ''}
-      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkOwn">+ Свой вопрос</button><button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '✦ Ещё вопросы'}</button></div>
+      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkOwn">+ Свой вопрос</button><button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button></div>
       <p class="hint err" id="pkErr"></p></div>
     <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button>${rb ? '<p class="gx-note c">Ручные правки разделов сбросятся</p>' : ''}</div></aside>
     <div class="gx-w pk-w"><main id="pkWire">${pkWire(f)}</main></div>`;
@@ -931,6 +931,7 @@ const gxIc = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
   cv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  ai: '<svg class="gx-ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
   drag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
@@ -1024,7 +1025,7 @@ const gxPath = (el, Q) => { const p = A.page, pin = b => b.role === 'hero' || G.
   el.ondragend = () => { dragId = null; save(); canvas(); gxCanvasBind(); gxPanel(); }; };
 /* «Макет»: плитки-схемы подходящих шаблонов; выбрал — сразу на странице, текст подгоняется */
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 1).length ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
-  el.innerHTML = `<div class="gx-tiles">${ranked.slice(0, 12).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span><em>${e(tplLabel(r.t).name)}</em></button>`).join('')}</div>${b.tplLock ? '<button class="gx-lnk" data-tpr>Как подобрала Гриди</button>' : ''}`;
+  el.innerHTML = `<div class="gx-tiles">${ranked.slice(0, 12).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>${b.tplLock ? '<button class="gx-lnk" data-tpr>Как подобрала Гриди</button>' : ''}`;
   el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
 /* «Текст»: тот же редактор строк с ИИ, только в главе; изменения — когда уходишь из поля */
@@ -1253,7 +1254,7 @@ const DEVS = [[375, 'Телефон', '<svg viewBox="0 0 24 24" fill="none" stro
   [1440, 'Монитор', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>']];
 const devW = () => { const w = G.ls.get('pvw', innerWidth >= 900 ? 1440 : 375); return DEVS.reduce((a, d) => Math.abs(d[0] - w) < Math.abs(a - w) ? d[0] : a, 1440); };
 const fitCv = (M = document.getElementById('eMain')) => { const cv = M && M.querySelector('.cvp'); if (!cv) return;
-  const w = devW(), k = Math.min(1, (M.clientWidth - (M.clientWidth >= 900 && M.id === 'eMain' ? 144 : 24)) / w);
+  const w = devW(), k = Math.min(1, (M.clientWidth - (document.body.classList.contains('gx') ? 64 : M.clientWidth >= 900 && M.id === 'eMain' ? 144 : 24)) / w);
   cv.style.width = w + 'px'; cv.style.zoom = k; cv.style.setProperty('--z', k);
 };
 addEventListener('resize', () => { clearTimeout(fitCv.t); fitCv.t = setTimeout(fitCv, 120); });
@@ -1552,7 +1553,7 @@ const propSheet = (k, scope, host) => {
       /* в выпадающем окне — список: кружок цвета и название, выбранный с галочкой; тон — узкой полосой под списком */
       const ddm = s.sh && s.sh.classList.contains('dd');
       const sty = s.sh && s.sh.classList.contains('sty');
-      body = sty ? `${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}<div style="height:10px"></div>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`
+      body = sty ? `<p class="gx-sub">Цвет</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}<p class="gx-sub">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`
         : ddm ? `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}<p class="lbl">Цвет</p><div class="ddl" id="cHue" role="radiogroup">${PAL.hues.map(h => `<button class="ddi${h === hue ? ' on' : ''}" role="radio" aria-checked="${h === hue}" data-v="${h}"><i class="sw" style="background:${PAL.c[h][8]}"></i><span>${PAL_LBL[h]}</span>${h === hue ? I.check : ''}</button>`).join('')}</div>`
         : `<p class="lbl">Цвет${hue ? ' · ' + PAL_LBL[hue] : ''}</p>${strip('cHue', PAL.hues.map(h => [h, PAL.c[h][8], PAL_LBL[h]]), hue)}`;
       body += `

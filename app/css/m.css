@@ -1481,3 +1481,74 @@ body.gx-pv #eMain .cb{cursor:auto}
 @media (max-width:600px){ .pk-w{display:none} }
 body.gx #app{position:fixed;inset:0;height:var(--vh,100dvh);display:flex!important;flex-direction:row!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden}
 body.gx-pv #eMain>.cvw{padding-top:80px!important}
+
+/* ===== ближе к демо ===== */
+.gx-ok{background:rgba(33,160,56,.12);color:var(--gx-pos)} .gx-ok svg{width:13px;height:13px;stroke-width:2.6}
+.gx-n{font-size:13px;min-width:24px;width:auto;padding:0 6px;box-sizing:border-box}
+.gx-ch small{color:var(--gx-t3);font-size:14px} .gx-ch>svg{width:18px;height:18px}
+.gx-cb{padding:0 20px 24px}
+.gx-f{background:var(--gx-f1)} .gx-f span{left:14px;font-size:12px} .gx-f input,.gx-f textarea{font-size:16px;padding:26px 14px 8px;line-height:22px}
+.gx-chip{font-size:15px;line-height:20px;display:inline-flex;align-items:center;gap:6px}
+.gx-ai{width:18px;height:18px;flex:none}
+.pk-asks .gx-chip{background:transparent;box-shadow:inset 0 0 0 1px var(--gx-ln)} .pk-asks .gx-chip:hover{background:var(--gx-f1)}
+.pk-asks{padding:20px 20px 12px}
+/* ссылки — тёмные с подчёркиванием, как в демо */
+.gx-lnk{color:var(--gx-t1);font-size:14px;font-weight:500;text-decoration:underline;text-decoration-color:var(--gx-t3);text-underline-offset:3px;padding:2px 0}
+.gx-lnk:hover{text-decoration-color:var(--gx-t1)} .gx-mute{font-weight:400}
+.gx-cb .es-a .pill{color:var(--gx-t1)!important;font-weight:500;text-decoration:underline;text-decoration-color:var(--gx-t3);text-underline-offset:3px}
+/* разделы в структуре */
+.gx-row{margin:0 -8px;padding:0 4px 0 2px;gap:6px;border-radius:8px}
+.gx-dg{width:24px;opacity:0} .gx-row:hover .gx-dg{opacity:1}
+.gx-nm{font-size:16px;line-height:22px}
+.gx-dot{width:8px;height:8px}
+.gx-ed{border-radius:8px}
+.gx-qh{margin:20px 0 4px!important}
+/* вопросы гостя */
+.gx-iss{grid-template-columns:6px minmax(0,1fr) auto;align-items:center;padding:8px 0;margin-right:-8px;color:var(--gx-t2);font-size:14px;line-height:20px}
+.gx-iss>i{width:6px;height:6px;margin:0;align-self:start;margin-top:7px}
+.gx-iss b{color:var(--gx-t1)}
+.gx-x{width:24px;height:24px;font-size:12px;align-self:start}
+.gx-iss>.gx-lnk{justify-self:start}
+.gx-qb{padding:16px 20px 12px}
+/* действия внизу: иконка над подписью, серым */
+.gx-ft{padding:8px 8px 10px}
+.gx-acts{gap:0}
+.gx-acts button,.gx-acts[style*="--n:2"] button{flex-direction:column;gap:4px;height:auto;min-height:56px;padding:8px 0;font-size:12px;line-height:16px;color:var(--gx-t2)}
+.gx-acts button:hover{color:var(--gx-t1)} .gx-acts button[data-ba=del]:hover{color:var(--gx-neg)}
+/* макет: схемы в три колонки, без подписей */
+.gx-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gx-tile{padding:0;border-radius:8px;aspect-ratio:3/2;overflow:hidden;outline:2px solid transparent;outline-offset:-2px}
+.gx-tile.on{box-shadow:none;outline-color:var(--gx-t1)} .gx-tile:hover{outline-color:var(--gx-ln)} .gx-tile.on:hover{outline-color:var(--gx-t1)}
+.gx-sk{aspect-ratio:auto;height:100%;background:transparent;padding:10px;box-sizing:border-box} .gx-sk svg{opacity:.55}
+/* цвет и тон — полосы */
+.gx-cb .stp{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:0;background:none;border-radius:0;margin:0 0 4px}
+.gx-cb .stp button,.gx-cb .stp button:first-child,.gx-cb .stp button:last-child{height:32px;border-radius:6px;transform:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.gx-cb .stp button[aria-checked=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gx-t1);z-index:1}
+.gx-cb .gx-sub{margin:12px 0 8px}
+.gx-cb > div > .gx-sub:first-child{margin-top:0}
+/* анимации: группы без крупных подписей, у первой — без подписи */
+.gx-cb .lbl{font-size:13px!important;font-weight:400!important;color:var(--gx-t3)!important;margin:12px 0 6px!important}
+#gxB-anim > div > .lbl:first-child,#gxLa > div > .lbl:first-child{display:none}
+.gx-cb .opts{gap:6px} .gx-cb .opts button{font-size:15px}
+/* текст: поле сверху, ИИ-чипы под ним */
+.gx-cb .sh-b{display:flex;flex-direction:column;gap:12px;padding:0}
+.gx-cb .sh-b .rte{order:-1;max-height:44vh;font-size:16px}
+.gx-cb .tai{gap:6px;margin:0} .gx-cb .tai>svg{display:block;width:22px;height:22px;color:var(--gx-t2)}
+.gx-cb .tai .chip{height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--gx-f1);font:inherit;font-size:15px;color:var(--gx-t1);cursor:pointer}
+.gx-cb .tai .chip:hover{background:var(--gx-f2)}
+.gx-cb .tai-f .ib{width:48px;height:48px;border-radius:12px;background:var(--gx-f1);border:0}
+/* холст и плавающие кнопки */
+body.gx #eMain>.cvw{padding:136px 32px 120px!important}
+body.gx #eMain .cv.cvp{border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.08)!important}
+.gx-fb,.gx-fbl{background:#fff;backdrop-filter:none;box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.08)}
+.gx-fbl.dk{background:var(--gx-t1)}
+.gx-fl{top:20px;right:20px;left:20px}
+/* набросок до сборки */
+.pk-w #pkWire{padding:104px 32px 80px}
+.pw{border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.08)}
+.pw-hero{min-height:270px;gap:10px} .pw-hero h2{font-size:34px;font-weight:700} .pw-hero p{font-size:14px}
+.pw-btn{height:36px;padding:0 16px;font-size:13px;font-weight:600;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--gx-t1)}
+.pw-cta{align-items:center;text-align:center} .pw-cta .pw-btn{align-self:center} .pw-cta h3{font-size:26px;font-weight:700}
+.pk-p .gx-ft{padding:12px 20px 20px}
+.gx-cb .stp{gap:3px}
+body.gx:not(.gx-pv) #eMain .anc{display:none}
