@@ -1458,3 +1458,26 @@ body.gx-pv #eMain .cb{cursor:auto}
   .gx-fbl span{display:none} .gx-fbl{padding:0 12px}
 }
 .gx-cb .lbl{text-transform:none!important;letter-spacing:0!important}
+/* ввод до сборки в панели */
+.gx-go{width:100%;height:48px;border-radius:12px;border:0;background:var(--gx-t1);color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.gx-go:hover{background:#222}
+.gx-note{font-size:13px;color:var(--gx-t2);margin:6px 0 0} .gx-note.c{text-align:center}
+.gx-mute{color:var(--gx-t2)!important}
+.gx-f.bad{box-shadow:0 0 0 2px var(--gx-neg)}
+.pk-asks{padding:16px 20px 8px}
+.pk-p .gx-c .gx-cb>.gx-chips:first-child{margin-top:4px}
+.pk-w #pkWire{flex:1;overflow:auto;padding:84px 24px 80px}
+.pw{max-width:760px;margin:0 auto;background:#fff;border-radius:16px;box-shadow:0 0 0 1px var(--gx-ln);overflow:hidden}
+.pw section{padding:48px 56px;border-bottom:1px dashed var(--gx-f2)} .pw section:last-child{border-bottom:0}
+.pw-hero{min-height:280px;display:flex;flex-direction:column;justify-content:center;gap:12px}
+.pw-hero h2{font-size:34px;line-height:1.15;margin:0;max-width:80%;font-weight:600}
+.pw-hero p{margin:0;color:var(--gx-t2);font-size:15px}
+.pw-btn{align-self:flex-start;height:44px;padding:0 20px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--gx-t1);display:inline-flex;align-items:center;font-size:14px;font-weight:500}
+.pw-mid{display:flex;flex-direction:column;gap:28px}
+.pw-cta{display:flex;flex-direction:column;gap:12px} .pw-cta h3{margin:0;font-size:22px;font-weight:600}
+.pw-sk{display:flex;flex-direction:column;gap:10px} .pw-sk i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--gx-f1),var(--gx-f2),var(--gx-f1));background-size:200% 100%;animation:pwsh 1.6s linear infinite}
+.pw-sk.big i{height:28px;border-radius:8px}
+@keyframes pwsh{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (max-width:600px){ .pk-w{display:none} }
+body.gx #app{position:fixed;inset:0;height:var(--vh,100dvh);display:flex!important;flex-direction:row!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden}
+body.gx-pv #eMain>.cvw{padding-top:80px!important}

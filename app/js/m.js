@@ -499,6 +499,7 @@ const pkIssues = D => { const f = D.facts, L = [];
   return L; };
 const chat = () => {
   if (!PK) { const d = G.ls.get('intakeDraft', null); PK = {text: (d && d.text) || '', D: null, wait: ''}; }
+  document.body.classList.remove('gx', 'gx-pv');
   const S = PK, H = `<header class="hd"><button class="ib round" id="cBack" aria-label="Назад">${I.back}</button><div class="ch-t"><b>${S.D ? 'Что узнает гость' : 'Новая страница'}</b></div><button class="ib round" id="cMenu" aria-label="Настройки">${I.menu}</button></header>`;
   if (S.wait) { $app.innerHTML = `${H}<main class="ch cr"><div class="pk-wait"><span class="spin"></span><p>${e(S.wait)}<small id="pkSec"></small></p></div></main>`;
     const sec = $app.querySelector('#pkSec'), t0 = Date.now(), tm = setInterval(() => { if (!sec.isConnected) return clearInterval(tm); sec.textContent = ' · ' + Math.round((Date.now() - t0) / 1000) + ' с'; }, 1000);
@@ -525,29 +526,50 @@ const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowe
   const base = Object.entries(QOF).filter(([k]) => k !== 'faq' && (k === 'next' || !D.answers.some(a => a.k === k))).map(([k, q]) => ({q, k}));
   const L = [...base, ...D.asks].filter((a, i, A) => fit(a.k) && (a.k === 'next' || !has(a.q)) && A.findIndex(x => x.q === a.q) === i);
   return L.sort((x, y) => (KSTAGE[x.k] ?? 8) - (KSTAGE[y.k] ?? 8)); };
+/* главы вопросов — от третьего лица: что нужно гостю, а не «вопрос анкеты» */
+const K3 = {value: 'Зачем идти гостю', program: 'Что будет в программе', speakers: 'Кто выступает', place_how: 'Как гостю добраться и пройти', for_whom: 'Кому подойдёт', price_includes: 'Сколько стоит участие', faq: 'Что ещё спросит гость', partners: 'Кто партнёры', proof: 'Что говорят участники', next: 'Что дальше'};
+/* набросок до сборки: первый экран и целевое действие — то, что уже известно; середина — пара строк-заглушек. Без цвета и картинок */
+const pkWire = f => { const sk = (n, w) => Array.from({length: n}, (_, i) => `<i style="width:${w[i % w.length]}%"></i>`).join(''), act = f.action || '';
+  const head = /купить|билет/i.test(act) ? 'Билеты' : /трансляц|запис/i.test(act) ? 'Трансляция' : /первым|следующ/i.test(act) ? 'Узнать первым' : 'Регистрация';
+  const meta = [f.when, f.time, f.format === 'Онлайн' ? 'онлайн' : f.place].filter(Boolean).join(' · ');
+  return `<div class="pw"><section class="pw-hero">${f.what ? `<h2>${e(f.what)}</h2>` : `<div class="pw-sk big">${sk(2, [80, 55])}</div>`}${meta ? `<p>${e(meta)}</p>` : `<div class="pw-sk">${sk(1, [45])}</div>`}<span class="pw-btn">${e(act || 'Действие гостя')}</span></section>
+    <section class="pw-mid"><div class="pw-sk">${sk(3, [60, 90, 75])}</div><div class="pw-sk">${sk(3, [50, 85, 70])}</div></section>
+    <section class="pw-cta"><h3>${head}</h3><span class="pw-btn">${e(act || 'Действие гостя')}</span></section></div>`; };
 const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkProblems() : pkProblems().filter(x => x[0] === 'rec' || /запутается/.test(x[1])), asks = pkAsks();
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''} ${S.tried && P.some(x => x[2] === 'f-' + k) ? 'bad' : ''}" id="f-${k}">${label}<span class="pk-fi"><input class="in" data-fk="${k}" value="${e(f[k])}" placeholder="Например: ${ph}"${k === 'link' ? ' inputmode="url"' : ''}>${pkCal(k, f)}</span></label>`;
-  $app.innerHTML = `${H}<main class="ch cr">
-    <div class="cr-card"><b class="cr-qq">Главное</b><div class="pk-facts">
-      ${F('what', 'Что за событие', 'Бизнес-завтрак про экспорт', 1)}${F('when', 'Когда', '12 февраля')}${F('time', 'Во сколько', '9:00')}
-      <label class="wide">Формат<span class="chips">${['Офлайн', 'Онлайн', 'Офлайн и онлайн'].map(x => `<button class="chip ${f.format === x ? 'on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</span></label>
-      ${f.format === 'Онлайн' ? '' : F('place', 'Где', 'Москва, ул. Тверская, 1', 1)}${f.format === 'Офлайн и онлайн' ? F('streamLink', 'Ссылка на трансляцию', 'https://…', 1) : ''}
-      <label class="wide" id="f-action">Что должен сделать гость<span class="chips">${[...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])].map(x => `<button class="chip ${f.action === x ? 'on' : ''}" data-act="${e(x)}">${e(x)}</button>`).join('')}</span></label>
-      ${F('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте', 'https://…', 1)}</div></div>
-    <p class="pk-sub">Ответы на вопросы гостя — как разложить их по странице, решит сборка</p>
-    ${D.answers.map((a, i) => `<div class="cr-card pk-ans" id="a-${a.id}"><div class="pk-ah"><input class="pk-q" data-q="${i}" value="${e(a.q)}" aria-label="Вопрос гостя"><button class="ib pk-ai" data-ai="${i}" aria-label="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}" title="${pkLines(a).length ? 'Дописать ответ' : 'Предложить ответ'}">${sd('Ai', I.ai)}</button><button class="ib" data-del="${i}" aria-label="Удалить">${I.x}</button></div>
-      <textarea class="ta" data-l="${i}" rows="${Math.max(2, pkLines(a).length + 1)}" placeholder="${a.k === 'next' ? 'Текст баннера. Последней строкой — [кнопка] Подпись | ссылка' : 'Ответ. Если пунктов несколько — по строке на пункт'}">${e(a.lines.join('\n'))}</textarea>
-      <small class="pk-src">${a.from === 'draft' ? 'Черновик модели' : a.from === 'materials' ? 'Из ваших материалов' : 'Добавлено вами'}</small></div>`).join('')}
-    <div class="cr-card" id="pkAsks"><b class="cr-qq">Что ещё спросит гость?</b><p class="hint">Нажмите — добавим вопрос, останется ответить</p>
-      <div class="chips">${asks.map((a, i) => `<button class="chip" data-ask="${i}">${e(a.q)}</button>`).join('')}<button class="chip morech" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '+ Ещё вопросы'}</button></div></div>
-    <button class="pk-add" id="pkOwn">+ Свой вопрос</button>
-    ${D.left.some(x => !x.done) ? `<p class="pk-sub" id="pkLeft">Не вошло</p>${D.left.map((x, i) => x.done ? '' : `<div class="cr-card pk-left"><div class="pk-ah"><b>${x.reason === 'internal' ? 'Внутреннее — не для гостей' : x.reason === 'extra' ? (x.why ? 'Гостю не нужно: ' + e(x.why) : 'Гостю не нужно для решения') : 'Не нашлось, к какому вопросу'}</b><button class="ib" data-lout="${i}" aria-label="Убрать">${I.x}</button></div><p>${e(x.text)}</p>${x.reason === 'internal' ? '' : `<button class="chip" data-lin="${i}">Добавить как ответ</button>`}</div>`).join('')}` : ''}
-    ${chkInline(ready(D, null))}
-    <p class="hint err" id="pkErr"></p></main>
-    <div class="dock ch-dock pk-dock"><button class="pill grad" id="pkBuild">Собрать страницу</button></div>`;
-  const redraw = () => { pkSave(); chat(); }, focusA = id => setTimeout(() => { const c = document.getElementById('a-' + id); if (c) { c.scrollIntoView({block: 'center', behavior: 'smooth'}); setTimeout(() => c.querySelector('textarea').focus({preventScroll: true}), 300); } }, 30);
-  $app.querySelector('#cMenu').onclick = settings;
-  $app.querySelector('#cBack').onclick = () => { pkSave(); PK = null; go('home'); };
+  /* ввод до сборки — та же панель, что у редактора: Главное, вопросы гостя главами, чипы новых вопросов; справа — набросок страницы */
+  const rb = !!(S.re && S.page), open = S.open || 'main', G3 = a => a.k === 'own' ? '' : K3[a.k] || a.q;
+  const fOk = ['what', 'when', 'action'].every(k => String(f[k] || '').trim()), fBad = P.filter(x => x[0] === 'err').length;
+  const chap = (id, title, stat, body) => `<section class="gx-c${open === id ? ' on' : ''}" data-pc="${id}"><button class="gx-ch" data-pch="${id}" aria-expanded="${open === id}"><b>${title}</b>${stat}${gxIc.cv}</button>${open === id ? `<div class="gx-cb">${body}</div>` : ''}</section>`;
+  const FL = (k, label, wide) => `<label class="gx-f${S.tried && P.some(x => x[2] === 'f-' + k) ? ' bad' : ''}" id="f-${k}"><span>${label}</span><input data-fk="${k}" value="${e(f[k] || '')}" placeholder=" "${k === 'link' ? ' inputmode="url"' : ''} autocomplete="off"></label>`;
+  const main = (f.what || f.when ? '' : `<div class="gx-chips"><button class="gx-chip" id="pkSample">Заполнить примером</button></div>`)
+    + FL('what', 'Что за событие') + FL('when', 'Когда') + FL('time', 'Во сколько')
+    + `<div class="gx-chips">${['Офлайн', 'Онлайн', 'Офлайн и онлайн'].map(x => `<button class="gx-chip${f.format === x ? ' on' : ''}" data-fmt="${x}">${x}</button>`).join('')}</div>`
+    + (f.format === 'Онлайн' ? '' : FL('place', 'Где')) + (f.format === 'Офлайн и онлайн' ? FL('streamLink', 'Ссылка на трансляцию') : '')
+    + `<p class="gx-sub" id="f-action">Что сделать гостю</p><div class="gx-chips">${[...new Set([...ACTIONS, ...(f.action && !ACTIONS.includes(f.action) ? [f.action] : [])])].map(x => `<button class="gx-chip${f.action === x ? ' on' : ''}" data-act="${e(x)}">${e(x)}</button>`).join('')}</div>`
+    + FL('link', /трансляц/i.test(f.action) ? 'Ссылка на трансляцию' : /купить/i.test(f.action) ? 'Ссылка на продажу билетов' : 'Ссылка, если это на другом сайте');
+  const ans = (a, i) => (a.k === 'own' ? `<label class="gx-f"><span>Вопрос</span><input class="pk-q" data-q="${i}" value="${e(a.q)}" placeholder=" "></label>` : '')
+    + `<label class="gx-f ta"><span>${a.k === 'next' ? 'Текст баннера, последней строкой — [кнопка] Подпись | ссылка' : 'Ответ — по строке на пункт'}</span><textarea data-l="${i}" placeholder=" " rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
+    + `<div class="gx-ab"><button class="gx-lnk" data-ai="${i}">✦ ${pkLines(a).length ? 'Дописать с ИИ' : 'Предложить ответ'}</button><button class="gx-lnk gx-mute" data-del="${i}">Убрать вопрос</button></div>`
+    + (a.from === 'draft' ? '<p class="gx-note">Черновик модели — проверьте факты</p>' : '');
+  const left = D.left.filter(x => !x.done);
+  $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Закрыть" title="Закрыть — посмотреть страницу">${gxIc.x}</button>`
+      : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1><button class="gx-ib" id="cMenu" aria-label="Настройки" title="Настройки модели">${I.menu}</button>`}</div>
+    <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
+      ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i))).join('')}
+      ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать">✕</button><button class="gx-lnk" data-lin="${i}">Вернуть вопросом</button></div>`).join('')) : ''}
+      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkOwn">+ Свой вопрос</button><button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : '✦ Ещё вопросы'}</button></div>
+      <p class="hint err" id="pkErr"></p></div>
+    <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button>${rb ? '<p class="gx-note c">Ручные правки разделов сбросятся</p>' : ''}</div></aside>
+    <div class="gx-w pk-w"><main id="pkWire">${pkWire(f)}</main></div>`;
+  document.body.classList.add('gx'); document.body.classList.remove('gx-pv');
+  $app.querySelectorAll('[data-pch]').forEach(b => b.onclick = () => { S.open = open === b.dataset.pch ? '-' : b.dataset.pch; chat(); });
+  { const sm = $app.querySelector('#pkSample'); if (sm) sm.onclick = () => { Object.assign(f, {what: 'Бизнес-завтрак «Экспорт без страха»', when: '12 февраля', time: '9:00–11:00', format: 'Офлайн', place: 'Москва, Тверская, 1', action: 'Зарегистрироваться'}); pkSave(); chat(); }; }
+  { const cx = $app.querySelector('#cX'); if (cx) cx.onclick = () => { const id = S.page; PK = null; GX.pv = true; go('edit', id); }; }
+  $app.querySelectorAll('[data-fk]').forEach(x => x.addEventListener('input', () => { const w = $app.querySelector('#pkWire'); if (w) w.innerHTML = pkWire(f); if (x.dataset.fk === 'what' && !rb) { const h = $app.querySelector('.gx-top h1'); if (h) h.textContent = x.value || 'Новая страница'; } }));
+  const redraw = () => { pkSave(); chat(); }, focusA = id => setTimeout(() => { const c = $app.querySelector(`[data-pc="a-${id}"]`); if (c) { c.scrollIntoView({block: 'nearest', behavior: 'smooth'}); const t = c.querySelector('textarea'); if (t) setTimeout(() => t.focus({preventScroll: true}), 200); } }, 30);
+  { const cm = $app.querySelector('#cMenu'); if (cm) cm.onclick = settings; }
+  $app.querySelector('#cBack').onclick = () => { pkSave(); const id = PK && PK.re && PK.page; PK = null; if (id) { GX.pv = false; go('edit', id); } else go('home'); };
   $app.querySelectorAll('[data-fk]').forEach(x => x.oninput = () => { f[x.dataset.fk] = x.dataset.fk === 'price' ? pkPrice(x.value) : x.value.trim(); x.closest('label').classList.remove('bad'); pkSave(); });
   pkBindFields($app, f, pkSave);
   $app.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => { f.format = b.dataset.fmt; redraw(); });
@@ -555,8 +577,8 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelectorAll('[data-q]').forEach(x => x.oninput = () => { D.answers[+x.dataset.q].q = x.value; pkSave(); });
   $app.querySelectorAll('[data-l]').forEach(x => x.oninput = () => { const a = D.answers[+x.dataset.l]; a.lines = x.value.split('\n'); if (a.from === 'draft') a.from = 'user'; pkSave(); });
   $app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { D.answers.splice(+b.dataset.del, 1); redraw(); });
-  $app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { const q = asks[+b.dataset.ask], a = {k: q.k, q: q.q, lines: [], from: 'user', id: pkUid()}; D.answers.push(a); redraw(); focusA(a.id); });
-  $app.querySelector('#pkOwn').onclick = () => { const a = {k: 'own', q: 'Ваш вопрос гостя?', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); redraw(); setTimeout(() => { const c = document.getElementById('a-' + a.id); if (c) { c.scrollIntoView({block: 'center'}); c.querySelector('.pk-q').select(); } }, 30); };
+  $app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { const q = asks[+b.dataset.ask], a = {k: q.k, q: q.q, lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); focusA(a.id); });
+  $app.querySelector('#pkOwn').onclick = () => { const a = {k: 'own', q: '', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); setTimeout(() => { const c = $app.querySelector('.pk-q'); if (c) c.focus(); }, 30); };
   $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push(x.a ? {...x.a, from: 'user', id: pkUid()} : {k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
   $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = () => { D.left[+b.dataset.lout].done = true; redraw(); });
   $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById(b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
@@ -765,7 +787,7 @@ const bindFresh = main => { const p = A.page;
   main.querySelectorAll('[data-fresh]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.fresh); b.text = b.fresh; delete b.fresh; b.values = null; b.tplLock = false; repick(b); if (p.intake) p.intake.built[b.id] = b.text; save(); editor(); });
   main.querySelectorAll('[data-keep]').forEach(x => x.onclick = ev => { ev.stopPropagation(); const b = p.blocks.find(y => y.id === x.dataset.keep); delete b.fresh; save(); editor(); }); };
 /* вернуться к ответам страницы: «Собрать» пересоберёт её, правленные руками блоки останутся */
-const pkReopen = p => { G.store.put(p); PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id}; go('chat'); };
+const pkReopen = p => { G.store.put(p); PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id, re: true}; go('chat'); };
 
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
 const delAsk = p => { if (!p) return;
@@ -1061,34 +1083,6 @@ const editor = () => {
     if (d.sh === 'zip') { if (stuck) return toast('Архив соберётся, когда гость не будет застревать: ' + r.blk[0].text.toLowerCase()); GX.share = ''; gxFloats(); return G.doExport(p).catch(err => toast(err.message)); } };
   if (!window.__gxDoc) { window.__gxDoc = 1; document.addEventListener('click', ev => { if ((GX.dev || GX.share) && !ev.target.closest('.gx-fl-r')) { GX.dev = false; GX.share = ''; gxFloats(); } });
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.body.classList.contains('gx') && !document.querySelector('.sh-wrap') && !ev.target.matches('input,textarea,[contenteditable]')) { if (A.sel) { A.sel = null; gxCanvasBind(); gxPanel(); } } }); }
-};
-const editor0 = () => {
-  if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking');
-  const sc0 = document.getElementById('eMain'), y0 = sc0 ? sc0.scrollTop : 0, p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), v = b && verdict(b);
-  const miss = p.blocks.length ? report(p).count : 0;
-  $app.innerHTML = `<header class="hd nv" id="eHd"><div class="hd-edit"><div class="hfield" id="eField"></div><button class="ib round ok" id="eOk" aria-label="Готово">${I.check}</button></div>
-    <div class="nv-pg pv-mode"><button class="ib nv-ib" id="eBack" aria-label="Ко всем страницам" title="Ко всем страницам">${sd('HomeAlt', I.back)}</button><span class="ttl" id="eName"><b>${e(p.name)}</b></span><button class="ib nv-ib" id="eTtl" aria-label="Настройки страницы" title="Настройки страницы">${sd('Settings', I.tune)}</button></div>
-    <span class="grow"></span>
-    <div class="seg nv-mode ic" role="radiogroup" aria-label="Устройство">${DEVS.map(([w, n, ic]) => `<button role="radio" data-dev="${w}" class="${devW() === w ? 'on' : ''}" aria-checked="${devW() === w}" title="${n}" aria-label="${n}">${ic}</button>`).join('')}</div>
-    <span id="eIssW" class="nv-grp">${issBtn(ready(p.intake && p.intake.D, p))}</span>
-    <span class="nv-grp"><button class="nv-share" id="eOut">Готово</button></span></header>
-    <main id="eMain"></main><div class="bbar" id="eGear" hidden role="toolbar" aria-label="Блок"></div><div class="dock" id="eDock"><div id="eDockMain"><div class="bar"><div id="eAct"></div><i class="bar-div" aria-hidden="true"></i><div id="eSw"></div></div></div></div>`;
-  $app.querySelector('#eBack').onclick = () => { if (A.sel) { unselect(); return; } save(); go('home'); };
-  $app.querySelector('#eTtl').onclick = () => { if (A.sel) unselect(); pageSettings(); };
-  $app.querySelector('#eOk').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); getSelection().removeAllRanges(); };
-  const tn = $app.querySelector('#eTune'); if (tn) tn.onclick = pageSettings;
-  $app.querySelectorAll('[data-dev]').forEach(x => x.onclick = () => { G.ls.set('pvw', +x.dataset.dev); $app.querySelectorAll('[data-dev]').forEach(y => { y.classList.toggle('on', y === x); y.setAttribute('aria-checked', y === x); }); fitCv(); gearAt(null); });
-  const iss = $app.querySelector('#eIss'); if (iss) iss.onclick = pageCheck;
-
-  /* «Другой дизайн»: следующий вариант шаблонов внутри семейства, без модели; закреплённые вручную не трогаем */
-  const out = $app.querySelector('#eOut'); if (out) out.onclick = exportView;
-  A.mode = 'page';
-  canvas(); bindGear();
-  island();
-  if (A.sel) { select(A.sel); if (A.openCat && A.mode === 'page') catalog(); } A.openCat = false;
-  /* перерисовка не сбрасывает положение; прокрутка к блоку — только когда к нему переходят */
-  const M = document.getElementById('eMain');
-  if (A.jump) { const el = $app.querySelector(`[data-id="${A.jump}"]`); if (el && M) M.scrollTop += el.getBoundingClientRect().top - M.getBoundingClientRect().top - (A.jumpTop ? 92 : M.clientHeight / 3); A.jump = null; A.jumpTop = false; } else if (M) M.scrollTop = y0;
 };
 /* нижний островок: только Текст ↔ Шаблоны; на экране остаётся тот же блок */
 /* нижняя панель как в Фигме: слева — действия выделенного блока, справа — всегда переключатель «Текст | Шаблоны».
