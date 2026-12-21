@@ -136,7 +136,9 @@ G.seoOf = page => { const D = page.intake && page.intake.D, f = (D && D.facts) |
   /* закрытое событие по приглашениям — страница не для поиска */
   const closed = /закрыт\w*\s+(встреч|событи|мероприят|клуб)|по приглашени|только для участников клуба/i.test([f.what, ...((D && D.answers) || []).flatMap(x => x.lines || [])].join(' '));
   if (closed) miss.push('закрытое событие — страница скрыта от поиска (noindex)');
-  return {title, description, h1, robots: closed ? 'noindex, nofollow' : 'index, follow', event: closed ? null : JSON.parse(JSON.stringify(ev)), notes: miss}; };
+  /* правка автора в «Главном → Публикация» поверх автоматического: адрес, описание, видимость в поиске */
+  const o = page.seo || {}, hide = closed || o.index === 0;
+  return {title, description: o.desc || description, h1, slug: o.slug || undefined, robots: hide ? 'noindex, nofollow' : 'index, follow', event: hide ? null : JSON.parse(JSON.stringify(ev)), notes: miss}; };
 
 G.doExport = async page => {
   const P = G.exportParts(page), files = [];
