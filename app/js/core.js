@@ -48,7 +48,8 @@ G.mergeNew = (sys, mine) => { const o = {...mine};
   if (mine._base && mine._base !== BUILT_SETTINGS.version) o._update = true;
   return o; };
 G.lib = {
-  local(kind) { return G.ls.get('lib.' + kind, {items: {}, removed: []}); },
+  /* библиотека — только стандартная: правки из старого экрана библиотеки не применяются */
+  local() { return {items: {}, removed: []}; },
   saveLocal(kind, v) { G.ls.set('lib.' + kind, v); },
   _cache: {},
   all(kind) {

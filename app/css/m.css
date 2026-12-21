@@ -1627,3 +1627,9 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 /* кнопка в тексте — как ссылка, без чёрной плашки */
 .gx-cb .rte>div[data-k=btn],.rte>div[data-k=btn]{display:block;min-width:0;margin:4px 0;padding:0;border-radius:0;background:none;color:var(--gx-fc,#1a8ff1);font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .gx-cb .igr .more{font-size:12px;color:var(--gx-t2);background:var(--gx-f1)}
+.gx-aib{width:32px;height:32px;border-radius:8px;border:0;background:var(--gx-f1);display:grid;place-items:center;cursor:pointer;color:var(--gx-t1)}
+.gx-aib:hover{background:var(--gx-f2)} .gx-aib .gx-ai{width:18px;height:18px}
+.gx-ab{gap:12px}
+.gx-dots{display:inline-flex;gap:3px;align-items:center;height:16px} .gx-dots i{width:4px;height:4px;border-radius:2px;background:currentColor;animation:gxd 1s ease-in-out infinite}
+.gx-dots i:nth-child(2){animation-delay:.15s} .gx-dots i:nth-child(3){animation-delay:.3s}
+@keyframes gxd{0%,80%,100%{opacity:.25}40%{opacity:1}}

@@ -97,7 +97,9 @@ const isHeroRole = b => b.role === 'hero';
 const isCtaRole = r => r === 'cta' || r === 'subscribe';
 /* стартовый набор (настройки библиотеки): подбор и каталог берут только его; нет подходящего в наборе — вся библиотека */
 G.starterSet = () => { const st = G.lib.settings(); return st.allTemplates || !(st.starter || []).length ? null : new Set(st.starter); };
-G.pool = (b, page) => { const r = G.pool0(b, page), S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
+/* спикеры — люди с фото, не логотипы: логотипы — для партнёров */
+G.pool = (b, page) => { let r = G.pool0(b, page); if (b.role === 'speakers') { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; }
+  const S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
 G.pool0 = (b, page) => {
   const sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role), all = G.tpls();
   const allowed = G.refTpls(role.templates || role.tpl);
@@ -554,8 +556,10 @@ G.autoPick = (page, force) => {
       const eq = peers(c, best), free = b.role !== 'content' && !G.tpl(best.t.id).component;
       if (seed && free && eq.length > 1) pick = eq[(eq.indexOf(best) + seed + bi) % eq.length];
       /* разнообразие: соседний блок в том же шаблоне или шаблон уже дважды на странице — следующий из равных, затем из кандидатов до «переписать в поля» */
-      const bad = x => x.t.id === prev || (uses[x.t.id] || 0) >= 2;
-      if (free && bad(pick)) { const alt = eq.find(x => !bad(x)) || c.find(x => !bad(x) && lv(x) <= lv(best)); if (alt) pick = alt; }
+      /* и не та же раскладка подряд: карточки — список — шахматка, чтобы страница не шла одинаковыми блоками */
+      const pl = prev && G.tpl(prev) ? G.tpl(prev).layout : '', lay = x => x.t.layout || '';
+      const bad = x => x.t.id === prev || (uses[x.t.id] || 0) >= 2 || (pl && lay(x) === pl && !['people', 'quote'].includes(pl));
+      if (free && bad(pick)) { const alt = eq.find(x => !bad(x)) || c.find(x => !bad(x) && lv(x) <= lv(best)) || eq.find(x => x.t.id !== prev && (uses[x.t.id] || 0) < 2); if (alt) pick = alt; }
     }
     const nt = pick ? pick.t.id : null;
     if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; }
