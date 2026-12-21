@@ -196,23 +196,6 @@ G.pagePack = (page, {full = false} = {}) => {
 };
 /* пакет → страница у получателя. Шаблон автора, которого нет или он другой, — «импортированный», только для этой страницы;
    сценарий автора, которого нет, — добавляется в библиотеку с пометкой «от коллеги». Свои правки получателя не трогаются */
-G.unpack = j => {
-  const p = G.newPage(j.page.name, j.page.scenario, ''); p.blocks = (j.page.blocks || []).map(x => { const b = G.newBlock(x.role, x.text || ''); if (x.tpl) b.tpl = x.tpl; b.tplLock = !!x.lock || !!x.tpl; b.images = x.images || {}; return b; });
-  p.text = p.blocks.map(b => b.text).join('\n\n');
-  const norm = t => { const c = {...t}; ['id', 'name', '_base', '_local', 'imported'].forEach(k => delete c[k]); return JSON.stringify(c); };
-  const hash = x => { let h = 0; for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-  let n = 0;
-  for (const t of j.templates || []) { if (!t || !t.id) continue; const cur = G.tpl(t.id);
-    if (cur && norm(cur) === norm(t)) continue;
-    const id = t.imported ? t.id : 'imp-' + hash(norm(t)); if (!G.tpl(id)) { G.imported.add({...t, id, imported: true}); n++; }
-    p.blocks.forEach(b => { if (b.tpl === t.id) b.tpl = id; }); }
-  let scAdded = false;
-  if (j.scenario && !G.lib.get('scenarios', j.scenario.id)) { G.lib.save('scenarios', {...j.scenario, name: j.scenario.name + ' (от коллеги)', imported: true}); scAdded = true; }
-  if (!G.lib.get('scenarios', p.scenario)) p.scenario = (G.lib.all('scenarios')[0] || {}).id;
-  p.blocks.forEach(b => { if (b.tpl && !G.tpl(b.tpl)) { b.tpl = null; b.tplLock = false; } });
-  G.autoPick(p);
-  return {page: p, tpls: n, scAdded};
-};
 /* ссылка: пакет сжимается в браузере (deflate) и кладётся в адрес после #s= — эта часть адреса не уходит на сайт */
 const b64u = buf => { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
@@ -223,43 +206,6 @@ const cyr = s => { const out = []; for (const ch of s) { const c = ch.codePointA
     else (c > 0xffff ? [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] : [c]).forEach(u => '\\u'.concat(u.toString(16).padStart(4, '0')).split('').forEach(x => out.push(x.charCodeAt(0)))); }
   return new Uint8Array(out); };
 const uncyr = a => { let s = ''; for (const b of a) s += String.fromCharCode(b < 128 ? b : b === 0xb8 ? 0x451 : b === 0xa8 ? 0x401 : b - 0xc0 + 0x410); return s; };
-const toArr = j => [3, j.library, j.scenario || 0, j.templates.length ? j.templates : 0, j.page.name, j.page.scenario,
-  j.page.blocks.map(b => { const a = [b.role, b.text, b.tpl || 0, b.lock || 0, b.images || 0]; while (a.length > 2 && !a[a.length - 1]) a.pop(); return a; })];
-const fromArr = a => ({gridi: 2, library: a[1], scenario: a[2] || null, templates: a[3] || [], page: {name: a[4], scenario: a[5],
-  blocks: a[6].map(([role, text, tpl, lock, images]) => { const o = {role, text}; if (tpl) o.tpl = tpl; if (lock) o.lock = 1; if (images) o.images = images; return o; })}});
-G.LINK_MAX = 4000; /* Телеграм режет сообщение длиннее 4096 знаков */
-G.pageLink = async page => {
-  const json = JSON.stringify(toArr(G.pagePack(page))), base = location.href.replace(/#.*$/, '');
-  if (!window.CompressionStream) return base + '#j=' + b64u(new TextEncoder().encode(JSON.stringify(G.pagePack(page))));
-  return base + '#z=' + b64u(await pipe(cyr(json), new CompressionStream('deflate-raw')));
-};
-G.readLink = async hash => {
-  const m = String(hash).match(/^#([szj])=(.+)$/); if (!m) return null;
-  const raw = unb64u(m[2]), bytes = m[1] === 'j' ? raw : await pipe(raw, new DecompressionStream('deflate-raw'));
-  let j = m[1] === 'z' ? JSON.parse(uncyr(bytes)) : JSON.parse(new TextDecoder().decode(bytes)); if (Array.isArray(j)) j = fromArr(j);
-  if (!j.page || !j.page.blocks) throw new Error('В ссылке нет страницы Гриди.'); return j;
-};
-G.importProject = async file => {
-  let raw;
-  /* архив целиком — как его пришлют: page.json достаётся изнутри */
-  if (/\.zip$/i.test(file.name) || file.type.includes('zip')) { if (!window.JSZip) throw new Error('Не загрузилась библиотека архивов — распакуйте архив и откройте page.json.'); const z = await JSZip.loadAsync(file), f = Object.values(z.files).find(x => /(^|\/)page\.json$/.test(x.name)); if (!f) throw new Error('В архиве нет page.json — это не выгрузка Гриди.'); raw = await f.async('string'); }
-  else raw = await file.text();
-  let j; try { j = JSON.parse(raw); } catch (err) { throw new Error('Это не файл Гриди — нужен архив выгрузки или page.json из него.'); }
-  if (!j.page || !j.page.blocks) throw new Error('Это не файл Гриди — нужен архив выгрузки или page.json из него.');
-  if (j.gridi === 2) { const r = G.unpack(j), p0 = r.page; p0.name += ' (от коллеги)'; await G.store.put(p0); return p0; }
-  const p = j.page; p.id = G.uid('p'); { const names = (await G.store.list()).map(x => x.name); let n = p.name + ' (от коллеги)', k = 2; while (names.includes(n)) n = `${p.name} (от коллеги ${k++})`; p.name = n; }
-  /* шаблоны, сценарии и промты автора, которых нет у получателя, — переносятся; свои правки получателя не трогаются */
-  /* макет открывается как у автора: шаблон, которого у получателя нет или он другой, сохраняется как «импортированный» только для показа */
-  const norm = t => { const c = {...t}; ['id', 'name', '_base', '_local', 'imported'].forEach(k => delete c[k]); return JSON.stringify(c); };
-  const hash = x => { let h = 0; for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-  let n = 0;
-  for (const t of j.templates || []) { if (!t || !t.id) continue; const cur = G.tpl(t.id);
-    if (cur && norm(cur) === norm(t)) continue;
-    const id = t.imported ? t.id : 'imp-' + hash(norm(t)); if (!G.tpl(id)) { G.imported.add({...t, id, imported: true}); n++; }
-    p.blocks.forEach(b => { if (b.tpl === t.id) b.tpl = id; }); }
-  if (!G.scenario(p.scenario) || !G.lib.get('scenarios', p.scenario)) p.scenario = (G.lib.all('scenarios')[0] || {}).id;
-  await G.store.put(p); if (n) G.ui.toast(`Макет открыт как у автора. ${n === 1 ? 'Один шаблон автора отличается от вашего — он сохранён только для этого макета и в библиотеку не добавлен' : G.num(n, 'шаблон', 'шаблона', 'шаблонов') + ' автора отличаются от ваших — они сохранены только для этого макета и в библиотеку не добавлены'}.`); return p;
-};
 })();
 
 /* ---------- Krea: картинки по слотам ----------
