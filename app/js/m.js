@@ -591,6 +591,12 @@ const pkPlanAI = async D => {
   const blocks = [], faq = [], meta = {...base.meta, line: [...base.meta.line.filter(() => false)]};
   const mk = (role, title, A) => { const L = A.flatMap(pkLines); return {id: 'b' + blocks.length, k: A[0].k, role, title: String(title || '').trim().slice(0, 60) || KSEC[A[0].k] || A[0].q.replace(/\?$/, ''), shape: pkShape(role, L), from: A.map(a => ({q: a.q, lines: pkLines(a)})), aids: A.map(a => a.id), stage: st[role] || 5}; };
   j.blocks.forEach(x => { const A = (Array.isArray(x && x.aids) ? x.aids : []).map(take).filter(Boolean); if (A.length) blocks.push(mk(roles.includes(x.role) ? x.role : 'block', x.title, A)); });
+  /* программа со временем и спикеры — всегда свои разделы: внутри другого блока они теряют свой шаблон (шаги, люди) */
+  for (const bl of [...blocks]) { if (bl.aids.length < 2) continue;
+    bl.aids.slice().forEach(id => { const a = byId[id]; if (!a || !['program', 'speakers'].includes(a.k)) return; const L = pkLines(a); if (a.k === 'program' && !(L.filter(l => /^\s*\d{1,2}[:.]\d{2}/.test(l)).length * 2 >= L.length)) return;
+      bl.aids = bl.aids.filter(x => x !== id); bl.from = bl.aids.map(x => ({q: byId[x].q, lines: pkLines(byId[x])})); bl.shape = pkShape(bl.role, bl.from.flatMap(f => f.lines)); blocks.push(mk(a.k === 'program' ? 'program' : 'speakers', KSEC[a.k], [a])); }); }
+  /* условия участия коротко («бесплатно») — строка в блоке действия, а не раздел */
+  for (let i = blocks.length - 1; i >= 0; i--) { const bl = blocks[i], t = bl.from.flatMap(f => f.lines).join(' '); if (bl.role === 'pricing' && t.length <= 160) { meta.price = meta.price || t; blocks.splice(i, 1); } }
   (Array.isArray(j.line) ? j.line : []).forEach(id => { const a = byId[id], L = a ? pkLines(a) : []; if (a && !used.has(id) && L.length === 1 && L[0].length <= 40) { used.add(id); meta.line.push(L[0]); } });
   (Array.isArray(j.faq) ? j.faq : []).forEach(id => { const a = take(id); if (a) faq.push(a); });
   const drop = []; (Array.isArray(j.drop) ? j.drop : []).forEach(x => { const a = byId[x && x.aid]; if (!a || used.has(a.id) || pkOwnA(a)) return; used.add(a.id); drop.push({a, why: String(x.why || '').trim()}); });

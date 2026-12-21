@@ -98,7 +98,13 @@ const isCtaRole = r => r === 'cta' || r === 'subscribe';
 /* стартовый набор (настройки библиотеки): подбор и каталог берут только его; нет подходящего в наборе — вся библиотека */
 G.starterSet = () => { const st = G.lib.settings(); return st.allTemplates || !(st.starter || []).length ? null : new Set(st.starter); };
 /* спикеры — люди с фото, не логотипы: логотипы — для партнёров */
-G.pool = (b, page) => { let r = G.pool0(b, page); if (b.role === 'speakers') { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; }
+/* пункты — люди: «Имя Фамилия — должность» у всех пунктов */
+const isPeople = b => { const it = G.src(b).items; return it.length >= 1 && it.every(i => /^[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)? [А-ЯЁA-Z][а-яёa-z]+/.test(i.title || i.text || '')) && it.every(i => String(i.title || '').split(' ').length <= 4); };
+G.pool = (b, page) => { let r = G.pool0(b, page);
+  /* спикеры и любые пункты-люди — шаблоны людей с фото; логотипы — только для партнёров */
+  if (b.role === 'speakers' || (b.role !== 'partners' && isPeople(b))) { const pp = r.filter(t => t.layout === 'people'); if (pp.length) r = pp; else { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; } }
+  /* видео — только там, где есть что смотреть: блок действия «Смотреть…» или ссылка на видео в тексте */
+  if (!['cta', 'video'].includes(b.role) && !/https?:\/\/\S*(youtu|vk\.com\/video|rutube|vimeo|\.mp4|live)/i.test(b.text || '')) { const nv = r.filter(t => G.typeOf(t) !== 'Видео'); if (nv.length) r = nv; }
   const S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
 G.pool0 = (b, page) => {
   const sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role), all = G.tpls();
