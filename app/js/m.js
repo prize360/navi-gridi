@@ -361,7 +361,7 @@ const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
   if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = 'page'; if (!A.page.blocks.length) { const pg = A.page; A.page = null; if (pg.intake && pg.intake.D) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } A.view = 'home'; } } }
   location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
-  document.body.classList.toggle('shell', A.view === 'edit'); if (A.view !== 'edit') { document.body.classList.remove('gx', 'gx-pv'); GX.pv = false; } else GX.pv = innerWidth <= 600; render(); appear(); scrollTo(0, 0);
+  document.body.classList.toggle('shell', A.view === 'edit'); if (A.view !== 'edit') { document.body.classList.remove('gx', 'gx-pv'); GX.pv = false; } else GX.pv = true; render(); appear(); scrollTo(0, 0);
 };
 
 /* 1. Главная: прошлые страницы сеткой обложек и одна кнопка «Создать» — разговор с моделью, сценарий «Свободный» */
@@ -955,7 +955,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = G.imageSlots(b, p).length || iconSlots(b).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
-    acc.innerHTML = (QB.length ? `<div class="gx-qb">${QB.map(x => gxIssue(x, 1)).join('')}</div>` : '')
+    acc.innerHTML = (QB.length ? `<div class="gx-qb${QB.some(x => x.lv === 'stuck') ? ' st' : ''}">${QB.map(x => gxIssue(x, 1)).join('')}</div>` : '')
       + chap('text', 'Текст', '', GX.sg === 'text') + chap('tpl', 'Макет', t ? `<small>${e(tplLabel(t).name)}</small>` : '', GX.sg === 'tpl')
       + chap('color', 'Цвет', own ? '<small>своё</small>' : '', GX.sg === 'color') + (slots ? chap('img', 'Картинки', '', GX.sg === 'img') : '') + chap('anim', 'Анимации', ownA ? '<small>своё</small>' : '', GX.sg === 'anim');
     const acts = [['up', 'Выше', gxIc.up], ['down', 'Ниже', gxIc.down], ['dup', 'Дублировать', gxIc.dup], ...(blockOrig(b) ? [['back', 'Вернуть', gxIc.reset]] : []), ['del', 'Удалить', gxIc.del]];
@@ -967,7 +967,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     if (B('img')) propSheet('img', 'block', gxHost(B('img'), 'sty'));
     if (B('anim')) propSheet('anim', 'block', gxHost(B('anim'), 'sty'));
   } else { const D = p.intake && p.intake.D;
-    acc.innerHTML = (Q.length ? `<div class="gx-qb">${Q.map(x => gxIssue(x)).join('')}</div>` : '') + chap('main', 'Главное', gxStat(!D || ['what', 'when', 'action'].every(k => String(D.facts[k] || '').trim())), GX.grp === 'main')
+    acc.innerHTML = (Q.length ? `<div class="gx-qb${st ? ' st' : ''}">${Q.map(x => gxIssue(x)).join('')}</div>` : '') + chap('main', 'Главное', gxStat(!D || ['what', 'when', 'action'].every(k => String(D.facts[k] || '').trim())), GX.grp === 'main')
       + chap('path', 'Структура', '', GX.grp === 'path') + chap('look', 'Оформление', '', GX.grp === 'look') + chap('img', 'Картинки', '', GX.grp === 'img');
     const pa = [['add', 'Добавить раздел', gxIc.plus], ['chk', 'Проверить ещё раз', gxIc.chk], ...(D ? [['re', 'Пересобрать', gxIc.ans]] : [])];
     ft.innerHTML = `<div class="gx-acts" style="--n:${pa.length}">${pa.map(([k, n, d]) => `<button data-pa="${k}" class="${k === 'add' && GX.add ? 'on' : ''}">${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
@@ -994,21 +994,30 @@ const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
     if (c.dataset.ffmt) f.format = c.dataset.ffmt; if (c.dataset.fact) f.action = c.dataset.fact; if (c.dataset.sidx !== undefined) { p.seo = {...(p.seo || {}), index: +c.dataset.sidx}; save(); return gxPanel(); }
     pkFacts(p); G.autoPick(p); save(); canvas(); gxCanvasBind(); gxPanel(); }; };
 /* «Структура»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
-const gxPath = (el, Q) => { const p = A.page, pin = b => b.role === 'hero' || G.isCta(b);
+const gxPath = (el, Q) => { const p = A.page;
   const missRoles = (sc().roles || []).filter(r => !['hero', 'cta', 'unparsed'].includes(r.id) && !p.blocks.some(b => b.role === r.id)).slice(0, 8);
-  el.innerHTML = p.blocks.map(b => { const has = Q.filter(x => x.block === b);
-    return `<div class="gx-row" data-id="${e(b.id)}"${pin(b) ? '' : ' draggable="true"'}><span class="gx-dg${pin(b) ? ' pin' : ''}" title="${pin(b) ? 'Всегда на своём месте' : 'Перетащите, чтобы поменять порядок'}">${pin(b) ? '' : gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')
-    + (GX.add ? `<div class="gx-chips gx-add">${missRoles.map(r => `<button class="gx-chip" data-role="${e(r.id)}">${e((r.name || r.id).split(':')[0])}</button>`).join('')}</div>` : '')
-    ;
-  let dragId = null;
-  el.ondragstart = ev => { const r = ev.target.closest('.gx-row[draggable]'); if (!r) return; dragId = r.dataset.id; r.classList.add('drag'); };
-  el.ondragover = ev => { const r = ev.target.closest('.gx-row'); if (!dragId || !r) return; ev.preventDefault(); const A0 = p.blocks, f = A0.findIndex(y => y.id === dragId); let t = A0.findIndex(y => y.id === r.dataset.id);
-    const lo = A0[0] && A0[0].role === 'hero' ? 1 : 0, hi = A0.length - 1 - (A0.length && G.isCta(A0[A0.length - 1]) ? 1 : 0); t = Math.max(lo, Math.min(t, hi)); if (f < 0 || f === t) return;
-    const [m] = A0.splice(f, 1); A0.splice(t, 0, m); el.querySelectorAll('.gx-row').forEach(x => x.remove()); gxPath(el, Q); el.querySelector(`[data-id="${dragId}"]`).classList.add('drag'); };
-  el.ondragend = () => { dragId = null; save(); canvas(); gxCanvasBind(); gxPanel(); }; };
+  el.innerHTML = `<div class="gx-list">${p.blocks.map(b => { const has = Q.filter(x => x.block === b);
+    return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`
+    + (GX.add ? `<div class="gx-chips gx-add">${missRoles.map(r => `<button class="gx-chip" data-role="${e(r.id)}">${e((r.name || r.id).split(':')[0])}</button>`).join('')}</div>` : '');
+  /* перетаскивание: за ручку; пока тащишь — синяя полоска там, куда встанет раздел; порядок меняется, когда отпустил */
+  const L = el.querySelector('.gx-list'), bar = L.querySelector('.gx-drop'); let from = -1, to = -1;
+  const rows = () => [...L.querySelectorAll('.gx-row')];
+  const spot = y => { const R0 = rows(); let i = R0.length; for (let k = 0; k < R0.length; k++) { const r = R0[k].getBoundingClientRect(); if (y < r.top + r.height / 2) { i = k; break; } } return i; };
+  const show = i => { const R0 = rows(), lr = L.getBoundingClientRect(), r = R0[Math.min(i, R0.length - 1)].getBoundingClientRect(); bar.hidden = i === from || i === from + 1; bar.style.top = ((i < R0.length ? r.top : r.bottom) - lr.top - 1) + 'px'; };
+  const drop = () => { bar.hidden = true; rows().forEach(r => r.classList.remove('drag')); if (from < 0 || to < 0 || to === from || to === from + 1) { from = to = -1; return; }
+    const [m] = p.blocks.splice(from, 1); p.blocks.splice(to > from ? to - 1 : to, 0, m); from = to = -1; save(); gxDraw(); toast('Порядок разделов изменён'); };
+  L.addEventListener('dragstart', ev => { const h = ev.target.closest && ev.target.closest('.gx-dg'); if (!h) return; const r = h.closest('.gx-row'); from = rows().indexOf(r); r.classList.add('drag');
+    ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', r.dataset.id); ev.dataTransfer.setDragImage(r, 20, 26); } catch (_) {} });
+  L.addEventListener('dragover', ev => { if (from < 0) return; ev.preventDefault(); to = spot(ev.clientY); show(to); });
+  L.addEventListener('drop', ev => { ev.preventDefault(); drop(); });
+  L.addEventListener('dragend', () => { if (from >= 0) drop(); });
+  /* на телефоне и тачпаде — то же пальцем, за ручку */
+  L.addEventListener('pointerdown', ev => { const h = ev.target.closest('.gx-dg'); if (!h || ev.pointerType === 'mouse') return; ev.preventDefault(); const r = h.closest('.gx-row'); from = rows().indexOf(r); r.classList.add('drag');
+    const mv = e2 => { to = spot(e2.clientY); show(to); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); drop(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); }); };
 /* «Макет»: плитки-схемы подходящих шаблонов; выбрал — сразу на странице, текст подгоняется */
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 1).length ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
-  el.innerHTML = `<div class="gx-tiles">${ranked.slice(0, 12).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>${b.tplLock ? '<button class="gx-lnk" data-tpr>Как подобрала Гриди</button>' : ''}`;
+  el.innerHTML = `<div class="gx-tiles">${ranked.slice(0, 12).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>${b.tplLock ? '<button class="gx-lnk" data-tpr>Вернуть</button>' : ''}`;
   el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
 /* «Текст»: тот же редактор строк с ИИ, только в главе; изменения — когда уходишь из поля */
@@ -1016,7 +1025,7 @@ const gxText = (b, el) => textSheet(b, el);
 /* справа сверху: размер экрана (меню) и «Поделиться» (меню); в превью — ⌂, «Редактировать», «Поделиться» */
 const gxFloats = () => { const F = $app.querySelector('#gxFl'); if (!F) return; const r = ready(A.page.intake && A.page.intake.D, A.page), n = r ? r.blk.length + r.miss.length : 0, stuck = r ? r.blk.length : 0;
   const menu = () => GX.share === 'warn' ? `<div class="gx-menu" role="menu"><p class="gx-mh">Гость застрянет: ${stuck}</p><button data-sh="fix" class="neg">${svgI(gxIc.warn)}<span>Исправить</span></button><button data-sh="any">${svgI(gxIc.go)}<span>Поделиться всё равно</span></button></div>`
-    : GX.share === 'fmt' ? `<div class="gx-menu" role="menu"><button data-sh="link">${svgI(gxIc.link)}<span>Ссылка на превью</span></button><button data-sh="pdf">${svgI(gxIc.pdf)}<span>PDF на согласование</span></button><button data-sh="zip"${stuck ? ' class="off"' : ''}>${svgI(gxIc.zip)}<span>Архив для вёрстки</span></button></div>` : '';
+    : GX.share === 'fmt' ? `<div class="gx-menu" role="menu"><button data-sh="pdf">${svgI(gxIc.pdf)}<span>PDF на согласование</span></button><button data-sh="zip"${stuck ? ' class="off"' : ''}>${svgI(gxIc.zip)}<span>Архив для вёрстки</span></button></div>` : '';
   const dv = DEVS.find(d => d[0] === devW());
   F.innerHTML = GX.pv ? `<div class="gx-fl-l"><button class="gx-fb" data-f="home" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><button class="gx-fbl" data-f="edit">${gxIc.pen}<span>Редактировать</span>${n ? `<b class="gx-cnt">${n}</b>` : ''}</button></div><div class="gx-fl-r"><button class="gx-fbl dk" data-f="share">${gxIc.share}<span>Поделиться</span></button>${menu()}</div>`
     : `<span></span><div class="gx-fl-r"><div class="gx-dd"><button class="gx-fb" data-f="dev" aria-haspopup="menu" aria-expanded="${GX.dev}" title="Размер экрана: ${dv[1]}">${dv[2]}</button>${GX.dev ? `<div class="gx-menu" role="menu">${DEVS.map(([w, n0, ic]) => `<button data-w="${w}" class="${w === dv[0] ? 'on' : ''}">${ic}<span>${n0}</span>${w === dv[0] ? I.check : ''}</button>`).join('')}</div>` : ''}</div></div>`; };
@@ -1186,6 +1195,8 @@ const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
   const p = A.page, main = $app.querySelector('#eMain');
   if (!A.seen || A.seen.page !== p.id) A.seen = Object.assign(new Set(), {page: p.id});
   { const gg = document.getElementById('eGear'); if (gg && gg.parentNode === main) main.after(gg); }
+  /* в редактировании появления не играют (кроме блока, у которого меняют анимацию); блок, который уже видели, в превью тоже стоит на месте */
+  if (!GX.pv) p.blocks.forEach(b => A.seen.add(b.id));
   main.innerHTML = sheetHTML(p, false); fitCv(main); GOFF = guestOn(main, p, A.seen);
   bindFresh(main);
   gxCanvasBind();
@@ -1365,9 +1376,11 @@ const propSheet = (k, scope, host) => {
     if (k === 'img') { const rows = (b ? [b] : p.blocks).map(x => ({b: x, sl: G.imageSlots(x, p), ic: iconSlots(x), t: G.tpl(x.tpl)})).filter(r => r.sl.length || r.ic.length);
       /* в окне «Дизайн»: у каждого места — заголовок (что это и к чему), под ним 1–2 строки выбора: своя картинка или подходящие из библиотеки; у иконок — подходящие иконки */
       const short = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 44 ? t.slice(0, 42) + '…' : t; };
-      const libFor = (bb, o) => { const t0 = G.tpl(bb.tpl), type = t0 ? G.imgSlotType(t0) : 'фото', m = G.imgMatch(G.iconText(bb, o.key), G.imgCtx(p), {type, n: 7}), rest = G.images().filter(x => x.type === type && !m.includes(x)); return [...m, ...rest].slice(0, 7); };
-      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = rows.map(r => r.sl.map(o => `<p class="slt"><b>${o.n ? 'Картинка ' + o.n : 'Картинка'}</b><span>${e(short(o.text || o.alt || G.iconText(r.b, o.key)))}</span></p><div class="igr"><label class="up${o.data ? ' on' : ''}" title="Загрузить свою"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}">${o.data ? `<img src="${o.data}" alt="">` : sd('Upload', I.img) + 'Загрузить'}</label>${o.kind === 'img' ? libFor(r.b, o).map(x => `<button class="${!o.data && x.id === o.lib ? 'on' : ''}" data-libb="${e(r.b.id)}|${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('') : ''}</div>`).join('')
-          + r.ic.map(o => { const f = G.iconFor(r.b, o.key), sug = G.iconMatch(G.iconText(r.b, o.key), 15), list = [...(f ? [f.ic] : []), ...sug.filter(ic => !f || ic.id !== f.ic.id)].slice(0, 15);
+      const libFor = (bb, o) => { const t0 = G.tpl(bb.tpl), type = t0 ? G.imgSlotType(t0) : 'фото', m = G.imgMatch(G.iconText(bb, o.key), G.imgCtx(p), {type, n: 8}), rest = G.images().filter(x => x.type === type && !m.includes(x)), L = [...m, ...rest].slice(0, 8);
+        /* предложенные — всегда в одном порядке; выбранная из библиотеки, которой нет среди них, встаёт последней */
+        if (o.lib && !L.some(x => x.id === o.lib)) { const cur = G.images().find(x => x.id === o.lib); if (cur) L[L.length - 1] = cur; } return L; };
+      if (s.sh && s.sh.classList.contains('sty') && rows.length) body = rows.map(r => r.sl.map(o => `<p class="slt"><b>${o.n ? 'Картинка ' + o.n : 'Картинка'}</b><span>${e(short(o.text || o.alt || G.iconText(r.b, o.key)))}</span></p><div class="igr">${(() => { const up = ((r.b.images || {})[o.key] || {}).data; return `<label class="up${up ? ' on' : ''}" title="${up ? 'Своя картинка — заменить' : 'Загрузить свою'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}">${up ? `<img src="${up}" alt="">` : sd('Upload', I.img)}</label>`; })()}${o.kind === 'img' ? libFor(r.b, o).map(x => `<button class="${x.id === o.lib && !((r.b.images || {})[o.key] || {}).data ? 'on' : ''}" data-libb="${e(r.b.id)}|${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('') + `<button class="more" data-imall="${e(r.b.id)}" title="Все картинки">Все</button>` : ''}</div>`).join('')
+          + r.ic.map(o => { const f = G.iconFor(r.b, o.key), sug = G.iconMatch(G.iconText(r.b, o.key), 15), list = [...new Map([...sug, ...(f ? [f.ic] : []), ...G.icons()].map(ic => [ic.id, ic])).values()].slice(0, 13); if (f && !list.some(ic => ic.id === f.ic.id)) list[12] = f.ic;
             return `<p class="slt"><b>${o.n ? 'Иконка ' + o.n : 'Иконка'}</b><span>${e(short(o.title))}</span></p><div class="icr">${list.map(ic => `<button class="${f && ic.id === f.ic.id ? 'on' : ''}" data-icp="${e(r.b.id)}|${e(o.key)}|${e(ic.id)}" title="${e(ic.name)}" aria-label="${e(ic.name)}">${ic.svg}</button>`).join('')}<button class="more" data-icb="${e(r.b.id)}" data-ick="${e(o.key)}" title="Все иконки">Все</button></div>`; }).join('')).join('');
       else body = rows.length ? rows.map(r => `<p class="dvd"><span>${p.blocks.indexOf(r.b) + 1}. ${e(roleName(r.b))}</span><i>${e(r.t ? tplLabel(r.t).name : '')}</i></p><div class="list">${
           r.sl.map(o => `<label class="row pimg" title="${o.data ? 'Заменить картинку' : 'Загрузить картинку'}"><input type="file" accept="image/*" hidden data-upb="${e(r.b.id)}" data-key="${e(o.key)}"><span class="pimg-t">${o.data ? `<img src="${o.data}" alt="">` : `<i style="aspect-ratio:${o.ratio.replace(':', '/')}"></i>`}</span><span><b>${o.n ? 'Картинка ' + o.n : 'Картинка'} · ${e(o.ratio)}</b><small>${e(o.alt || '')}</small></span><em class="pimg-a">${o.data ? 'Заменить' : 'Загрузить'}</em></label>`).join('')
@@ -1394,6 +1407,7 @@ const propSheet = (k, scope, host) => {
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } styHead(s); }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
     s.$$('[data-icb]').forEach(x => x.onclick = () => { const bb = p.blocks.find(y => y.id === x.dataset.icb); pickIcon(bb, x.dataset.ick, () => draw()); });
+    s.$$('[data-imall]').forEach(x => x.onclick = () => imageSheet(p.blocks.find(y => y.id === x.dataset.imall)));
     s.$$('[data-libb]').forEach(x => x.onclick = () => { const [bid, key, id] = x.dataset.libb.split('|'), bb = p.blocks.find(y => y.id === bid); bb.images = bb.images || {}; bb.images[key] = {lib: id}; save(); redrawBlock(bb); draw(); });
     s.$$('[data-icp]').forEach(x => x.onclick = () => { const [bid, key, id] = x.dataset.icp.split('|'), bb = p.blocks.find(y => y.id === bid); bb.images = bb.images || {}; bb.images[key] = {...(bb.images[key] || {}), icon: id}; save(); redrawBlock(bb); draw(); });
     s.$$('[data-upb]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
@@ -1501,7 +1515,7 @@ const imageSheet = b => {
       <div class="im-b">${slots.length > 1 ? `<b>${o.n ? 'Элемент ' + o.n : 'Основная'}</b>` : ''}
       <div class="chips"><label class="chip">Загрузить<input type="file" accept="image/*" data-up="${e(o.key)}" hidden></label></div>
       ${o.kind === 'img' ? `<div class="im-lib">${libFor(o).map(x => `<button class="im-th${x.id === o.lib ? ' on' : ''}" data-lib="${e(o.key)}|${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, o.ratio, 'S')}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}</div></div>`).join('')}</div></div>`);
-  const setLib = (key, id) => { b.images = b.images || {}; b.images[key] = {lib: id}; save(); redrawBlock(b); s.close(true); imageSheet(b); };
+  const setLib = (key, id) => { b.images = b.images || {}; b.images[key] = {lib: id}; save(); redrawBlock(b); s.close(true); if (document.body.classList.contains('gx')) gxPanel(); imageSheet(b); };
   s.$$('[data-lib]').forEach(x => x.onclick = () => { const [k, id] = x.dataset.lib.split('|'); setLib(k, id); });
   s.$$('[data-next]').forEach(x => x.onclick = () => { const o = slots.find(y => y.key === x.dataset.next), L = libFor(o); if (!L.length) return toast('Других картинок по теме нет — загрузите свою.'); const i = L.findIndex(y => y.id === o.lib); setLib(o.key, L[(i + 1) % L.length].id); });
   s.$$('[data-up]').forEach(x => x.onchange = async () => { const f = x.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');

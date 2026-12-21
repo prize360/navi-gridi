@@ -1615,3 +1615,15 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 @media (max-width:600px){ body.gx-pv .pk-run{display:flex} }
 .pk-bl .spin{border-color:rgba(8,8,8,.12);border-top-color:var(--gx-t1)}
 .pk-run .gx-fl{justify-content:flex-start}
+/* перетаскивание и замечания */
+.gx-list{position:relative}
+.gx-drop{position:absolute;left:-4px;right:-4px;height:3px;border-radius:2px;background:var(--gx-fc);pointer-events:none;z-index:2}
+.gx-drop::before{content:"";position:absolute;left:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--gx-fc)}
+.gx-row.drag{opacity:.4}
+.gx-dg{touch-action:none}
+.gx-acc .gx-qb{background:rgba(243,169,18,.08);border-bottom:1px solid rgba(243,169,18,.22)}
+.gx-acc .gx-qb.st{background:rgba(243,27,49,.06);border-bottom-color:rgba(243,27,49,.18)}
+.gx-qb .gx-x:hover{background:rgba(8,8,8,.06)}
+/* кнопка в тексте — как ссылка, без чёрной плашки */
+.gx-cb .rte>div[data-k=btn],.rte>div[data-k=btn]{display:block;min-width:0;margin:4px 0;padding:0;border-radius:0;background:none;color:var(--gx-fc,#1a8ff1);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.gx-cb .igr .more{font-size:12px;color:var(--gx-t2);background:var(--gx-f1)}
