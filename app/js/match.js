@@ -98,11 +98,17 @@ const isCtaRole = r => r === 'cta' || r === 'subscribe';
 /* стартовый набор (настройки библиотеки): подбор и каталог берут только его; нет подходящего в наборе — вся библиотека */
 G.starterSet = () => { const st = G.lib.settings(); return st.allTemplates || !(st.starter || []).length ? null : new Set(st.starter); };
 /* спикеры — люди с фото, не логотипы: логотипы — для партнёров */
+/* вид шаблона — как блок выглядит на странице: по нему чередуются соседние блоки и группируются плитки «Макета» */
+const VIEW = {grid: 'cards', people: 'cards', stats: 'numbers', olist: 'list', program: 'list', timeline: 'list', split: 'chess', listsplit: 'chess',
+  stack: 'text', center: 'text', promo: 'text', bannerct: 'text', body: 'text', callout: 'accent', ctatext: 'accent', quote: 'accent', pull: 'accent',
+  gal: 'gallery', figure: 'gallery', wide: 'media', faq: 'faq', table: 'table', naviform: 'form', bg: 'banner'};
+G.VIEWS = {cards: 'Карточки', list: 'Список', chess: 'Шахматка', numbers: 'Цифры', text: 'Текст', accent: 'Врезка', gallery: 'Галерея', media: 'Видео', faq: 'Вопросы', table: 'Таблица', form: 'Форма', banner: 'Баннер', other: 'Другое'};
+G.viewOf = t => (t && VIEW[t.layout]) || 'other';
 /* пункты — люди: «Имя Фамилия — должность» у всех пунктов */
-const isPeople = b => { const it = G.src(b).items; return it.length >= 1 && it.every(i => /^[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)? [А-ЯЁA-Z][а-яёa-z]+/.test(i.title || i.text || '')) && it.every(i => String(i.title || '').split(' ').length <= 4); };
+const isPeople = G.isPeople = b => { const it = G.src(b).items; return it.length >= 1 && it.every(i => /^[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)? [А-ЯЁA-Z][а-яёa-z]+/.test(i.title || i.text || '')) && it.every(i => String(i.title || '').split(' ').length <= 4); };
 G.pool = (b, page) => { let r = G.pool0(b, page);
   /* спикеры и любые пункты-люди — шаблоны людей с фото; логотипы — только для партнёров */
-  if (b.role === 'speakers' || (b.role !== 'partners' && isPeople(b))) { const pp = r.filter(t => t.layout === 'people'); if (pp.length) r = pp; else { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; } }
+  if (b.role === 'speakers' || (b.role !== 'partners' && isPeople(b))) { const pp = r.filter(t => t.layout === 'people' || t.layout === 'olist'); if (pp.some(t => t.layout === 'people')) r = pp; else { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; } }
   /* видео — только там, где есть что смотреть: блок действия «Смотреть…» или ссылка на видео в тексте */
   if (!['cta', 'video'].includes(b.role) && !/https?:\/\/\S*(youtu|vk\.com\/video|rutube|vimeo|\.mp4|live)/i.test(b.text || '')) { const nv = r.filter(t => G.typeOf(t) !== 'Видео'); if (nv.length) r = nv; }
   const S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
@@ -550,27 +556,33 @@ G.ghostText = (role, sc) => { const name = role.name.split(':')[0];
   if (role.items) return `[h2] ${name}\n- Пункт — ${role.meaning || 'пояснение'}\n- Пункт — пояснение\n- Пункт — пояснение`;
   return `[h2] ${name}\n${role.meaning ? role.meaning[0].toUpperCase() + role.meaning.slice(1) + '.' : 'Текст блока.'}`; };
 G.ghostBlock = (b, page) => ({...b, text: G.ghostText(G.roleOf(G.scenario(page.scenario), b.role), G.scenario(page.scenario)), _src: null, _srcFor: null});
+/* подбор шаблонов на всю страницу сразу: у каждого блока — шаблоны, где текст встаёт почти так же, как в лучшем;
+   из них выбирается сочетание, где соседние блоки разного вида (карточки — список — шахматка) и меньше всего правок текста.
+   Спикеры — сначала люди с фото. Закреплённый автором шаблон не меняется. page.seed перебирает равные варианты («Другой дизайн») */
 G.autoPick = (page, force) => {
-  const seed = page.seed || 0, uses = {}; let prev = null;
+  const seed = page.seed || 0, hash = t => { let h = seed * 7919; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 1000 / 1000; };
+  const steps = [];
   for (const [bi, b0] of page.blocks.entries()) {
     if (b0.role === 'unparsed') continue;
-    if (b0.tplLock && !force && G.tpl(b0.tpl)) { uses[b0.tpl] = (uses[b0.tpl] || 0) + 1; prev = b0.tpl; continue; }
-    const b = G.isEmpty(b0) ? G.ghostBlock(b0, page) : b0;
-    const c = G.candidates(b, page), best = bestOf(c);
-    let pick = best;
-    if (best) {
-      const eq = peers(c, best), free = b.role !== 'content' && !G.tpl(best.t.id).component;
-      if (seed && free && eq.length > 1) pick = eq[(eq.indexOf(best) + seed + bi) % eq.length];
-      /* разнообразие: соседний блок в том же шаблоне или шаблон уже дважды на странице — следующий из равных, затем из кандидатов до «переписать в поля» */
-      /* и не та же раскладка подряд: карточки — список — шахматка, чтобы страница не шла одинаковыми блоками */
-      const pl = prev && G.tpl(prev) ? G.tpl(prev).layout : '', lay = x => x.t.layout || '';
-      const bad = x => x.t.id === prev || (uses[x.t.id] || 0) >= 2 || (pl && lay(x) === pl && !['people', 'quote'].includes(pl));
-      if (free && bad(pick)) { const alt = eq.find(x => !bad(x)) || c.find(x => !bad(x) && lv(x) <= lv(best)) || eq.find(x => x.t.id !== prev && (uses[x.t.id] || 0) < 2); if (alt) pick = alt; }
-    }
-    const nt = pick ? pick.t.id : null;
-    if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; }
-    if (nt) uses[nt] = (uses[nt] || 0) + 1; prev = nt;
+    if (b0.tplLock && !force && G.tpl(b0.tpl)) { steps.push({b0, opts: [{id: b0.tpl, view: G.viewOf(G.tpl(b0.tpl)), cost: 0}]}); continue; }
+    const b = G.isEmpty(b0) ? G.ghostBlock(b0, page) : b0, c = G.candidates(b, page), best = bestOf(c);
+    if (!best) { steps.push({b0, opts: [{id: null, view: '', cost: 0}]}); continue; }
+    const fixed = b.role === 'content' || G.tpl(best.t.id).component, ppl = b.role === 'speakers' || G.isPeople(b);
+    /* программа со временем — шаги со временем, а не карточки или шахматка */
+    const its = G.src(b).items, timed = its.length >= 2 && its.filter(x => /^\s*\d{1,2}[:.]\d{2}/.test(x.title || x.text || '')).length * 2 >= its.length;
+    const pool = fixed ? [best] : [...new Map([...c.filter(x => lv(x) <= lv(best)), ...G.rank(b, page).filter(x => lv(x) <= lv(best) + (lv(best) <= 1 ? 1 : 0) && !G.tpl(x.t.id).component)].map(x => [x.t.id, x])).values()].slice(0, 14);
+    steps.push({b0, opts: pool.map(x => ({id: x.t.id, view: G.viewOf(x.t), cost: (lv(x) - lv(best)) * 2 + (c.includes(x) ? 0 : 0.3) + (timed ? (x.t.layout === 'program' ? 0 : x.t.layout === 'timeline' ? 1 : 2) : 0) + (ppl ? (x.t.layout === 'people' ? -Math.min(2, (lv(x) - lv(best)) * 2) : 3) : 0) + (seed ? hash(bi + x.t.id) * 0.6 : (x === best ? 0 : 0.05))}))});
   }
+  /* соседи: тот же шаблон — дорого, тот же вид — заметно (кроме вопросов, формы, баннера) */
+  const pair = (a, z) => (a.id && a.id === z.id ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
+  let row = steps.length ? steps[0].opts.map(o => ({c: o.cost, from: -1})) : [];
+  const back = [row];
+  for (let k = 1; k < steps.length; k++) { const P = steps[k - 1].opts;
+    row = steps[k].opts.map(o => { let bestC = Infinity, from = 0; P.forEach((q, qi) => { const v = back[k - 1][qi].c + pair(q, o); if (v < bestC) { bestC = v; from = qi; } }); return {c: bestC + o.cost, from}; });
+    back.push(row); }
+  if (!steps.length) return;
+  let k = steps.length - 1, at = back[k].reduce((m, x, xi, A) => x.c < A[m].c ? xi : m, 0);
+  for (; k >= 0; k--) { const {b0, opts} = steps[k], nt = opts[at].id; if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; } at = back[k][at].from; }
 };
 /* шаблоны, которых не хватает: ТЗ дизайнерам (служебное «Не разобрано» не считается) */
 G.missing = page => page.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).filter(b => { const t = G.tpl(b.tpl); if (!t) return true; if (!G.isLive(t)) return true; return (G.score(b, t, page).tier || 0) >= 3; }).map(b => ({b, t: G.tpl(b.tpl), role: G.roleOf(G.scenario(page.scenario), b.role).name, need: G.blockSummary(b), best: G.rank(b, page)[0]}));

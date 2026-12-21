@@ -926,8 +926,11 @@ const gxPath = (el, Q) => { const p = A.page;
     const mv = e2 => { to = spot(e2.clientY); show(to); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); drop(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); }); };
 /* «Макет»: плитки-схемы подходящих шаблонов; выбрал — сразу на странице, текст подгоняется */
-const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 1).length ? ranked.filter(r => (r.tier || 0) <= 1) : ranked;
-  el.innerHTML = `<div class="gx-tiles">${ranked.slice(0, 12).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>${b.tplLock ? '<button class="gx-lnk" data-tpr>Вернуть</button>' : ''}`;
+const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
+  /* плитки по виду: карточки, список, шахматка… — сначала вид текущего шаблона */
+  const top = ranked.slice(0, 15), cur = G.viewOf(G.tpl(b.tpl)), order = [...new Set([cur, ...top.map(r => G.viewOf(r.t))])].filter(v => top.some(r => G.viewOf(r.t) === v));
+  el.innerHTML = order.map(v => `${order.length > 1 ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>`).join('')
+    + `${b.tplLock ? '<button class="gx-lnk" data-tpr>Вернуть</button>' : ''}`;
   el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
 /* «Текст»: тот же редактор строк с ИИ, только в главе; изменения — когда уходишь из поля */
