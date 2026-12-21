@@ -1040,7 +1040,7 @@ const gxFloats = () => { const F = $app.querySelector('#gxFl'); if (!F) return; 
 const gxDraw = () => { canvas(); gxCanvasBind(); gxPanel(); };
 /* холст: клик по разделу — его настройки; превью — без выбора, как у гостя */
 const gxCanvasBind = () => { const M = $app.querySelector('#eMain'); if (!M) return; document.body.classList.toggle('gx-pv', GX.pv);
-  M.querySelectorAll('.cb').forEach(x => { x.onmouseenter = null; x.ondblclick = null; x.classList.toggle('sel', !GX.pv && x.dataset.id === A.sel); x.classList.toggle('hl', !GX.pv && !A.sel && x.dataset.id === GX.hl);
+  M.querySelectorAll('.cb').forEach(x => { if (!GX.pv && !x.querySelector(':scope > .gx-pen')) x.insertAdjacentHTML('afterbegin', `<span class="gx-pen" aria-hidden="true">${gxIc.pen}</span>`); x.onmouseenter = null; x.ondblclick = null; x.classList.toggle('sel', !GX.pv && x.dataset.id === A.sel); x.classList.toggle('hl', !GX.pv && !A.sel && x.dataset.id === GX.hl);
     x.onclick = ev => { if (GX.pv || ev.target.closest('.tips')) return; ev.stopPropagation(); A.sel = x.dataset.id; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); }; });
   M.onclick = null; if (GX.pv) { const cv = M.querySelector('.cvp'); if (cv) { cv.style.width = '100%'; cv.style.zoom = 1; cv.style.setProperty('--z', 1); } } else fitCv(M); };
 const editor = () => {
