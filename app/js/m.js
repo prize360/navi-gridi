@@ -145,7 +145,10 @@ const report = p => {
 const guestChecks = p => { const I0 = p.intake; if (!I0 || !I0.D) return [];
   const hero = p.blocks.find(b => b.role === 'hero');
   return pkIssues(I0.D).filter(x => x[0] === 'err').map(([, text, tag]) => { const aid = /^a-/.test(tag) ? tag.slice(2) : null, b = aid && p.blocks.find(x => (x.aids || []).includes(aid));
-    return {level: 'error', text, label: text, block: b || hero, guest: 1, fix: b ? 'open' : 'main'}; }); };
+    /* после сборки замечание к ответу сверяется с разделом на странице: автор мог поправить сам раздел */
+    if (b && /кнопку баннера/.test(text) && btnsOf(b).every(x => x.href)) return null;
+    if (aid && !b) return null;
+    return {level: 'error', text, label: text, block: b || hero, guest: 1, fix: b ? 'open' : 'main'}; }).filter(Boolean); };
 /* чтение глазами гостя: кнопки проверяет код по словарю действий; модель читает страницу целиком, правит сама и пишет, что нужно от автора.
    Правки модели — только в блоках, которые автор не трогал руками; у остальных — предложение. Каждую правку можно вернуть */
 const GUEST_RULES = ['CLR-1', 'CLR-2', 'FAIR-1', 'FAIR-3', 'IA-2', 'PRIV-5'];
@@ -196,7 +199,7 @@ const RQ = {for_whom: 3, value: 3, program: 2, place_how: 1};
 const RMISS = {for_whom: 'Гость не поймёт, ему ли это', value: 'Гость не поймёт, зачем идти', program: 'Гость не знает, что будет', place_how: 'Гость не знает, как добраться'};
 const COVER = {for_whom: ['audience', 'about', 'why'], value: ['benefits', 'how', 'about', 'program'], program: ['program'], place_how: ['location']};
 const ready = (D, p) => { if (!D || !D.facts) return null; const f = D.facts, built = !!(p && p.intake && p.intake.built);
-  const blk = built ? guestChecks(p).map(c => ({text: c.text, block: c.block, fix: c.fix})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2], fix: 'main'}));
+  const blk = (built ? guestChecks(p).map(c => ({text: c.text, block: c.block, fix: c.fix})) : pkIssues(D).filter(x => x[0] === 'err').map(x => ({text: x[1], tag: x[2], fix: 'main'}))).filter(x => !(p && p.dismissed || []).includes(x.text));
   const has = k => D.answers.some(a => a.k === k && pkLines(a).length) || (built && p.blocks.some(b => (COVER[k] || []).includes(b.role)));
   const ks = Object.keys(RQ).filter(k => !(k === 'place_how' && (f.format === 'Онлайн' || /трансляц/i.test(f.action || ''))));
   const tot = ks.reduce((s0, k) => s0 + RQ[k], 0), got = ks.filter(has).reduce((s0, k) => s0 + RQ[k], 0);
@@ -845,7 +848,7 @@ const gxIssue = (x, local) => { const open = GX.ans === x.key;
     : x.fix === 'main' ? `<button class="gx-lnk" data-fgo="main">Указать в «Главном»</button>`
     : x.fix === 'open' && x.block ? `<button class="gx-lnk" data-open="${e(x.block.id)}">Открыть раздел</button>`
     : x.fix === 'answer' ? (open ? `${gxFld('gxA', x.k ? 'Что написать гостю' : 'Ответ гостю', '', 1)}<div class="gx-ab"><button class="gx-chip on" data-aok="${e(x.key)}">Добавить</button><button class="gx-lnk" data-ans="">Отмена</button></div>` : `<button class="gx-lnk" data-ans="${e(x.key)}">Ответить</button>`) : '';
-  return `<div class="gx-iss ${x.lv}"><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span>${x.lv === 'doubt' ? `<button class="gx-x" data-nv="${e(x.key)}" aria-label="Не важно" title="Не важно">✕</button>` : ''}${act}</div>`; };
+  return `<div class="gx-iss ${x.lv}"><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span><button class="gx-x" data-nv="${e(x.key)}" aria-label="Скрыть" title="Скрыть">✕</button>${act}</div>`; };
 /* ответ — как есть: в свой блок строкой или новым разделом на своём месте; под шаблон подгонит обычная подгонка */
 const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
   if (x.k && D) { const id = pkUid(), q = QOF[x.k] || KSEC[x.k], a = {id, k: x.k, q, lines: text.split('\n').map(s => s.trim()).filter(Boolean), from: 'user'}; D.answers.push(a);
@@ -855,8 +858,9 @@ const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
     p.blocks.splice(i, 0, nb); if (p.intake.built) p.intake.built[nb.id] = nb.text; repick(nb); save(); gxDraw(); fitToTpl(nb); return toast('Раздел добавлен на своё место'); }
   if (x.block) { const b = x.block; b.text = String(b.text || '').replace(/\s+$/, '') + '\n' + text; b.values = null; b.tplLock = false; repick(b); p.dismissed = [...(p.dismissed || []), x.text]; save(); gxDraw(); fitToTpl(b); return toast('Дописали в «' + roleName(b) + '»'); } };
 /* вопросы гостя страницы — сверху панели; обновляются сами, пока автор печатает в «Главном» */
-const gxQ = Q => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some(x => x.lv === 'stuck') ? ' st' : ''}">${Q.map(x => gxIssue(x)).join('')}</div>` : ''}</div>`;
-const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (el && !A.sel) el.outerHTML = gxQ(gxIssues(A.page)); };
+const gxQ = (Q, local) => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some(x => x.lv === 'stuck') ? ' st' : ''}">${Q.map(x => gxIssue(x, local)).join('')}</div>` : ''}</div>`;
+/* замечания пересчитываются после любой правки: в «Главном» — пока печатаешь, в разделе — когда текст применился */
+const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (!el) return; const Q = gxIssues(A.page), b = A.sel && A.page.blocks.find(x => x.id === A.sel); el.outerHTML = b ? gxQ(Q.filter(x => x.block === b), 1) : gxQ(Q); };
 const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), P = $app.querySelector('#gxP'); if (!P) return;
   const Q = gxIssues(p), st = Q.filter(x => x.lv === 'stuck').length;
   const chap = (k, n, st0, on, open) => `<section class="gx-c${on ? ' on' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${st0 || ''}${gxIc.cv}</button>${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
@@ -865,7 +869,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = G.imageSlots(b, p).length || iconSlots(b).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
-    acc.innerHTML = (QB.length ? `<div class="gx-qb${QB.some(x => x.lv === 'stuck') ? ' st' : ''}">${QB.map(x => gxIssue(x, 1)).join('')}</div>` : '')
+    acc.innerHTML = gxQ(QB, 1)
       + chap('text', 'Текст', '', GX.sg === 'text') + chap('tpl', 'Макет', t ? `<small>${e(tplLabel(t).name)}</small>` : '', GX.sg === 'tpl')
       + chap('color', 'Цвет', own ? '<small>своё</small>' : '', GX.sg === 'color') + (slots ? chap('img', 'Картинки', '', GX.sg === 'img') : '') + chap('anim', 'Анимации', ownA ? '<small>своё</small>' : '', GX.sg === 'anim');
     const acts = [['up', 'Выше', gxIc.up], ['down', 'Ниже', gxIc.down], ['dup', 'Дублировать', gxIc.dup], ...(blockOrig(b) ? [['back', 'Вернуть', gxIc.reset]] : []), ['del', 'Удалить', gxIc.del]];
@@ -1425,7 +1429,7 @@ const textSheet = (b, host) => { const src = lines(b.text), keep = src.filter(l 
       const t = back ? orig : out(); if (t !== b.text && !t.trim()) return delBlock(b); commit(); canvas(); select(b.id); }});
   ed = s.$('.rte'); { const tb = s.$('#tBack'); if (tb) tb.onclick = () => { back = true; if (host) { if (commit()) { canvas(); gxCanvasBind(); gxPanel(); } } else s.close(); toast('Текст блока — как собрала Гриди'); }; }
   /* в панели: текст применяется, когда уходишь из поля */
-  if (host) ed.addEventListener('focusout', ev => { if (ev.relatedTarget && (ed.contains(ev.relatedTarget) || ev.relatedTarget.closest('#tPop'))) return; setTimeout(() => { if (document.activeElement && ed.contains(document.activeElement)) return; if (commit()) { canvas(); gxCanvasBind(); } }, 0); });
+  if (host) ed.addEventListener('focusout', ev => { if (ev.relatedTarget && (ed.contains(ev.relatedTarget) || ev.relatedTarget.closest('#tPop'))) return; setTimeout(() => { if (document.activeElement && ed.contains(document.activeElement)) return; if (commit()) { canvas(); gxQRefresh(); } }, 0); });
   const cur = () => { const n = getSelection().anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); const d = el && el.closest && el.closest('.rte > div'); return d && ed.contains(d) ? d : null; };
   /* строки — только прямые div: голый текст и вложенные блоки после вставки или Enter выравниваем */
   const norm = () => { [...ed.childNodes].forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) { const d = document.createElement('div'); d.dataset.k = 'p'; n.replaceWith(d); d.appendChild(n); } else if (n.nodeType === 1 && n.tagName !== 'DIV') { const d = document.createElement('div'); d.dataset.k = 'p'; d.textContent = n.textContent; n.replaceWith(d); } });
@@ -1462,7 +1466,7 @@ ${src.map(d => d.textContent.trim()).join('\n')}`;
       if (!ed.isConnected) return toast('Раздел закрыли — текст не изменён');
       const k0 = src[0].dataset.k, kinds = src.map(d => d.dataset.k), at = src[0];
       out.forEach((t, i) => { const d = document.createElement('div'); d.dataset.k = out.length === src.length ? kinds[i] : (i === 0 ? k0 : k0 === 'h2' ? 'p' : k0); d.textContent = t; at.before(d); });
-      src.forEach(d => d.remove()); pop.hidden = true; if (host && commit()) { canvas(); gxCanvasBind(); } toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
+      src.forEach(d => d.remove()); pop.hidden = true; if (host && commit()) { canvas(); gxQRefresh(); } toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
     catch (err) { done0(); if (err.message !== 'cancel') toast(err.message); } };
   [...s.$$('[data-ai]'), ...pop.querySelectorAll('[data-ai]')].forEach(x => x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2]; aiRun(how, x.closest('#tPop') ? selLines() : null); });
   if (s.$('#tAsk')) s.$('#tAsk').onsubmit = ev => { ev.preventDefault(); const q = s.$('#tQ').value.trim(); if (!q) return; aiRun(q, null); s.$('#tQ').value = ''; };
