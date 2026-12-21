@@ -703,7 +703,7 @@ const pkCtaTpl = (p, f) => { const c = p.blocks.find(b => b.role === 'cta'); if 
   if (needForm || !/форма|^tf-/i.test(`${t.id} ${t.name}`)) return;
   const R0 = G.rank(c, p).filter(x => G.typeOf(x.t) === 'Регистрация'); if (R0.length) c.tpl = R0[0].t.id; };
 /* блок действия внизу: заголовок, дата и полный адрес, условия участия (ответ про цену) и кнопка */
-const pkCta = (f, act, ct, href, price) => { const ln = [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : f.place].filter(Boolean).join(' · ');
+const pkCta = (f, act, ct, href, price) => { if (!price && f.price !== '' && f.price != null && +f.price > 0) price = 'Участие — ' + pkPriceText(f.price); const ln = [f.when, f.time, f.format === 'Онлайн' ? 'Онлайн' : f.place].filter(Boolean).join(' · ');
   const h = ct && ct.toLowerCase() !== act.toLowerCase() ? ct : /трансляц/i.test(act) ? (pkPast(f.when) ? 'Запись трансляции' : 'Смотрите трансляцию') : /заявк/i.test(act) ? 'Оставьте заявку' : 'Ждём вас';
   return [`[h2] ${h}`, ...(ln ? [ln] : []), ...(price ? [price] : []), `[кнопка] ${act}${href && href !== '#cta' ? ' | ' + href : ''}`].join('\n'); };
 /* «Главное» поменяли в настройках: первый экран и регистрация пересобираются кодом */
