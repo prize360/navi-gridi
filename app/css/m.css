@@ -1552,3 +1552,19 @@ body.gx #eMain .cv.cvp{border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.08)!
 .pk-p .gx-ft{padding:12px 20px 20px}
 .gx-cb .stp{gap:3px}
 body.gx:not(.gx-pv) #eMain .anc{display:none}
+/* картинки в панели: мелкая плитка — 5 в ряд, иконки — 7 в ряд */
+.gx-cb .slt{margin:14px 0 6px;font-size:13px;line-height:18px;display:flex;gap:6px;min-width:0;color:var(--gx-t1)}
+.gx-cb > div > .slt:first-child{margin-top:0}
+.gx-cb .slt b{font-weight:600;flex:none} .gx-cb .slt span{color:var(--gx-t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gx-cb .igr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.gx-cb .igr>*{aspect-ratio:1;border-radius:8px;background:var(--gx-f1);border:0;padding:0;overflow:hidden;cursor:pointer;display:grid;place-items:center;color:var(--gx-t2);box-shadow:none;max-height:64px}
+.gx-cb .igr img{width:100%;height:100%;object-fit:cover;display:block}
+.gx-cb .igr>*:hover{box-shadow:inset 0 0 0 2px var(--gx-f2)}
+.gx-cb .igr>.on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gx-t1)}
+.gx-cb .igr .up{background:none;box-shadow:inset 0 0 0 1.5px var(--gx-ln);font-size:11px;gap:0} .gx-cb .igr .up svg{width:16px;height:16px}
+.gx-cb .igr .up span,.gx-cb .igr .up small{display:none}
+.gx-cb .icr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.gx-cb .icr button{aspect-ratio:1;border-radius:8px;background:var(--gx-f1);border:0;display:grid;place-items:center;cursor:pointer;color:var(--gx-t1);padding:0}
+.gx-cb .icr button svg{width:18px;height:18px} .gx-cb .icr button:hover{box-shadow:inset 0 0 0 2px var(--gx-f2)}
+.gx-cb .icr button.on{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gx-t1)}
+.gx-cb .icr .more{font-size:11px;color:var(--gx-t2)}
