@@ -818,6 +818,7 @@ const resetSheet = () => { const s = sheet(`<div class="sh-h"><div><h2>Сбро�
    Панель везде одна: шапка (назад · что открыто · ✕), главы, внизу действия. ✕ — посмотреть как гость */
 const GX = {grp: 'path', sg: 'text', ans: '', add: false, dev: false, share: '', pv: false, hl: null};
 const gxIc = {
+  side: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
@@ -867,13 +868,29 @@ const gxIssue = (x, local) => { const open = GX.ans === x.key;
   const ck = tip && !open;
   return `<div class="gx-iss ${x.lv}${ck ? ' ck' : ''}"${ck ? ` data-iss="${e(x.key)}" role="button" tabindex="0" title="${e(tip)}"` : ''}><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span><button class="gx-x" data-nv="${e(x.key)}" aria-label="Скрыть" title="Скрыть">✕</button>${act}</div>`; };
 /* ответ — как есть: в свой блок строкой или новым разделом на своём месте; под шаблон подгонит обычная подгонка */
+/* ответ на замечание: сразу встаёт как есть, затем модель переписывает этот раздел целиком с учётом ответа — для гостя,
+   с сохранением фактов и разметки строк; без модели остаётся как вставили. Всю страницу не пересобираем: ручные правки целы */
+const gxWeave = async (b, q, ans) => { const st = G.llmSettings(); if (!(st.mode === 'api' && st.key)) return;
+  const before = b.text, cb = () => $app.querySelector(`.cb[data-id="${b.id}"]`); { const el = cb(); if (el) el.classList.add('gx-busy'); }
+  const prompt = `Ты редактор страницы мероприятия. Гость спрашивал: «${q}». Автор ответил: «${ans}».
+Встрой ответ автора в текст раздела так, чтобы он читался естественно для гостя: не копируй ответ дословно, если он написан для себя, черновиком или обрывками; убери повторы с тем, что уже есть в разделе.
+Правила: сохрани все числа, даты, время, цены, ссылки, имена и названия; не добавляй фактов, которых нет ни в разделе, ни в ответе; пиши просто, без восклицаний и канцелярита.
+Разметку строк сохрани: метки в начале строки ([h2], [кнопка], [картинка] и подобные) и «- » у пунктов списка. Кнопку вида «[кнопка] Текст | ссылка» не меняй.
+Верни только JSON: {"lines": ["строка", "..."]}
+
+ТЕКСТ РАЗДЕЛА:
+${b.text}`;
+  try { const j = await G.ask('Ответ в раздел', prompt, {noManual: true}); const L = (Array.isArray(j && j.lines) ? j.lines : []).map(x => String(x || '').trim()).filter(Boolean);
+    if (L.length && b.text === before) { b.text = L.join('\n'); b.values = null; if (!b.tplLock) repick(b); save(); redrawBlock(b); if (A.sel === b.id) gxPanel(); else gxQRefresh(); fitToTpl(b); toast('Ответ встроен в «' + roleName(b) + '»'); } }
+  catch (err) { if (err.message !== 'cancel') toast('Ответ вставлен как есть: ' + err.message); }
+  { const el = cb(); if (el) el.classList.remove('gx-busy'); } };
 const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
   if (x.k && D) { const id = pkUid(), q = QOF[x.k] || KSEC[x.k], a = {id, k: x.k, q, lines: text.split('\n').map(s => s.trim()).filter(Boolean), from: 'user'}; D.answers.push(a);
     const role = KROLE[x.k] || 'about', nb = G.newBlock(role, `[h2] ${KSEC[x.k] || q}\n${text}`); nb.aids = [id];
     const order = (sc().roles || []).map(r => r.id), at = order.indexOf(role); let i = at < 0 ? -1 : p.blocks.findIndex(b => order.indexOf(b.role) > at);
     const cta = p.blocks.findIndex(b => G.isCta(b)); if (i < 0 || (cta >= 0 && i > cta)) i = cta >= 0 ? cta : p.blocks.length;
-    p.blocks.splice(i, 0, nb); if (p.intake.built) p.intake.built[nb.id] = nb.text; repick(nb); save(); gxDraw(); fitToTpl(nb); return toast('Раздел добавлен на своё место'); }
-  if (x.block) { const b = x.block; b.text = String(b.text || '').replace(/\s+$/, '') + '\n' + text; b.values = null; b.tplLock = false; repick(b); p.dismissed = [...(p.dismissed || []), x.text]; save(); gxDraw(); fitToTpl(b); return toast('Дописали в «' + roleName(b) + '»'); } };
+    p.blocks.splice(i, 0, nb); if (p.intake.built) p.intake.built[nb.id] = nb.text; repick(nb); save(); gxDraw(); gxWeave(nb, x.text, text); return toast('Раздел добавлен на своё место'); }
+  if (x.block) { const b = x.block; b.text = String(b.text || '').replace(/\s+$/, '') + '\n' + text; b.values = null; b.tplLock = false; repick(b); p.dismissed = [...(p.dismissed || []), x.text]; save(); gxDraw(); gxWeave(b, x.text, text); return toast('Дописали в «' + roleName(b) + '»'); } };
 /* вопросы гостя страницы — сверху панели; обновляются сами, пока автор печатает в «Главном» */
 const gxQ = (Q, local) => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some(x => x.lv === 'stuck') ? ' st' : ''}">${Q.map(x => gxIssue(x, local)).join('')}</div>` : ''}</div>`;
 /* замечания пересчитываются после любой правки: в «Главном» — пока печатаешь, в разделе — когда текст применился */
@@ -891,7 +908,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   /* «Сбросить» — одна иконка в шапке открытой главы, на всю главу; внутри глав своих «Вернуть» нет */
   const chap = (k, n, st0, on, sm, rs) => `<section class="gx-c${on ? ' on' : ''}${on && rs ? ' hx' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${on ? '' : gxSm(sm)}${st0 || ''}${gxIc.cv}</button>${on && rs ? gxHx('hx', k, 'Сбросить', gxIc.reset) : ''}${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
   P.querySelector('#gxT').textContent = b ? roleName(b) : p.name;
-  const hb = P.querySelector('#gxHb'); hb.hidden = !b;
+  const hb = P.querySelector('#gxHb'); hb.hidden = !b; P.querySelector('#gxHm').hidden = !!b;
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = gxSlots(b, p).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
@@ -1008,10 +1025,11 @@ const gxCanvasBind = () => { const M = $app.querySelector('#eMain'); if (!M) ret
 const editor = () => {
   if (cat) { const h = cat; cat = null; h.close(true); } document.body.classList.remove('picking'); document.body.classList.add('gx');
   const p = A.page; if (A.sel && !p.blocks.some(b => b.id === A.sel)) A.sel = null;
-  $app.innerHTML = `<aside class="gx-p" id="gxP" aria-label="Редактор"><div class="gx-top"><button class="gx-ib" id="gxHb" aria-label="Назад" title="Назад" hidden>${gxIc.back}</button><h1 id="gxT"></h1><button class="gx-ib" id="gxX" aria-label="Закрыть панель" title="Закрыть панель — посмотреть как гость">${gxIc.x}</button></div><div class="gx-acc" id="gxAcc"></div><div class="gx-ft" id="gxF"></div></aside>
+  $app.innerHTML = `<aside class="gx-p" id="gxP" aria-label="Редактор"><div class="gx-top"><button class="gx-ib" id="gxHm" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><button class="gx-ib" id="gxHb" aria-label="Назад к странице" title="Назад к странице" hidden>${gxIc.back}</button><h1 id="gxT"></h1><button class="gx-ib" id="gxX" aria-label="Скрыть панель" title="Скрыть панель — посмотреть как гость">${gxIc.side}</button></div><div class="gx-acc" id="gxAcc"></div><div class="gx-ft" id="gxF"></div></aside>
     <div class="gx-w"><main id="eMain"></main><div class="gx-fl" id="gxFl"></div></div><div class="bbar" id="eGear" hidden></div>`;
   A.mode = 'page'; canvas(); gxCanvasBind(); gxPanel();
   const P = $app.querySelector('#gxP');
+  P.querySelector('#gxHm').onclick = () => { save(); GX.pv = false; document.body.classList.remove('gx', 'gx-pv'); go('home'); };
   P.querySelector('#gxHb').onclick = () => { A.sel = null; GX.ans = ''; gxCanvasBind(); gxPanel(); };
   /* закрыть панель — превью заново: сверху, анимации с начала */
   P.querySelector('#gxX').onclick = () => { A.sel = null; GX.pv = true; GX.share = ''; GX.dev = false; save(); A.seen = Object.assign(new Set(), {page: A.page.id}); const M = $app.querySelector('#eMain'); if (M) M.scrollTop = 0; canvas(); gxFloats(); if (M) M.scrollTop = 0; };
