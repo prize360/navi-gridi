@@ -1786,3 +1786,16 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:600px){ .gh-logo{font-size:32px} .gh-logo img{width:48px;height:48px} .gh-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .gh-hd .gx-menu{left:0;right:auto}
+/* настройки рядом с логотипом: круглая, в рост знака, жирная линия — в одном весе со словом «Гриди» */
+.gh-hd{align-items:center;gap:20px}
+.gh-hd #hMenu{width:56px;height:56px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.08);transition:transform .2s cubic-bezier(.16,1,.3,1),box-shadow .2s}
+.gh-hd #hMenu .gi{width:26px;height:26px;stroke-width:2.2}
+.gh-hd #hMenu:hover{transform:rotate(30deg);box-shadow:0 2px 4px rgba(0,0,0,.08),0 10px 24px rgba(0,0,0,.12)}
+.gh-hd #hMenu[aria-expanded=true]{transform:rotate(60deg);box-shadow:0 0 0 2px var(--gx-t1)}
+.gh-hd .gx-menu{top:68px}
+/* «Создать страницу» — на всю ширину, строкой */
+.gh-new{grid-column:1/-1;min-height:120px!important;flex-direction:row!important;justify-content:flex-start!important;gap:20px!important;padding:24px 28px!important;text-align:left!important}
+.gh-new .gh-pl{margin:0!important;flex:none}
+.gh-new b{font-size:20px} .gh-new small{max-width:none;font-size:15px}
+.gh-new>span:not(.gh-pl){display:flex;flex-direction:column;gap:4px}
+@media (max-width:600px){ .gh-hd #hMenu{width:44px;height:44px} .gh-hd #hMenu .gi{width:22px;height:22px} .gh-new{min-height:88px!important;padding:16px 20px!important;gap:14px!important} .gh-new .gh-pl{width:44px;height:44px} .gh-new b{font-size:17px} }
