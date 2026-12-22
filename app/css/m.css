@@ -1480,7 +1480,9 @@ body.gx-pv #eMain .cb{cursor:auto}
 @keyframes pwsh{from{background-position:200% 0}to{background-position:-200% 0}}
 @media (max-width:600px){ .pk-w{display:none} }
 body.gx #app{position:fixed;inset:0;height:var(--vh,100dvh);display:flex!important;flex-direction:row!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden}
-body.gx-pv #eMain>.cvw{padding-top:80px!important}
+/* превью — на весь экран, без отступа под кнопки: они лежат поверх; раскладка сама по ширине окна (монитор, планшет, телефон) */
+body.gx-pv #eMain>.cvw{padding:0!important}
+body.gx-pv #eMain{padding:0!important}
 
 /* ===== ближе к демо ===== */
 .gx-ok{background:rgba(33,160,56,.12);color:var(--gx-pos)} .gx-ok svg{width:13px;height:13px;stroke-width:2.6}
@@ -1729,3 +1731,4 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .pk-asks .gx-chip.sm{background:var(--gx-f1)!important;box-shadow:none!important}
 /* пересборка: справа — уже собранная страница */
 .pk-pvw{flex:1;min-width:0;overflow:auto;height:100%;padding:80px 32px;box-sizing:border-box}
+body.gx.gx-pv #eMain>.cvw{padding:0!important}

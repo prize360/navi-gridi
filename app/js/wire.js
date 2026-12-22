@@ -162,10 +162,15 @@ G.WIRE_CSS = `
 .wf-navihero{display:flex;flex-direction:column;gap:14px;padding:12px 0}
 .wf-formbox{display:grid;grid-template-columns:1fr 1fr;gap:32px;background:var(--wf-fill);border-radius:var(--border-radius-l);padding:28px}.wf-formbox>div{display:flex;flex-direction:column;gap:12px}
 .wf-form{display:flex;flex-direction:column;gap:10px}.wf-input{display:block;background:var(--surface-solid-card);border-radius:var(--border-radius-s);padding:11px 14px;color:var(--wf-mute);font-size:14px}
-@container (max-width:400px){
+@container (max-width:900px){
+ .wf{padding:40px 32px}.wf-h1{font-size:34px}.wf-h2{font-size:26px}
+ .wf-grid:not([style*="--cols:1"]){grid-template-columns:repeat(2,minmax(0,1fr))}.wf-carousel{grid-auto-columns:45%}
+ .wf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:600px){
  .wf{padding:28px 16px}.wf-h1{font-size:28px}.wf-h2{font-size:22px}
  .wf-split,.wf-twocol,.wf-formbox{grid-template-columns:1fr}.wf-rev .wf-col-m{order:0}
- .wf-grid{grid-template-columns:1fr}.wf-gal,.wf-stats,.wf-logos{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wf-grid,.wf-grid:not([style*="--cols:1"]){grid-template-columns:1fr}.wf-gal,.wf-stats,.wf-logos{grid-template-columns:repeat(2,minmax(0,1fr))}
  .wf-mosaic{grid-template-columns:1fr 1fr}.wf-carousel{grid-auto-columns:75%}
  .wf-rows .wf-item-body{grid-template-columns:1fr}.wf-rows .wf-item-body>:nth-child(n+3){grid-column:1}
 }`;
