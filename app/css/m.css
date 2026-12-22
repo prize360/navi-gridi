@@ -1687,3 +1687,5 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .gx-cb .rte,.gx-cb .rte:focus,.gx-cb .rte:focus-visible{border:0!important;box-shadow:none!important;outline:none!important}
 .gx-f.clr textarea{resize:none}
 .gx-f.clr:focus-within{box-shadow:none!important}
+.gx-cb .tai .chip .gx-ai{width:16px;height:16px;flex:none}
+.gx-f.clr textarea::placeholder{color:var(--gx-t3)}

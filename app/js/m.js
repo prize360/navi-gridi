@@ -238,7 +238,7 @@ const bn = (b, i) => { const n = blockNote(b, A.page); return `<b class="bn"><sp
 const repick = b => { if (b.tplLock) return; const r = G.rank(b, A.page)[0]; b.tpl = r ? r.t.id : null; };
 let saveT = null;
 /* история правок страницы: снимок на каждое сохранение, серия быстрых правок — один шаг */
-const save = () => { const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
+const save = () => { setTimeout(() => typeof gxHxRefresh === 'function' && gxHxRefresh(), 0); const ch = A.page && A.page.intake ? G.autoImages(A.page) : []; if (ch.length) setTimeout(() => ch.forEach(b => redrawBlock(b)), 0); clearTimeout(saveT); saveT = setTimeout(() => A.page && A.page.blocks.length && G.store.put(A.page), 300); };
 
 /* ---------- оболочка: тосты, шторки, ожидание модели ---------- */
 const toast = text => { if (A.bench) return; /* замер идёт — подсказки сборки не нужны */
@@ -474,7 +474,8 @@ const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowe
 const K3 = {value: 'Зачем идти гостю', program: 'Что будет в программе', speakers: 'Кто выступает', place_how: 'Как гостю добраться и пройти', for_whom: 'Кому подойдёт', price_includes: 'Сколько стоит участие', faq: 'Что ещё спросит гость', partners: 'Кто партнёры', proof: 'Что говорят участники', next: 'Что дальше'};
 /* набросок до сборки: первый экран и целевое действие — то, что уже известно; середина — пара строк-заглушек. Без цвета и картинок */
 const pkWire = (f, D, run) => { const L = (w, k = '') => `<i class="${k}" style="width:${Math.round(w)}%"></i>`, len = x => String(x || '').length;
-  const mid = ((D && D.answers) || []).filter(a => pkLines(a).length);
+  /* середина — одна заглушка: ответы набросок не меняют, только «Главное» */
+  const mid = [];
   const hero = (f.what ? L(Math.min(78, 30 + len(f.what) * 1.1), 'h') + (len(f.what) > 34 ? L(Math.min(60, (len(f.what) - 34) * 1.6 + 20), 'h') : '') : L(55, 'h e'))
     + ['when', 'time', 'place'].filter(k => f[k]).map((k, i) => L([34, 22, 46][i])).join('') + (f.action ? '<b class="pw-pill"></b>' : '<b class="pw-pill e"></b>');
   const groups = mid.length ? mid.map(a => { const n = Math.min(6, pkLines(a).length); return `<div class="pw-g">${L(28, 'm')}${Array.from({length: n}, (_, i) => L([88, 72, 80, 64, 76, 58][i])).join('')}</div>`; }).join('')
@@ -493,8 +494,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     + (f.format === 'Онлайн' ? '' : FL('place', 'Где'))
     + gxSel('act', 'Что сделать гостю', ACT3.map(x => [x, x]), f.action, {id: 'f-action', bad: S.tried && P.some(x => x[2] === 'f-action')})
     + FL('link', linkLabel(f.action));
-  const ans = (a, i) => (a.k === 'own' ? `<label class="gx-f"><span>Вопрос</span><input class="pk-q" data-q="${i}" value="${e(a.q)}" placeholder=" "></label>` : '')
-    + `<label class="gx-f ta nl clr"><textarea data-l="${i}" placeholder=" " rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
+  const ans = (a, i) => `<label class="gx-f ta nl clr"><textarea data-l="${i}" placeholder="Напишите ответ гостю" rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
     + `<div class="gx-tc"><button class="gx-chip sm" data-ai="${i}">${gxIc.ai}${pkLines(a).length ? 'Дописать' : 'Предложить ответ'}</button></div>`
     ;
   const left = D.left.filter(x => !x.done);
@@ -503,10 +503,10 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
       ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i), gxHx('del', i, 'Убрать вопрос', gxIc.del))).join('')}
       ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss ck" data-lin="${i}" role="button" tabindex="0" title="Вернуть вопросом"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать" title="Убрать">✕</button></div>`).join('')) : ''}
-      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkOwn">+ Свой вопрос</button><button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button></div>
+      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button></div>
       <p class="hint err" id="pkErr"></p></div>
     <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button></div></aside>
-    <div class="gx-w pk-w"><main id="pkWire"><p class="pw-cap">Набросок страницы — чем больше ответов, тем он подробнее</p><div id="pkWb">${pkWire(f, D)}</div></main></div>`;
+    <div class="gx-w pk-w"><main id="pkWire"><div id="pkWb">${pkWire(f, D)}</div></main></div>`;
   document.body.classList.add('gx'); document.body.classList.remove('gx-pv');
   $app.querySelectorAll('[data-pch]').forEach(b => b.onclick = () => { S.open = open === b.dataset.pch ? '-' : b.dataset.pch; chat(); });
   { const sm = $app.querySelector('#pkSample'); if (sm) sm.onclick = () => { Object.assign(f, {what: 'Бизнес-завтрак «Экспорт без страха»', when: '12 февраля', time: '9:00–11:00', format: 'Офлайн', place: 'Москва, Тверская, 1', action: 'Зарегистрироваться'}); pkSave(); chat(); }; }
@@ -524,7 +524,6 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelectorAll('[data-l]').forEach(x => x.oninput = () => { const a = D.answers[+x.dataset.l]; a.lines = x.value.split('\n'); if (a.from === 'draft') a.from = 'user'; pkSave(); });
   $app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { D.answers.splice(+b.dataset.del, 1); redraw(); });
   $app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { const q = asks[+b.dataset.ask], a = {k: q.k, q: q.q, lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); focusA(a.id); });
-  $app.querySelector('#pkOwn').onclick = () => { const a = {k: 'own', q: '', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); setTimeout(() => { const c = $app.querySelector('.pk-q'); if (c) c.focus(); }, 30); };
   $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push(x.a ? {...x.a, from: 'user', id: pkUid()} : {k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
   $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = ev => { ev.stopPropagation(); D.left[+b.dataset.lout].done = true; redraw(); });
   $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById(b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
@@ -879,6 +878,14 @@ const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
 const gxQ = (Q, local) => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some(x => x.lv === 'stuck') ? ' st' : ''}">${Q.map(x => gxIssue(x, local)).join('')}</div>` : ''}</div>`;
 /* замечания пересчитываются после любой правки: в «Главном» — пока печатаешь, в разделе — когда текст применился */
 const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (!el) return; const Q = gxIssues(A.page), b = A.sel && A.page.blocks.find(x => x.id === A.sel); el.outerHTML = b ? gxQ(Q.filter(x => x.block === b), 1) : gxQ(Q); };
+/* есть ли что сбрасывать в главе — для иконки в шапке; картинки не сбрасываются */
+const gxRsOf = (k, b, p) => b ? (k === 'text' ? !!(blockOrig(b) && blockOrig(b) !== b.text) : k === 'tpl' ? !!b.tplLock : k === 'color' ? !!(b.look && b.look.bg) : k === 'anim' ? !!(b.look && animOf(b.look.anim)) : false)
+  : k === 'look' ? (pl => !!(pl.bg || (pl.rhythm && pl.rhythm !== 'none') || animOf(pl.anim) || p.blocks.some(x => x.look && (x.look.bg || animOf(x.look.anim)))))(p.look || {}) : false;
+/* правка в главе — иконка сброса появляется или пропадает сразу, без перерисовки главы */
+const gxHxRefresh = () => { const acc = $app.querySelector('#gxAcc'), p = A.page; if (!acc || !p) return; const c = acc.querySelector('.gx-c.on[data-c]'); if (!c) return;
+  const k = c.dataset.c, b = A.sel && p.blocks.find(x => x.id === A.sel), on = gxRsOf(k, b, p), btn = c.querySelector(':scope > .gx-hx');
+  if (on && !btn) { c.querySelector(':scope > .gx-ch').insertAdjacentHTML('afterend', gxHx('hx', k, 'Сбросить', gxIc.reset)); c.classList.add('hx'); }
+  if (!on && btn) { btn.remove(); c.classList.remove('hx'); } };
 const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), P = $app.querySelector('#gxP'); if (!P) return;
   const Q = gxIssues(p), st = Q.filter(x => x.lv === 'stuck').length;
   /* «Сбросить» — одна иконка в шапке открытой главы, на всю главу; внутри глав своих «Вернуть» нет */
@@ -889,9 +896,9 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = G.imageSlots(b, p).length || iconSlots(b).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
     acc.innerHTML = gxQ(QB, 1)
-      + chap('text', 'Текст', '', GX.sg === 'text', '', !!(blockOrig(b) && blockOrig(b) !== b.text)) + chap('tpl', 'Макет', '', GX.sg === 'tpl', t ? tplLabel(t).name : '', !!b.tplLock)
-      + chap('color', 'Цвет', '', GX.sg === 'color', own ? PAL_LBL[b.look.bg.hue] || 'Свой' : 'Как у страницы', own) + (slots ? chap('img', 'Картинки', '', GX.sg === 'img', G.num(slots, 'место', 'места', 'мест'), !!(b.images && Object.keys(b.images).length)) : '')
-      + chap('anim', 'Анимации', '', GX.sg === 'anim', ownA ? ((AG[0][2].find(x => x[0] === animOf(b.look.anim).type) || [, 'Своя'])[1]) : 'Как у страницы', ownA);
+      + chap('text', 'Текст', '', GX.sg === 'text', '', gxRsOf('text', b, p)) + chap('tpl', 'Макет', '', GX.sg === 'tpl', t ? tplLabel(t).name : '', gxRsOf('tpl', b, p))
+      + chap('color', 'Цвет', '', GX.sg === 'color', own ? PAL_LBL[b.look.bg.hue] || 'Свой' : 'Как у страницы', gxRsOf('color', b, p)) + (slots ? chap('img', 'Картинки', '', GX.sg === 'img', G.num(slots, 'место', 'места', 'мест')) : '')
+      + chap('anim', 'Анимации', '', GX.sg === 'anim', ownA ? ((AG[0][2].find(x => x[0] === animOf(b.look.anim).type) || [, 'Своя'])[1]) : 'Как у страницы', gxRsOf('anim', b, p));
     const acts = [['up', 'Выше', gxIc.up], ['down', 'Ниже', gxIc.down], ['dup', 'Дублировать', gxIc.dup], ...(blockOrig(b) ? [['back', 'Вернуть', gxIc.reset]] : []), ['del', 'Удалить', gxIc.del]];
     ft.innerHTML = `<div class="gx-acts" style="--n:${acts.length}">${acts.map(([k, n, d]) => `<button data-ba="${k}" title="${n}">${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
     const B = k => acc.querySelector('#gxB-' + k);
@@ -904,9 +911,8 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     const pl = p.look || {}, nImg = p.blocks.reduce((n, x) => n + G.imageSlots(x, p).length + iconSlots(x).length, 0);
     acc.innerHTML = gxQ(Q) + chap('main', 'Главное', '', GX.grp === 'main', D ? [D.facts.when, D.facts.action].filter(Boolean).join(' · ') : '')
       + chap('path', 'Структура', '', GX.grp === 'path', G.num(p.blocks.length, 'раздел', 'раздела', 'разделов'))
-      + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '),
-        !!(pl.bg || (pl.rhythm && pl.rhythm !== 'none') || animOf(pl.anim) || p.blocks.some(x => x.look && (x.look.bg || animOf(x.look.anim)))))
-      + chap('img', 'Картинки', '', GX.grp === 'img', nImg ? G.num(nImg, 'место', 'места', 'мест') : 'Нет', p.blocks.some(x => x.images && Object.keys(x.images).length));
+      + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '), gxRsOf('look', null, p))
+      + chap('img', 'Картинки', '', GX.grp === 'img', nImg ? G.num(nImg, 'место', 'места', 'мест') : 'Нет');
     const pa = [['add', 'Добавить раздел', gxIc.plus], ['chk', 'Проверить', gxAiP()], ...(D ? [['re', 'Пересобрать', gxIc.ans]] : [])];
     ft.innerHTML = `<div class="gx-acts" style="--n:${pa.length}">${pa.map(([k, n, d]) => `<button data-pa="${k}" >${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
     const B = k => acc.querySelector('#gxB-' + k);
@@ -984,10 +990,9 @@ const editor = () => {
     if (d.hx) { const k = d.hx;
       if (b) { if (k === 'text') { const o = blockOrig(b); if (o) b.text = o; b.values = null; b.tplLock = false; repick(b); }
         if (k === 'tpl') { b.tplLock = false; b.values = null; repick(b); }
-        if (k === 'color' && b.look) b.look.bg = null; if (k === 'anim' && b.look) b.look.anim = null; if (k === 'img') delete b.images;
+        if (k === 'color' && b.look) b.look.bg = null; if (k === 'anim' && b.look) b.look.anim = null;
         save(); gxDraw(); if (k === 'anim') replayAnim(b); return toast('Сброшено — как собрала Гриди'); }
       if (k === 'look') { p.blocks.forEach(x => { if (x.look) { x.look.bg = null; x.look.anim = null; } }); p.look = {}; }
-      if (k === 'img') p.blocks.forEach(x => { delete x.images; });
       save(); gxDraw(); return toast('Сброшено — как собрала Гриди'); }
     if (d.iss) { if (ev.target.closest('.gx-f,.gx-ab')) return; const q = gxIssues(p).find(y => y.key === d.iss); if (!q) return;
       if (q.fix === 'offer' && q.offer) { if (!readFix(p, q.offer)) return toast('Блок уже изменился — поправьте его сами'); const R0 = pkRead(p); R0.need = R0.need.filter(y => y.offer !== q.offer); R0.fixed.push({...q.offer}); p.intake.read = R0; save(); gxDraw(); return; }
@@ -1456,10 +1461,10 @@ const textSheet = (b, host) => { const src = lines(b.text), keep = src.filter(l 
   const out = () => tidy([...[...ed.children].map(d => md(d.dataset.k || 'p', d.textContent.replace(/\s+/g, ' ').trim())), ...keep]);
   const orig = blockOrig(b); let back = false;
   const html = `<div class="sh-h"><div><h2>Текст</h2></div>${orig && orig !== b.text ? '<button class="pill sm" id="tBack">Вернуть</button>' : ''}<button class="pill sm pri" data-close>Готово</button></div>
-    <div class="sh-b"><div class="tai" role="toolbar" aria-label="ИИ">${I.ai}${TAI.map(([k, n]) => `<button class="chip sm" data-ai="${k}">${n}</button>`).join('')}</div>
+    <div class="sh-b"><div class="tai" role="toolbar" aria-label="ИИ">${TAI.map(([k, n]) => `<button class="chip sm" data-ai="${k}">${gxIc.ai}<span>${n}</span></button>`).join('')}</div>
       <div class="rte" contenteditable="true" spellcheck="true">${(L0.length ? L0 : [{k: 'p', t: ''}]).map(l => ln(l.k, l.t)).join('')}</div>
       <p class="hint">Выделите текст — появится меню: вид строки и ИИ для выделенного. Кнопка — «Текст | ссылка».</p></div>
-    <div class="rte-pop" id="tPop" role="toolbar" aria-label="Выделенный текст" hidden>${RTK.map(([k, n]) => `<button data-rk="${k}">${n}</button>`).join('')}<i></i>${TAI.map(([k, n]) => `<button data-ai="${k}" class="ai">${n}</button>`).join('')}</div>`;
+    <div class="rte-pop" id="tPop" role="toolbar" aria-label="Выделенный текст" hidden>${RTK.map(([k, n]) => `<button data-rk="${k}">${n}</button>`).join('')}</div>`;
   /* применить текст: поменяли — макет подбирается заново (макет всегда из текста); пусто — блок уходит только при закрытии окна */
   const commit = fin => { const t = back ? orig : out(); if (t === b.text) return false; if (!t.trim()) { if (fin) delBlock(b); return false; } b.text = t; b.values = null; b.tplLock = false; repick(b); save(); return true; };
   if (window.__tMark) document.removeEventListener('selectionchange', window.__tMark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); }
@@ -1507,7 +1512,8 @@ ${src.map(d => d.textContent.trim()).join('\n')}`;
       out.forEach((t, i) => { const d = document.createElement('div'); d.dataset.k = out.length === src.length ? kinds[i] : (i === 0 ? k0 : k0 === 'h2' ? 'p' : k0); d.textContent = t; at.before(d); });
       src.forEach(d => d.remove()); pop.hidden = true; if (host && commit()) { canvas(); gxQRefresh(); } toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
     catch (err) { done0(); if (err.message !== 'cancel') toast(err.message); } };
-  [...s.$$('[data-ai]'), ...pop.querySelectorAll('[data-ai]')].forEach(x => x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2]; aiRun(how, x.closest('#tPop') ? selLines() : null); });
+  /* чипсы ИИ: есть выделение в тексте — переписать его, нет — весь блок; нажатие не сбрасывает выделение */
+  s.$$('[data-ai]').forEach(x => { x.addEventListener('pointerdown', ev => ev.preventDefault()); x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2], g = getSelection(), on = g.rangeCount && !g.isCollapsed && ed.contains(g.getRangeAt(0).commonAncestorContainer); aiRun(how, on ? selLines() : null); }; });
   if (s.$('#tAsk')) s.$('#tAsk').onsubmit = ev => { ev.preventDefault(); const q = s.$('#tQ').value.trim(); if (!q) return; aiRun(q, null); s.$('#tQ').value = ''; };
   ed.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || ev.shiftKey) return; const d = cur(), k = d && d.dataset.k;
     if (k === 'li' && !d.textContent.trim()) { ev.preventDefault(); d.dataset.k = 'p'; mark(); return; }
