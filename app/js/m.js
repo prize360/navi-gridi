@@ -1310,10 +1310,8 @@ const caretTo = (node, off) => { if (!node) return; const r = document.createRan
 
 /* ---------- ряды: больше 4 пунктов — несколько шаблонов подряд, меньший ряд первым ----------
    В тексте блок один; на странице он раскладывается на ряды по 2–4 пункта. */
-const GRID = G.GRID_LAYOUTS;
-const sibling = (t, k) => { const c = t.ctor; if (c) { const key = o => JSON.stringify({...o, n: 0}), S = G.starterSet(), L = G.tpls(); const x = (S ? [...L.filter(y => S.has(y.id)), ...L] : L).find(y => y.ctor && y.ctor.type === c.type && key(y.ctor.p) === key(c.p) && +y.ctor.p.n === k); if (x) return x; }
-  return {...t, items: {...t.items, n: k}, cols: Math.min(k, 4), _virtual: true}; };
-const rowsPlan = (b, t) => { if (!t || !t.items || !GRID.includes(t.layout)) return null; const n = G.src(b).items.length; return n > 4 ? G.rowsOf(n) : null; };
+const sibling = (t, k) => G.rowTpl(t, k);
+const rowsPlan = (b, t) => G.rowsFor(b, t);
 /* один сломанный блок не должен ронять всю страницу: показываем заглушку и пишем в консоль */
 const blockHTML = (b, p, t = G.tpl(b.tpl), bare) => { try { return pageRich(blockHTML0(b, p, t, bare), p); } catch (err) { console.error('Блок не отрисовался', b, err); return `<div class="wf-page"><section class="wf wf-none"><div class="wf-empty">Блок не отрисовался: ${e(err.message)}</div></section></div>`; } };
 const blockHTML0 = (b, p, t, bare) => {

@@ -11,11 +11,18 @@ const FORMS = ['naviform', 'naviprog', 'navifcta'];
 G.GRID_LAYOUTS = ['grid', 'gridct', 'people', 'stats', 'cols'];
 /* группа: больше 4 пунктов в шаблоне-сетке — ряды подряд, но это ОДИН блок.
    Поля, лимиты и адаптация считаются по всем пунктам: шаблон «растягивается» до числа пунктов, лимиты — на каждый пункт. */
-G.rowsFor = (b, t = G.tpl(b.tpl)) => { if (!t || !t.items || t.items.any || !G.GRID_LAYOUTS.includes(t.layout)) return null; const n = G.src(b).items.length; return n > 4 ? G.rowsOf(n) : null; };
-/* список — один, любой длины: шаблон растягивается до числа пунктов, без рядов */
-G.tplFor = (b, t = G.tpl(b.tpl)) => { if (t && t.items && t.layout === 'olist' && !t.items.any) { const n = G.src(b).items.length; if (n > (t.items.n || 0)) return {...t, items: {...t.items, n}}; }
-  const plan = G.rowsFor(b, t); return plan ? {...t, items: {...t.items, n: plan.reduce((a, x) => a + x, 0)}, _rows: plan} : t; };
-G.rowsOf = n => { if (n <= 4) return [n]; const r = Math.ceil(n / 4), base = Math.floor(n / r), extra = n % r; return Array.from({length: r}, (_, i) => base + (i >= r - extra ? 1 : 0)); };
+/* склейка: пунктов больше, чем в самом большом варианте макета, — несколько вариантов подряд (5 = 2 + 3, 8 = 4 + 4).
+   Для автора это один раздел и один макет; в админку уходит несколько шаблонов одного семейства.
+   Сетка — до 4 в ряд (логотипы — сколько есть в макете); списки, шаги и программа — сколько в самом длинном варианте */
+G.ROW_LAYOUTS = [...G.GRID_LAYOUTS, 'program', 'timeline', 'olist'];
+G.rowMax = t => { if (!t || !t.items) return 0; const big = () => Math.max(...G.family(t).map(x => (x.items && x.items.n) || 0), t.items.n || 0);
+  return ['program', 'timeline', 'olist'].includes(t.layout) || (t.media && t.media.kind === 'logo') ? big() : 4; };
+G.rowsFor = (b, t = G.tpl(b.tpl)) => { if (!t || !t.items || t.items.any || !G.ROW_LAYOUTS.includes(t.layout)) return null; const n = G.src(b).items.length, m = G.rowMax(t); return n > m ? G.rowsOf(n, m) : null; };
+G.tplFor = (b, t = G.tpl(b.tpl)) => { const plan = G.rowsFor(b, t); return plan ? {...t, items: {...t.items, n: plan.reduce((a, x) => a + x, 0)}, _rows: plan} : t; };
+G.rowsOf = (n, m = 4) => { if (n <= m) return [n]; const r = Math.ceil(n / m), base = Math.floor(n / r), extra = n % r; return Array.from({length: r}, (_, i) => base + (i >= r - extra ? 1 : 0)); };
+/* шаблон ряда: вариант того же макета на k пунктов; нет такого — тот же шаблон, растянутый до k */
+G.rowTpl = (t, k) => { const same = x => x.ctor && t.ctor && Object.keys({...x.ctor.p, ...t.ctor.p}).every(q => q === 'n' || String(x.ctor.p[q]) === String(t.ctor.p[q]));
+  const x = G.family(t).find(y => y.items && y.items.n === k && same(y)) || G.family(t).find(y => y.items && y.items.n === k); return x || {...t, items: {...t.items, n: k}, cols: Math.min(k, 4), _virtual: true}; };
 
 /* ---------- что в шаблоне ---------- */
 G.tplInfo = t => {
@@ -197,10 +204,9 @@ G.score = (b, t, page) => {
     if (bi.n) badk('design', 'пунктам нет места');
   } else if (bi.n) {
     if (!t.items) badk('design', 'пунктам нет места');
-    else if (!ti.any && t.layout === 'olist' && bi.n > ti.n) { if (ti.n >= 4) why.push(`список на ${bi.n}`); else pen('count', 10, `список на ${bi.n}`); }
-    else if (!ti.any && G.GRID_LAYOUTS.includes(t.layout) && bi.n > 4 && !bi.faq) {
-      /* больше 4 пунктов — ряды; шаблон берётся под самый длинный ряд */
-      const plan = G.rowsOf(bi.n), k = Math.max(...plan);
+    else if (!ti.any && G.ROW_LAYOUTS.includes(t.layout) && bi.n > G.rowMax(t) && !bi.faq) {
+      /* пунктов больше, чем в самом большом варианте, — склейка рядами; шаблон берётся под самый длинный ряд */
+      const plan = G.rowsOf(bi.n, G.rowMax(t)), k = Math.max(...plan);
       if (ti.n === k) why.push(`ряды ${plan.join(' + ')}`);
       else if (plan.includes(ti.n)) pen('count', 5, `ряды ${plan.join(' + ')}`);
       else badk('count', `пунктов ${bi.n}: ряды ${plan.join(' + ')}, в шаблоне ${ti.n}`);
@@ -255,13 +261,13 @@ G.score = (b, t, page) => {
   if (t.layout === 'promo' && (bi.n || bi.meta)) badk('design', 'крупный текст без пунктов');
   /* «Цифры» — для чисел и коротких фактов («2 дня», «Онлайн», «Бесплатно»); обычные пункты пользы цифрами не делаем */
   const FACT = /^(онлайн|офлайн|оффлайн|гибрид\S*|бесплатно|вход свободный|свободный вход|по регистрации|с записью|запись|трансляция|на русском|на английском|без опыта|для всех)$/i;
-  if (ti.iTitle && ti.iTitle.role === 'num2' && bi.n && s.items.filter(i => { const x = String(i.title || i.text || '').trim(); return /\d/.test(x) || FACT.test(x); }).length < bi.n / 2) badk('design', 'в пунктах нет чисел и фактов');
+  if (ti.iTitle && ti.iTitle.role === 'num2' && bi.n && s.items.filter(i => { const x = String(i.title || i.text || '').trim(); return /^\d|\d\s*(%|\+)?$/.test(x) || FACT.test(x); }).length < bi.n / 2) badk('design', 'в пунктах нет чисел и фактов');
   /* отзывы в кавычках — цитатами, а не карточками людей; партнёры — логотипами */
   const quoted = bi.n && s.items.filter(i => /^[«"„“]/.test(String(i.text || '').trim()) || / — [«"„“]/.test(String(i.text || ''))).length * 2 >= bi.n;
   if (t.layout === 'people' && (quoted || b.role === 'proof')) pen('design', 10, 'отзывы — цитатами');
   if (b.role === 'partners' && G.typeOf(t) !== 'Партнёры' && !t.component) pen('design', 10, 'партнёры — логотипами');
   /* короткие факты («2 дня», «Онлайн», «Бесплатно») — строкой «Цифр», а не карточками или шахматкой */
-  if (bi.n >= 2 && t.layout !== 'stats' && !t.component && s.items.every(i => { const x = String(i.title || i.text || '').trim(); return !(i.title && i.text) && G.len(x) <= 20 && (/\d/.test(x) || FACT.test(x)); })) pen('design', 5, 'короткие факты — цифрами');
+  if (bi.n >= 2 && t.layout !== 'stats' && !t.component && !['partners', 'speakers', 'program'].includes(b.role) && s.items.every(i => { const x = String(i.title || i.text || '').trim(); return !(i.title && i.text) && G.len(x) <= 20 && (/^\d/.test(x) || FACT.test(x)); })) pen('design', 5, 'короткие факты — цифрами');
   /* факты одной строкой — вариант «Цифр» без подписи; отзывы в кавычках — цитатами */
   if (t.layout === 'stats' && bi.n && t.items.fields.some(f => f.role === 'text') && s.items.every(i => !(i.title && i.text))) pen('fields', 1, 'подписи пустые — строкой');
   if (quoted && G.typeOf(t) !== 'Цитата' && !t.component) pen('design', 5, 'отзывы — цитатами');

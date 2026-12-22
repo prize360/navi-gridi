@@ -24,9 +24,11 @@ G.imageSlots = (b, page) => {
 
 /* «Не разобрано» (служебное) на страницу и в вёрстку не идёт */
 const blockRows = (page) => page.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).map((b, i) => {
-  const t = G.tpl(b.tpl), v = G.values(b, page) || {top: {}, items: []}, sc = G.scenario(page.scenario);
-  return {i: i + 1, b, t, v, role: G.roleOf(sc, b.role).name, imgs: G.imageSlots(b, page)};
-});
+  const t = G.tpl(b.tpl), v = G.values(b, page) || {top: {}, items: []}, sc = G.scenario(page.scenario), role = G.roleOf(sc, b.role).name, imgs = G.imageSlots(b, page);
+  /* склейка: один раздел — несколько шаблонов семейства подряд, пункты делятся по рядам */
+  const plan = t && G.rowsFor(b, t); if (!plan) return [{i: 0, b, t, v, role, imgs}]; let at = 0;
+  return plan.map((k, j) => { const r = {i: 0, b, t: G.rowTpl(t, k), v: {...v, top: j ? {} : v.top, head: j ? undefined : v.head, items: (v.items || []).slice(at, at + k)}, role: role + (j ? ' (продолжение)' : ''), imgs: j ? [] : imgs}; at += k; return r; });
+}).flat().map((r, i) => ({...r, i: i + 1}));
 
 G.exportParts = page => {
   const sc = G.scenario(page.scenario), rows = blockRows(page), name = slug(page.name), ver = G.lib.version();
