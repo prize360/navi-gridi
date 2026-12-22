@@ -103,14 +103,6 @@ G.exportParts = page => {
   return parts;
 };
 
-/* выгрузка — один архив; копирование из интерфейса остаётся основным способом */
-G.EXPORTS = [
-  {file: 'text.md', note: 'верстальщику: по блокам — какой шаблон и что в какое поле'},
-  {file: 'page.json', note: 'для админки и чтобы открыть страницу в Гриди у коллеги'},
-  {file: 'graphics/', note: 'ТЗ на картинки и загруженные файлы'},
-  {file: 'wireframe.html', note: 'схема страницы на согласование, печатается в PDF'},
-  {file: 'missing-templates.md', note: 'дизайнерам — если каких-то шаблонов не хватило'},
-];
 /* данные для поиска и нейросетей — кодом из «Главного» и первого экрана, автор их не заполняет:
    заголовок страницы, описание, разметка события (schema.org Event). Совпадает с тем, что видно на странице */
 const MON = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
@@ -196,59 +188,4 @@ G.pagePack = (page, {full = false} = {}) => {
 };
 /* пакет → страница у получателя. Шаблон автора, которого нет или он другой, — «импортированный», только для этой страницы;
    сценарий автора, которого нет, — добавляется в библиотеку с пометкой «от коллеги». Свои правки получателя не трогаются */
-/* ссылка: пакет сжимается в браузере (deflate) и кладётся в адрес после #s= — эта часть адреса не уходит на сайт */
-const b64u = buf => { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
-const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
-/* компактно для ссылки: массивы вместо ключей и кириллица одним байтом (как cp1251) — ссылка короче почти вдвое */
-const cyr = s => { const out = []; for (const ch of s) { const c = ch.codePointAt(0);
-    if (c < 128) out.push(c); else if (c >= 0x410 && c <= 0x44f) out.push(c - 0x410 + 0xc0); else if (c === 0x451) out.push(0xb8); else if (c === 0x401) out.push(0xa8);
-    else (c > 0xffff ? [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] : [c]).forEach(u => '\\u'.concat(u.toString(16).padStart(4, '0')).split('').forEach(x => out.push(x.charCodeAt(0)))); }
-  return new Uint8Array(out); };
-const uncyr = a => { let s = ''; for (const b of a) s += String.fromCharCode(b < 128 ? b : b === 0xb8 ? 0x451 : b === 0xa8 ? 0x401 : b - 0xc0 + 0x410); return s; };
-})();
-
-/* ---------- Krea: картинки по слотам ----------
-   Вручную — «Текст для Krea» и ссылка на app. Свой ключ — Гриди сам запускает node app через API Krea:
-   POST /node-apps/{id}/execute → job_id, затем GET /jobs/{id} каждые 5 с до completed; картинка — первая ссылка в result.
-   App задаётся ссылкой или примером запроса со страницы API app (cURL): из него берутся id и имя поля текста. */
-(() => {
-const G = window.Gridi;
-G.KREA_API = 'https://api.krea.ai';
-G.kreaSettings = () => { const k = G.ls.get('krea', {}); return {mode: k.mode === 'api' ? 'api' : 'manual', key: k.key || ''}; };
-/* строка из настроек → {url — открыть в браузере, id и input — для API}. Понимает ссылку на app, адрес execute и пример cURL/JS/Python */
-G.parseKrea = raw => { const s = String(raw || '').trim(); if (!s) return null;
-  const id = (s.match(/node-apps\/([0-9a-f-]{36})/i) || [])[1] || '';
-  const input = (s.match(/["']([0-9a-z]{6,}-[A-Za-z]\w*)["']\s*:/) || [])[1] || '';
-  const url = (s.match(/https:\/\/(?:www\.)?krea\.ai\/(?!api)[^\s"'<>]+/i) || [])[0] || (id ? '' : /^https?:\/\//.test(s) ? s.split(/\s/)[0] : '');
-  return {raw: s, url, id, input, api: !!(id && input)}; };
-const call = async (path, opt = {}) => { const st = G.kreaSettings();
-  if (!st.key) throw new Error('Нет ключа Krea — впишите его в «Настройках» или работайте вручную');
-  let r; try { r = await fetch(G.KREA_API + path, {...opt, headers: {Authorization: 'Bearer ' + st.key, ...(opt.body ? {'Content-Type': 'application/json'} : {}), ...(opt.headers || {})}}); }
-  catch (err) { if (err.name === 'AbortError') throw err; throw new Error('Krea не отвечает на запросы со страницы — работайте вручную: «Текст для Krea» и кнопка Krea'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error({400: 'Krea: неверный запрос — проверьте имя поля текста в настройках', 401: 'Krea: ключ не подошёл', 404: 'Krea: app не найден — проверьте ссылку в настройках'}[r.status] || `Krea: ошибка ${r.status}`);
-  return j; };
-/* первая ссылка на картинку в ответе: result.urls или любое поле глубже */
-const firstUrl = o => { if (!o) return ''; if (typeof o === 'string') return /^https?:\/\//.test(o) ? o : '';
-  const vals = Array.isArray(o) ? o : Object.values(o); for (const v of vals) { const u = firstUrl(v); if (u) return u; } return ''; };
-G.kreaRun = async (app, text, {signal, onStatus} = {}) => {
-  const a = typeof app === 'string' ? G.parseKrea(app) : app;
-  if (!a || !a.api) throw new Error('Для запуска через API вставьте в настройках пример запроса со страницы API app — из него Гриди возьмёт id и поле текста');
-  const job = await call(`/node-apps/${a.id}/execute`, {method: 'POST', body: JSON.stringify({[a.input]: String(text || '')}), signal});
-  const id = job.job_id; if (!id) throw new Error('Krea не вернула номер задачи');
-  const t0 = Date.now();
-  for (;;) {
-    if (signal && signal.aborted) { call(`/jobs/${id}`, {method: 'DELETE'}).catch(() => {}); throw Object.assign(new Error('cancel'), {name: 'AbortError'}); }
-    const j = await call(`/jobs/${id}`, {signal});
-    if (onStatus) onStatus(j.status, j.position, Math.round((Date.now() - t0) / 1000));
-    if (j.status === 'completed') { const u = firstUrl(j.result); if (!u) throw new Error('Krea закончила, но картинки в ответе нет'); return u; }
-    if (j.status === 'failed' || j.status === 'cancelled') throw new Error(j.status === 'failed' ? 'Krea: генерация не удалась' : 'Krea: задача отменена');
-    if (Date.now() - t0 > 10 * 60e3) throw new Error('Krea не успела за 10 минут — попробуйте позже');
-    await new Promise(res => setTimeout(res, 5000));
-  }
-};
-/* готовая картинка → файл для обрезки под слот; если хранилище Krea не отдаёт файл странице — ссылка, чтобы скачать вручную */
-G.kreaFile = async url => { try { const r = await fetch(url); if (!r.ok) throw 0; const bl = await r.blob(); return new File([bl], 'krea.' + ((bl.type.split('/')[1] || 'png').replace('jpeg', 'jpg')), {type: bl.type}); }
-  catch (e) { const err = new Error('Картинка готова, но браузер не может её забрать — откройте и загрузите вручную'); err.url = url; throw err; } };
 })();

@@ -92,138 +92,14 @@ G.askMany = async (label, prompts, {tries = 3} = {}) => {
   finally { busy.done(); G._asking = false; }
 };
 
-/* ---------- пересборка под другой сценарий: новая страница-копия ---------- */
-G.convertPrompt = (page, sc) => {
-  const p = G.lib.all('prompts').find(x => x.id === 'convert');
-  const src = page.blocks.length ? page.blocks.map(b => b.text).join('\n\n') : page.text;
-  return G.fill(p.text, {'тип': sc.name, 'действие': sc.action || 'нет', 'структура': sc.roles.map(r => `- ${r.name}${r.items ? ' — до ' + r.items + ' пунктов' : ''}`).join('\n'), 'правила': (sc.rules || []).map(r => '- ' + r).join('\n'), 'материал': String(src).slice(0, sc.maxText || 14000)});
-};
-G.convertPage = async (page, scId) => {
-  const sc = G.scenario(scId), j = await G.ask('Пересборка: ' + sc.name, G.convertPrompt(page, sc));
-  if (!j || !j.text) throw new Error('В ответе нет текста страницы.');
-  const np = G.newPage(page.name.replace(/ \(.+\)$/, '') + ' (' + sc.name.toLowerCase() + ')', scId, String(j.text).replace(/\\n/g, '\n'));
-  G.assemble(np); np.story = (j.notes || []).map(String);
-  return np;
-};
-
 /* ---------- разбор: одна кнопка «Разобрать» ----------
    1) Гриди собирает страницу по разметке (G.assemble) — это основа, текст не теряется;
    2) модель видит строки с номерами и текущие блоки и возвращает только группировку и роли:
       какие строки — какой блок, какая строка заголовок/пункт/подпись, подсказка к блоку.
    Текст пишет не модель: Гриди собирает блоки из исходных строк, разметка автора (кнопки, ссылки, списки) остаётся как была.
    Правил про конкретные слова («Содержание», «Читайте также»…) нет: всё решается по форме, служебное встаёт в подходящий шаблон. */
-/* размеченная строка (и строка таблицы) — защищена: модель её не переделывает */
-const MARK = { test: l => G.MARKED(l) || / \| /.test(String(l)) };
-/* М1: модель не трогает только строки таблицы и кнопки со ссылкой — в них « | » */
-const LOCK = l => / \| /.test(String(l));
-G.parseLines = page => G.paras(String(page.text || '').split('\n').filter(l => !/^\s*-{3,}\s*$/.test(l)).join('\n'), G.scenario(page.scenario).maxText);
-/* блоки сборки по разметке → номера строк (сборка строки не меняет, только группирует) */
-const baseRanges = (blocks, R) => { let k = 0; return blocks.map(b => { const ids = [];
-  for (const l of b.text.split('\n').map(x => x.trim()).filter(Boolean)) { let j = k; while (j < R.length && R[j].trim() !== l) j++; if (j < R.length) { ids.push(j + 1); k = j + 1; } }
-  return ids; }); };
 const span = ids => { if (!ids.length) return ''; const out = []; let a = ids[0], p = a; for (const x of ids.slice(1).concat([null])) { if (x === p + 1) { p = x; continue; } out.push(a === p ? '' + a : a + '-' + p); a = p = x; } return out.join(','); };
 const nums = (v, n) => { const out = []; for (const part of String(v == null ? '' : v).split(/[,;\s]+/).filter(Boolean)) { const m = part.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/); if (!m) continue; const a = +m[1], b = m[2] ? +m[2] : a; for (let i = Math.min(a, b); i <= Math.max(a, b) && i <= n; i++) if (i >= 1) out.push(i); } return out; };
-/* пример для промта — из примеров блоков сценария: строки без разметки и правильный ответ, вычисленный по тем же правилам */
-G.parseExample = sc => {
-  const rs = (sc.roles || []).filter(r => String(r.example || '').trim()); if (!rs.length) return G.EXAMPLE_FORMAT;
-  const lines = [], blocks = []; let n = 0;
-  for (const r of rs) {
-    const bl = {role: r.id, lines: '', title: [], items: [], meta: [], button: [], image: []}, first = n + 1; let card = 0;
-    for (const raw of String(r.example).split('\n').map(x => x.trim()).filter(Boolean)) {
-      const x = G.lineKind(raw); n++;
-      lines.push(`[${n}] ${x.k === 'p' ? raw : x.k === 'btn' ? G.splitBtn(x.t).txt : x.t}`);
-      if (x.k === 'h3' && card === 0) { card = n; continue; }
-      if (card && x.k === 'p') { bl.items.push(`${card}-${n}`); card = 0; continue; }
-      if (card) { bl.title.push(card); card = 0; }
-      if (/^h/.test(x.k)) bl.title.push(n); else if (x.k === 'li') bl.items.push(String(n)); else if (x.k === 'meta') bl.meta.push(n); else if (x.k === 'btn') bl.button.push(n); else if (x.k === 'img') bl.image.push(n);
-    }
-    if (card) bl.title.push(card);
-    bl.lines = first === n ? String(n) : `${first}-${n}`;
-    const o = {role: bl.role, lines: bl.lines}; ['title', 'meta', 'button', 'image'].forEach(k => { if (bl[k].length) o[k] = bl[k].join(','); }); if (bl.items.length) o.items = bl.items;
-    blocks.push(o);
-  }
-  return 'Строки:\n' + lines.join('\n') + '\nОтвет:\n' + JSON.stringify({blocks: blocks.map(b => ({...b, tip: ''})), story: ['…']});
-};
-G.EXAMPLE_FORMAT = 'Строки:\n[1] Заголовок раздела\n[2] Первый пункт — пояснение\n[3] Второй пункт — пояснение\n[4] Вопрос?\n[5] Ответ на вопрос.\n[6] Подробнее | https://example.ru\nОтвет:\n{"blocks":[{"role":"<роль>","lines":"1-6","title":"1","items":["2","3","4-5"],"button":"6","tip":""}],"story":["…"]}';
-G.parsePrompt = page => {
-  const sc = G.scenario(page.scenario), P = G.prompt(sc.prompt || 'parse') || G.prompt('parse'), R = G.parseLines(page);
-  const base = G.newPage('', page.scenario, R.join('\n')); G.assemble(base); const rg = baseRanges(base.blocks, R);
-  const marks = new Map(); rg.forEach((ids, i) => { if (ids.length) marks.set(ids[0], `== блок ${i + 1}: ${base.blocks[i].role}`); });
-  return G.fill(P.text, {
-    'тип': sc.name, 'действие': sc.action || 'нет', 'размер': (sc.rhythm && sc.rhythm.maxRun) || 1000,
-    'роли': (() => { const line = r => `${r.id} — ${r.name}${r.meaning ? ': ' + r.meaning : ''}${r.items ? ' (до ' + r.items + ' пунктов)' : ''}`, all = G.allRoles(sc), own = all.slice(0, sc.roles.length), more = all.slice(sc.roles.length);
-      return own.map(line).join('\n') + (more.length ? '\nРеже — если в тексте есть такой блок:\n' + more.map(line).join('\n') : ''); })(),
-    'правила': (sc.rules || []).map(r => '- ' + r).join('\n') || '—',
-    'пример': G.parseExample(sc),
-    'строки': R.map((l, i) => (marks.has(i + 1) ? marks.get(i + 1) + '\n' : '') + `[${i + 1}] ${l}`).join('\n'),
-  });
-};
-/* ответ модели → блоки. Плохой или пустой ответ — остаётся сборка по разметке */
-G.applyParse = (page, json) => {
-  const sc = G.scenario(page.scenario), R = G.parseLines(page), n = R.length, roles = G.allRoles(sc).map(r => r.id).concat(['hero', 'cta']);
-  const all = String(page.text || '').split(/\n+/).map(x => x.trim()).filter(Boolean), rest = all.slice(n).join('\n');
-  const base = G.newPage('', page.scenario, R.join('\n')); G.assemble(base);
-  const owner = new Array(n + 1).fill(-1), out = [], fixes = [];
-  for (const x of (json && Array.isArray(json.blocks) ? json.blocks : [])) {
-    const ids = [...new Set(nums(x.lines || x.paras, n))].filter(i => owner[i] < 0); if (!ids.length) continue;
-    const k = out.length; ids.forEach(i => owner[i] = k);
-    out.push({x, ids});
-  }
-  const lost = []; for (let i = 1; i <= n; i++) if (owner[i] < 0) lost.push(i);
-  /* модель не ответила или потеряла больше четверти строк — страница по разметке, без её правок */
-  if (!out.length || lost.length > n / 4) { page.blocks = base.blocks; page.story = []; page.parsedBy = 'markup'; }
-  else {
-    const baseRole = i => { const b = base.blocks.find(bb => bb.text.split('\n').some(l => l.trim() === R[i - 1].trim())); return b ? b.role : roles[0]; };
-    /* М6: строку, которую модель пропустила, — на её место: в блок соседней строки выше (или ниже, если выше нет) */
-    for (const i of lost) { let j = i - 1; while (j >= 1 && owner[j] < 0) j--; if (j < 1) { j = i + 1; while (j <= n && owner[j] < 0) j++; } if (j >= 1 && j <= n && owner[j] >= 0) { owner[i] = owner[j]; out[owner[j]].ids.push(i); } }
-    const blocks = out.map(({x, ids}) => {
-      ids.sort((a, b) => a - b);
-      const set = k => new Set(nums(Array.isArray(x[k]) ? x[k].join(',') : x[k], n).filter(i => ids.includes(i)));
-      const T = set('title'), M = set('meta'), B = set('button'), P = set('image'), PL = set('plain');
-      /* пункты: номер — пункт; диапазон «32-33» — карточка: первая строка заголовок [h3], остальные её текст */
-      const I = new Set(), C = new Map();
-      for (const part of (Array.isArray(x.items) ? x.items : String(x.items || '').split(/[,;]+/)).map(v => String(v).trim()).filter(Boolean)) {
-        const g = nums(part, n).filter(i => ids.includes(i)); if (g.length > 1 && /[-–]/.test(part)) { C.set(g[0], 'h'); g.slice(1).forEach(i => C.set(i, 't')); } else g.forEach(i => I.add(i)); }
-      /* split: {"7": "Доклады"} — строка делится на заголовок и текст пункта, если она действительно так начинается */
-      const SP = new Map(); if (x.split && typeof x.split === 'object') for (const [k, v] of Object.entries(x.split)) { const i = +k, l = R[i - 1], pre = String(v || '').trim(); if (ids.includes(i) && l && pre && l.startsWith(pre) && l.length > pre.length + 1 && !MARK.test(l)) SP.set(i, pre); }
-      const role = roles.includes(G.roleId(x.role)) ? G.roleId(x.role) : baseRole(ids[0]);
-      /* М1: разметка автора — подсказка. Защищены только строки с « | » (таблица, кнопка со ссылкой);
-         остальную модель может отметить по-своему — так чинится неверная разметка. Каждое изменение считается */
-      const decided = i => B.has(i) || P.has(i) || C.has(i) || T.has(i) || SP.has(i) || I.has(i) || M.has(i) || PL.has(i);
-      let heads = ids.filter(i => /^\[h[12]\]/i.test(R[i - 1]) && !decided(i)).length;
-      const text = ids.map(i => { const l = R[i - 1];
-        if (LOCK(l) || (MARK.test(l) && !decided(i))) return l;
-        const a = G.lineKind(l), raw = MARK.test(l) ? a.t : l, mark = v => { if (MARK.test(l) && v.trim() !== l.trim()) fixes.push({from: l, to: v}); return v; };
-        if (PL.has(i)) return mark(raw);
-        if (B.has(i) && raw.length <= 200) return mark('[кнопка] ' + raw);
-        if (P.has(i) && raw.length <= 200) return mark('[картинка] ' + raw);
-        if (C.get(i) === 'h' && raw.length <= 120) return mark('[h3] ' + raw);
-        if (C.get(i) === 't') return mark(raw);
-        /* уровень заголовка — не по месту строки: первый заголовок блока — H2 (H1 у первого экрана), следующие — H3 */
-        if (T.has(i) && raw.length <= 120) { const h = heads ? 'h3' : role === 'hero' ? 'h1' : 'h2'; heads++; return mark(`[${h}] ${raw}`); }
-        if (SP.has(i)) { const pre = SP.get(i); return mark('- ' + pre + ' — ' + raw.slice(pre.length).replace(/^[\s—–:.-]+/, '')); }
-        if (I.has(i) && raw.length <= 300) return mark('- ' + raw);
-        /* подпись, которую отметила модель: под пунктом — продолжение пункта через « — », иначе абзац (G.dropMeta ниже) */
-        if (M.has(i) && raw.length <= 120) return mark('@ ' + raw);
-        return l; }).join('\n');
-      const tx = text;
-      const b = G.newBlock(role, tx); const tip = String(x.tip || '').trim(); if (tip) b.tips = [tip.slice(0, 240)];
-      return b;
-    });
-    /* первый экран один: соседние блоки с этой ролью — один блок, строки без разметки под заголовком — подписи */
-    for (let i = blocks.length - 1; i > 0; i--) if (blocks[i].role === 'hero' && blocks[i - 1].role === 'hero') { blocks[i - 1].text += '\n' + blocks[i].text.split('\n').map(l => l).join('\n'); blocks[i - 1].tips = [...(blocks[i - 1].tips || []), ...(blocks[i].tips || [])]; blocks.splice(i, 1); }
-    page.blocks = blocks; page.story = (json.story || []).filter(Boolean).map(String); page.parsedBy = 'model';
-  }
-  page.markFixes = page.parsedBy === 'model' ? fixes : [];
-  /* подписи «@» в тексте не остаются: под пунктом — продолжение пункта, иначе абзац */
-  page.blocks.forEach(b => { if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); });
-  /* текст длиннее лимита разбора — хвост по разметке */
-  if (rest) { const tail = G.newPage('', page.scenario, rest); G.assemble(tail); page.blocks.push(...tail.blocks); }
-  page.blocks.forEach(b => { const s0 = G.src(b); if (s0.table && !s0.items.length && !b.tplLock && b.role !== 'unparsed') { b.tpl = 'table'; b.tplLock = true; } });
-  G.autoPick(page);
-  return {total: n, lost: page.parsedBy === 'model' ? lost.length : 0, byModel: page.parsedBy === 'model', markFixes: page.markFixes.length};
-};
-
 /* ---------- сборка по разметке, без модели ---------- */
 G.assemble = page => {
   const sc = G.scenario(page.scenario), lines = String(page.text || '').split('\n'), blocks = [];
@@ -343,7 +219,7 @@ G.adaptPrompt = (page, p, part, askVals = {}) => {
   const sc = G.scenario(page.scenario);
   const blocks = part.map(b => p.input === 'source'
     ? `### id: ${b.id} (${G.roleOf(sc, b.role).name})\n${spec(G.tplFor(b))}${G.blockTask(b, page) ? '\n' + G.blockTask(b, page) : ''}${G.needsHead(b, G.tpl(b.tpl)) ? `\nЗаголовок раздела над блоком — ключ head в top, ≤${G.HEAD.max}` : ''}\nИсходник:\n${srcText(b)}`
-    : fieldsJSON(b, page) + (p.id === 'fix' && G.fixNotes(b, page).length ? '\nЗамечания:\n' + G.fixNotes(b, page).map(x => '- ' + x).join('\n') : '')).join('\n\n');
+    : fieldsJSON(b, page)).join('\n\n');
   /* контекст страницы: текст остальных блоков — для промтов, которые пишут текст по смыслу страницы */
   const ids = part.map(b => b.id), ctx = page.blocks.filter(b => !ids.includes(b.id) && b.text.trim()).map(b => `[${G.roleOf(sc, b.role).name.split(':')[0]}]\n${b.text}`).join('\n\n').slice(0, 8000);
   return G.fill(p.text, {...askVals, 'тип': sc.name, 'действие': sc.action, 'блоки': blocks, 'контекст': ctx || '(пока пусто)', 'роль': part.map(b => G.roleOf(sc, b.role).name).join('; ')});
@@ -351,7 +227,6 @@ G.adaptPrompt = (page, p, part, askVals = {}) => {
 /* ---------- исправление по проверке: сначала код, потом модель только по замечаниям ---------- */
 /* замечания, которые правятся текстом блока (остальные — шаблон, дизайн, порядок — модель не трогает) */
 const FIXABLE = /длиннее|Кнопка «|ложная срочность|Пустой блок/i;
-G.fixNotes = (b, page) => G.checks(page).filter(c => c.block === b && c.level !== 'info' && FIXABLE.test(c.text)).map(c => c.text);
 /* что чинится без модели: H1 вне первого экрана → H2, второй первый экран и второе целевое действие → обычный блок */
 G.fixByCode = page => {
   const sc = G.scenario(page.scenario), plain = (sc.roles.find(r => !['hero', 'cta', 'subscribe'].includes(r.id)) || {id: 'content'}).id;
@@ -417,51 +292,9 @@ G.fixByCode = page => {
   if (n) G.autoPick(page);
   return n;
 };
-/* что «Поправить всё» исправит, а что нет — подсказка до запуска, без выбора */
-G.fixPlan = page => {
-  const sc = G.scenario(page.scenario), name = b => `${page.blocks.indexOf(b) + 1}. ${G.roleOf(sc, b.role).name.split(':')[0]}`;
-  const all = G.checks(page).filter(c => c.level !== 'info');
-  const code = all.filter(c => /H1 — только|Первых экранов|Целевых действий/.test(c.text)).length;
-  const model = page.blocks.filter(b => G.fixNotes(b, page).length && G.adaptable(b, G.prompt('fix'), page));
-  const fixed = new Set(model.flatMap(b => G.fixNotes(b, page)));
-  const no = all.filter(c => !fixed.has(c.text) && !/H1 — только|Первых экранов|Целевых действий/.test(c.text));
-  return {code, model: model.map(name), no: [...new Set(no.map(c => /нет шаблона|нужен дизайн|в админке нет/i.test(c.text) ? 'шаблоны и дизайн' : /Нет блока/.test(c.text) ? 'недостающие блоки' : /Нави|первый экран|островк|Подпис/i.test(c.text) ? 'правила Нави' : 'остальное — вручную'))]};
-};
-G.runFix = async page => {
-  const byCode = G.fixByCode(page);
-  const ids = page.blocks.filter(b => G.adaptable(b, G.prompt('fix'), page) && G.fixNotes(b, page).length).map(b => b.id);
-  G.lastNotes = [];
-  const byModel = ids.length ? await G.runAdapt(page, 'fix', ids) : 0;
-  return {byCode, byModel, asked: ids.length, notes: G.lastNotes};
-};
 /* ---------- переписать текст по запросу автора (режим «Текст») ----------
    Модель получает разметку блоков и возвращает её же. Строки с « | » (кнопки со ссылкой, таблицы) — неприкосновенны:
    пропала такая строка — она возвращается на своё место по порядку. «Не разобрано» не отправляется. */
-/* промт по разметке (rewrite и прогоны коллег input: 'markup'): блоки целиком в разметке — работает с любым блоком, и с текстом статьи, и с формой */
-G.markupPrompt = (page, promptId, ids, vals = {}) => { const sc = G.scenario(page.scenario), P = G.prompt(promptId);
-  const list = page.blocks.filter(b => (!ids || ids.includes(b.id)) && b.role !== 'unparsed' && b.text.trim());
-  return {list, text: G.fill(P.text, {...vals, 'тип': sc.name, 'действие': sc.action || 'нет', 'блоки': list.map(b => `### id: ${b.id} (${G.roleOf(sc, b.role).name.split(':')[0]})\n${b.text}`).join('\n\n')})}; };
-G.rewritePrompt = (page, ids, req) => G.markupPrompt(page, 'rewrite', ids, {'запрос': String(req || '').trim()});
-G.applyRewrite = (page, json, list) => { let n = 0, kept = 0;
-  const got = json && Array.isArray(json.blocks) ? json.blocks : Array.isArray(json) ? json : [];
-  /* блок — по id; по порядку — только если модель не вернула ни одного верного id, а блоков столько же */
-  const byOrder = got.length === list.length && !got.some(r => list.some(x => x.id === (r && r.id)));
-  for (const [ri, r] of got.entries()) {
-    const b = list.find(x => x.id === (r && r.id)) || (byOrder ? list[ri] : null); if (!b || typeof r.text !== 'string' || !r.text.trim()) continue;
-    let lines = r.text.replace(/\r/g, '').split('\n').map(x => x.trimEnd());
-    /* неприкосновенны строки с « | »; кнопка без ссылки может поменять подпись, но не пропасть */
-    const BTN = l => /^\s*\[кнопка\]/i.test(l), nb = lines.filter(BTN).length;
-    const locks = b.text.split('\n').filter((l, k, all) => LOCK(l) || (BTN(l) && all.filter(BTN).indexOf(l) >= nb));
-    /* пропавшие строки с « | » — на место: после строки, за которой они шли в исходнике, иначе в конец */
-    locks.forEach((l, k) => { if (lines.some(x => x.trim() === l.trim())) return; kept++;
-      const prev = k ? locks[k - 1] : null, at = prev ? lines.findIndex(x => x.trim() === prev.trim()) : -1; lines.splice(at >= 0 ? at + 1 : lines.length, 0, l); });
-    const t = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(); if (t === b.text.trim()) continue;
-    b.orig = b.orig || b.text; b.text = t; b.values = null; b.valuesBy = 'rewrite'; n++; }
-  return {n, kept}; };
-G.runMarkup = async (page, promptId, ids, vals = {}) => { const {list, text} = G.markupPrompt(page, promptId, ids, vals);
-  if (!list.length) { G.ui.toast('Нечего менять: в блоках нет текста.'); return {n: 0, kept: 0}; }
-  const json = await G.ask(G.prompt(promptId).name, text); return G.applyRewrite(page, json, list); };
-G.runRewrite = (page, ids, req) => G.runMarkup(page, 'rewrite', ids, {'запрос': String(req || '').trim()});
 G.runAdapt = async (page, promptId, blockIds, askVals = {}) => {
   const p = G.prompt(promptId);
   /* укладка всей страницы — только блоки, где текст не подходит шаблону; свои промты и один блок — как выбрано */

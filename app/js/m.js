@@ -319,17 +319,6 @@ const manualAsk = (label, prompt) => new Promise((res, rej) => {
 });
 Object.assign(G.ui = G.ui || {}, {toast, busy, manualAsk});
 
-/* подтверждение на месте: первая нажатая кнопка меняет подпись, вторая — выполняет */
-/* вопросы промта (например, тон или тема интеграции) — шторкой */
-const askVals = pr => new Promise(res => {
-  const s = sheet(`<div class="sh-h"><h2>${e(pr.name)}</h2><button class="ib" data-close aria-label="Закрыть">${I.x}</button></div>
-    <div class="sh-b">${pr.ask.map(a => `<label class="lbl" for="ask-${e(a.k)}">${e(a.label)}</label><textarea class="ta" rows="3" id="ask-${e(a.k)}" placeholder="${e(a.placeholder || '')}"></textarea>${a.chips ? `<div class="chips rw-q">${a.chips.map(c => `<button class="chip sm" data-ac="${e(a.k)}">${e(c)}</button>`).join('')}</div>` : ''}`).join('')}</div>
-    <div class="sh-f"><button class="pill pri wide" id="askOk">Переписать</button></div>`, {onClose: () => res(null)});
-  s.$$('[data-ac]').forEach(x => x.onclick = () => { const q = s.$('#ask-' + CSS.escape(x.dataset.ac)); q.value = [q.value.trim(), x.textContent.toLowerCase()].filter(Boolean).join(', '); q.focus(); });
-  setTimeout(() => { const q = s.$('textarea'); if (q) q.focus(); }, 60);
-  s.$('#askOk').onclick = () => { const o = {}; pr.ask.forEach(a => o[a.k] = s.$('#ask-' + CSS.escape(a.k)).value.trim()); s.close(true); res(o); };
-});
-
 /* пустое состояние: что здесь будет и одно-два действия */
 const empty = (title, text, acts = []) => `<div class="es"><b>${e(title)}</b>${text ? `<p>${e(text)}</p>` : ''}${acts.length ? `<div class="es-a">${acts.map(([id, label, pri]) => `<button class="pill sm ${pri ? 'pri' : ''}" data-es="${e(id)}">${e(label)}</button>`).join('')}</div>` : ''}</div>`;
 /* ---------- экраны ---------- */
@@ -987,7 +976,6 @@ const gxIc = {
 const svgI = d => `<svg class="gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const gxStat = (ok, n, stuck) => n ? `<span class="gx-n${stuck ? ' st' : ''}">${n}</span>` : ok ? `<span class="gx-ok" aria-label="Готово">${I.check}</span>` : '';
 const gxFld = (id, label, val, ta, extra = '') => `<label class="gx-f${ta ? ' ta' : ''}"><span>${e(label)}</span>${ta ? `<textarea id="${id}" placeholder=" ">${e(val || '')}</textarea>` : `<input id="${id}" value="${e(val || '')}" placeholder=" " autocomplete="off"${extra}>`}</label>`;
-const gxChips = (attr, list, cur) => `<div class="gx-chips">${list.map(([v, n]) => `<button class="gx-chip${String(cur) === String(v) ? ' on' : ''}" data-${attr}="${e(v)}">${e(n)}</button>`).join('')}</div>`;
 const gxSub = t => `<p class="gx-sub">${t}</p>`;
 /* выпадающее поле, как в конструкторе брендбука: лейбл внутри, значение под ним, варианты — меню под полем.
    У вариантов тот же data-атрибут, что раньше был у чипсов, поэтому обработчики выбора не меняются */
@@ -1480,24 +1468,6 @@ const tplLabel = t => { const c = t.ctor; if (!c) return {name: t.name, sub: '',
   if (+q.btn) o.push(q.btn === '1' ? 'кнопка' : q.btn + ' кнопки'); if (q.ibtn === 'да') o.push('кнопки у карточек');
   return {name: c.type, sub: o.join(' · '), type: c.type}; };
 const why = r => [...(r.bad || []), ...(r.why || []).filter(x => !/^(всё на месте|компонент|рекомендован|текстовый|ряды)/.test(x))].slice(0, 3).join(' · ');
-const runPrompt = async (b, id) => { const p = A.page, P = G.prompt(id); let vals = {};
-  if (P.ask && P.ask.length) { vals = await askVals(P); if (!vals) return; }
-  if (P.id === 'write' && !b.tpl) repick(b);
-  /* компонент (форма, таблица) хранит текст как есть: придумать — значит написать текст блока целиком */
-  const free = !G.adaptable(b, P, p) || (P.id === 'write' && !!(G.tpl(b.tpl) || {}).component);
-  if (free && (P.id === 'fit' || (!b.text.trim() && P.id !== 'write'))) return toast('Этот блок не укладывается в поля: у его шаблона текст как есть.');
-  /* текст статьи и другие блоки «как есть»: промт получает блок как «заголовок + текст» и возвращает текст целиком */
-  const VT = {id: '__free', name: 'Текст блока', status: {prod: true}, layout: 'stack',
-    fields: [{k: 't', label: P.id === 'write' ? 'Текст блока в разметке: [h2] заголовок, абзацы, «- » пункты, «[кнопка] Текст» — кнопка' : 'Текст: абзацы, пункты списка с «- »', max: Math.max(2000, Math.round(G.len(b.text) * 1.6)), role: 'text'}]};
-  const keep = {tpl: b.tpl, lock: b.tplLock}, adp = G.adaptable;
-  try {
-    if (free) { G.tpl('__x'); G._tplIndex.__free = VT; b.tpl = '__free'; G.adaptable = () => true; }
-    const n = await G.runAdapt(p, P.id, [b.id], vals);
-    if (free) { G.adaptable = adp; delete G._tplIndex.__free; b.tpl = keep.tpl; b.tplLock = keep.lock; }
-    if (n) { repick(b); save(); redrawBlock(b); toast('Текст блока обновлён'); }
-    else toast(`«${P.name}»: модель не вернула изменений для этого блока — попробуйте ещё раз или другую модель`);
-  } catch (err) { if (err.message !== 'cancel') toast(err.message); }
-  finally { G.adaptable = adp; if (G._tplIndex) delete G._tplIndex.__free; if (b.tpl === '__free') { b.tpl = keep.tpl; b.tplLock = keep.lock; } } };
 /* ===== свойства: Шаблоны, Картинки, Анимации, Цвет. Выделен блок — сверху «блок / вся страница», как у ИИ ===== */
 const PAL = {"steps":["50","100","150","200","250","300","400","500","600","700","800","850","900","950","1000"],"hues":["gray","coolGray","warmGray","red","orange","amber","gold","sunny","spring","herbal","green","malachite","arctic","skyBlue","blue","electricBlue","orchid","fuchsia","pink"],"c":{"gray":["#F9F9F9","#F5F5F5","#ECECEC","#DDDDDD","#C7C7C7","#B3B3B3","#949494","#858585","#7A7A7A","#707070","#4E4E4E","#363636","#262626","#171717","#080808"],"coolGray":["#F7F9FB","#F2F5F8","#E8EEF2","#D5DFE6","#C0CBD3","#ADB9C2","#8A959D","#7B868E","#707C84","#657179","#485056","#30373C","#23292D","#13181B","#060A0C"],"warmGray":["#F7F8FB","#F4F5FB","#ECEDF4","#D8DCE8","#C4C7D4","#AEB2C2","#9194A1","#828592","#777A88","#6C707F","#4B4C58","#32353E","#25262D","#16181D","#07080B"],"red":["#FFFFFF","#FFF5F6","#FFE0E3","#FECDD2","#FEB3BB","#FF8F9A","#FF3D51","#FF293E","#F31B31","#E31227","#9C1422","#6B1019","#4A0D13","#2E090D","#120809"],"orange":["#FFFFFF","#FFF5F0","#FEE2D2","#FFD1B8","#FFB38A","#FD9C68","#FF7024","#FA5F05","#E85702","#D14D00","#85380C","#5C2709","#3D1D0A","#291205","#100904"],"amber":["#FFFFFF","#FFF6E5","#FFE4AE","#FFD37A","#F7BA40","#F3A912","#CC8800","#BB7F07","#AF7604","#A16B00","#694907","#493203","#332200","#211807","#0F0A01"],"gold":["#FFFFFF","#FFF7D6","#FFE88A","#FFD83D","#F0C105","#DCB104","#B79201","#A68503","#997B06","#8F7200","#5E4D08","#403507","#2B2408","#1F1903","#0D0B03"],"sunny":["#FFFFFF","#FDFBC9","#F9EE2F","#EBDF00","#DBD000","#C3B904","#A29A07","#918A0D","#847E0B","#7B7609","#55510C","#39370F","#28260B","#1C1B03","#0C0B04"],"spring":["#FFFFFF","#EEFCD4","#C5FC5F","#A8F31B","#93E006","#83C804","#6FA706","#629405","#588604","#567D0C","#3C570A","#2B3C0B","#1E290A","#151C08","#080A05"],"herbal":["#FFFFFF","#E0FFE0","#94FF94","#69F769","#3CE73C","#17D317","#15B015","#0C9C0C","#0B8C0B","#108210","#055C05","#084008","#082B08","#071F07","#050A05"],"green":["#FFFFFF","#E0FFE9","#9EFAAF","#77F38E","#45E362","#28D247","#24B23E","#1A9E32","#108E26","#0D8523","#095C18","#0A4014","#0A2B10","#071F0C","#050A06"],"malachite":["#FFFFFF","#E6FCFC","#88F9FB","#18EFF2","#00DDE0","#04C6C9","#0DA8AB","#0C9597","#0C8688","#007D80","#0C585A","#0A3D3D","#0D2A2B","#0A1C1C","#040A0A"],"arctic":["#FFFFFF","#DBFFF5","#8DFBDC","#52F2C5","#3FE0B1","#14CC98","#00AC7B","#05996F","#0A8A66","#197D61","#0E5944","#093E2F","#072B21","#041F17","#040A08"],"skyBlue":["#FFFFFF","#E8FAFF","#B8F0FF","#8AE6FF","#4AD6FC","#12C2F3","#00A4D1","#0492B9","#0382A6","#007899","#04566C","#073C4B","#052933","#061B21","#020B0D"],"blue":["#FFFFFF","#EDF8FF","#CFECFF","#B0DFFF","#85CEFF","#52BAFF","#199AF0","#118CDF","#0B7ECB","#0C72B6","#0D5382","#0D3B59","#0C283B","#0A1924","#030A0E"],"electricBlue":["#FFFFFF","#F2F7FF","#DEE9FF","#C7DAFF","#A9C7FE","#8BB2FC","#528EFF","#3F81FD","#2A72F8","#2969E3","#1549AB","#0C327A","#082254","#0A162B","#010712"],"orchid":["#FFFFFF","#FBF5FF","#F4E3FF","#EAD0FB","#DEB7F7","#D39CF7","#C46BFF","#B559F3","#AD42F5","#A139E5","#722BA1","#501A74","#36154C","#200F2B","#0B080D"],"fuchsia":["#FFFFFF","#FFF2FD","#FDE3F8","#F9CDF2","#F7B0EB","#F391E2","#F155D7","#E833CA","#D62BBA","#C427AA","#8A2178","#5E1A53","#450E3C","#290923","#0D050B"],"pink":["#FFFFFF","#FFF5F9","#FFE0ED","#FFCCE0","#FFADCE","#FF8FBC","#FF4791","#FF1F78","#F00563","#DB0D60","#9B0D46","#6C0931","#4B0B25","#2B0A17","#0D080A"]}};
 const PAL_LBL = {gray: 'Серый', coolGray: 'Холодный серый', warmGray: 'Тёплый серый', red: 'Красный', orange: 'Оранжевый', amber: 'Янтарный', gold: 'Золотой', sunny: 'Солнечный', spring: 'Весенний', herbal: 'Травяной', green: 'Зелёный', malachite: 'Малахит', arctic: 'Арктика', skyBlue: 'Небесный', blue: 'Синий', electricBlue: 'Электрик', orchid: 'Орхидея', fuchsia: 'Фуксия', pink: 'Розовый'};
@@ -1619,23 +1589,6 @@ const propSheet = (k, scope, host) => {
   draw(); };
 
 
-/* ИИ: список улучшений блока — системные и свои промты; у каждого — что он сделает */
-/* ИИ — одно окно из переключателя. Мало действий: пересобрать страницу, свой запрос, уложить в шаблоны, свои промты.
-   Если блок выделен — сверху выбор: вся страница или этот блок. Данные для запроса спрашиваются при запуске */
-/* запуск одного действия ИИ: свой запрос и промты по разметке — для любого блока; поля шаблона — только fit и write */
-const aiRun = async (b, id) => { const p = A.page, P = G.prompt(id);
-  if (b && (id === 'fit' || id === 'write' || P.input === 'fields')) return runPrompt(b, id);
-  let vals = {}; if (P && P.ask && P.ask.length) { vals = await askVals(P); if (!vals) return; }
-  if (id === 'rewrite' || P.input === 'markup') {
-    const r = await G.runMarkup(p, id, b ? [b.id] : null, vals);
-    p.blocks.forEach(x => { if (x.valuesBy === 'rewrite') { repick(x); x.valuesBy = null; } }); save(); editor();
-    return toast(r.n ? `«${P.name}»: изменено ${G.num(r.n, 'блок', 'блока', 'блоков')}${r.kept ? ` · ${G.num(r.kept, 'кнопку или строку таблицы', 'кнопки или строки таблицы', 'кнопок или строк таблицы')} Гриди вернул как было` : ''}` : `«${P.name}»: модель ничего не изменила`); }
-  const n = await G.runAdapt(p, id, null, vals); G.autoPick(p); save(); editor();
-  toast(n ? `«${P.name}»: обновлено ${G.num(n, 'блок', 'блока', 'блоков')}` : `«${P.name}»: модель ничего не изменила`); };
-/* роль блока в режиме текста: что это за часть страницы — от неё зависят подходящие шаблоны */
-/* роли для выбора: сначала роли сценария, потом общие роли того же вида страницы */
-/* роль — что это за часть страницы. Сначала роли сценария, остальные общие — свёрнуты в «Другие» */
-/* каталог шаблонов: категории по типу, сначала подходящие, у каждого — почему не подходит */
 /* выбрали макет руками — текст подгоняется под его поля и лимиты (модель; без модели — раскладывает код). Даты, числа, ссылки модель не трогает */
 let fitT = null;
 const fitToTpl = (b, now) => { clearTimeout(fitT); fitT = setTimeout(async () => { const p = A.page, t = G.tpl(b.tpl), st = G.llmSettings(); if (!t || !(st.mode === 'api' && st.key)) return;
@@ -1777,7 +1730,6 @@ ${src.map(d => d.textContent.trim()).join('\n')}`;
     catch (err) { done0(); if (err.message !== 'cancel') toast(err.message); } };
   /* чипсы ИИ: есть выделение в тексте — переписать его, нет — весь блок; нажатие не сбрасывает выделение */
   s.$$('[data-ai]').forEach(x => { x.addEventListener('pointerdown', ev => ev.preventDefault()); x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2], g = getSelection(), on = g.rangeCount && !g.isCollapsed && ed.contains(g.getRangeAt(0).commonAncestorContainer); aiRun(how, on ? selLines() : null); }; });
-  if (s.$('#tAsk')) s.$('#tAsk').onsubmit = ev => { ev.preventDefault(); const q = s.$('#tQ').value.trim(); if (!q) return; aiRun(q, null); s.$('#tQ').value = ''; };
   ed.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || ev.shiftKey) return; const d = cur(), k = d && d.dataset.k;
     if (k === 'li' && !d.textContent.trim()) { ev.preventDefault(); d.dataset.k = 'p'; mark(); return; }
     setTimeout(() => { norm(); const n = cur(); if (n && n !== d && k && k !== 'li') n.dataset.k = 'p'; mark(); }, 0); });

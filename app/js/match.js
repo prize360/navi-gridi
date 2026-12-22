@@ -504,8 +504,6 @@ G.checks = page0 => {
 };
 /* правила гайда — из library/rules.js (собран из rules.yaml), общие с Нави */
 G.rule = id => ((window.GUIDE_RULES || {}).rules || []).find(r => r.id === id) || null;
-G.CHECK_CATS = [['text', 'Текст и структура'], ['tpl', 'Шаблоны'], ['navi', 'Навигация — правила Нави']];
-
 })();
 
 /* ---------- выбор шаблона для блока ---------- */
@@ -530,7 +528,6 @@ G.formFamily = b => { const s = G.src(b), it = s.items, bi = G.blockInfo(b), o =
 G.roleFamily = (b, page) => { const role = G.roleOf(G.scenario(page.scenario), b.role), out = new Set();
   for (const t of G.refTpls([].concat(role.prefer || [], role.templates || role.tpl || []))) if (G.typeOf(t)) out.add(G.typeOf(t));
   return out; };
-G.familyOf = (b, page) => { const f = G.formFamily(b); return f.length ? new Set(f) : G.roleFamily(b, page); };
 /* кандидаты блока: шаблоны семейства по форме, затем по роли — если с ними достаточно поправить текст (уровни 0–2);
    «изменить число пунктов» в семействе не берём: модель выдумывает недостающие пункты (третьего спикера, даты). Иначе все по рангу */
 const lv = x => (x ? x.tier || 0 : 9);
@@ -542,11 +539,6 @@ G.candidates = (b, page) => { const r = G.rank(b, page);
    если в админке только «изменить число пунктов» или «изменить текст под дизайн», а без админки есть подходящий лучше, — он, с пометкой «нужен дизайн» */
 /* решено: считаем, что в админке есть всё — «в админке или нет» на выбор не влияет. Берём самый низкий уровень (меньше всего правок текста) */
 const bestOf = c => c.reduce((a, x) => !a || lv(x) < lv(a) ? x : a, null);
-/* равные лучшему: тот же уровень и тот же статус «в админке» — между ними перебирает «Другой дизайн» (page.seed) */
-/* «Другой дизайн» перебирает только равных лучшему по уровню: шаблон, где текст надо резать, не подменяет тот, где всё встаёт */
-const peers = (c, best) => c.filter(x => lv(x) === lv(best));
-/* сколько вариантов у страницы для «Другого дизайна»: блоки, где есть из чего выбрать */
-G.designChoices = page => page.blocks.filter(b => b.role !== 'unparsed' && b.role !== 'content' && !b.tplLock).reduce((n, b) => { const c = G.candidates(b, page), best = bestOf(c); return n + (best && !G.tpl(best.t.id).component && peers(c, best).length > 1 ? 1 : 0); }, 0);
 /* маска сценария: пустой блок показывает пример своей роли — серым в «Тексте» и в шаблоне в «Шаблонах»; на страницу и в выгрузку не идёт */
 G.isEmpty = b => !String(b.text || '').trim();
 G.ghostText = (role, sc) => { const name = role.name.split(':')[0];
@@ -590,17 +582,3 @@ G.autoPick = (page, force) => {
 /* шаблоны, которых не хватает: ТЗ дизайнерам (служебное «Не разобрано» не считается) */
 G.missing = page => page.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).filter(b => { const t = G.tpl(b.tpl); if (!t) return true; if (!G.isLive(t)) return true; return (G.score(b, t, page).tier || 0) >= 3; }).map(b => ({b, t: G.tpl(b.tpl), role: G.roleOf(G.scenario(page.scenario), b.role).name, need: G.blockSummary(b), best: G.rank(b, page)[0]}));
 })();
-
-/* самопроверка шаблона: пробный текст → разметка → обратно в поля; что не вернулось на место — список полей */
-G.tplSelfTest = t => {
-  if (!t || t.component || t.verbatim) return [];
-  const page = G.newPage('test'); page.scenario = (G.lib.all('scenarios')[0] || {}).id;
-  const b = G.newBlock(/^Первый экран/.test(t.name + ' ' + (t.type || '')) ? 'hero' : ((t.roles || [])[0] || 'vrez')); b.tpl = t.id; page.blocks = [b];
-  let c = 0; const val = f => f.role === 'num' ? '' : (f.role === 'btn' ? 'Кнопка' : f.label.replace(/\s+/g, '')) + (++c) + ' проба';
-  const v = {top: {}, items: []}; (t.fields || []).forEach(f => v.top[f.k] = val(f));
-  if (t.items) for (let i = 0; i < (t.items.any ? 3 : t.items.n); i++) { const o = {}; t.items.fields.forEach(f => o[f.k] = val(f)); v.items.push(o); }
-  b.text = G.valuesToMarkup(b, t, v); const r = G.autoFill(b, t, page), bad = [];
-  (t.fields || []).forEach(f => { if (f.role !== 'num' && r.top[f.k] !== v.top[f.k]) bad.push(f.label); });
-  v.items.forEach((o, i) => t.items.fields.forEach(f => { if (f.role !== 'num' && (r.items[i] || {})[f.k] !== o[f.k] && !bad.includes(f.label + ' у элемента')) bad.push(f.label + ' у элемента'); }));
-  return bad;
-};

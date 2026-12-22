@@ -38,8 +38,6 @@ G.library = {
 };
 const KINDS = {templates: 'Шаблоны', scenarios: 'Сценарии', prompts: 'Промты', icons: 'Иконки'};
 G.KINDS = KINDS; G.examples = G.examples || [];
-/* пример страницы → новая копия: id и даты свои, блоки — глубокая копия */
-G.fromExample = x => ({...G.clone(x), id: G.uid('p'), created: Date.now(), updated: Date.now(), story: []});
 /* своя копия системного элемента после обновления библиотеки: новые поля из системного дописываются, свои правки не трогаются.
    У сценария — и в блоках с тем же id */
 G.mergeNew = (sys, mine) => { const o = {...mine};
@@ -103,9 +101,6 @@ G.tpl = id => { if (!id) return null; if (!G._tplIndex) { G._tplIndex = {...G.im
 G.tplByName = name => G.tpls().find(t => t.id === name || t.name === name || (t.status && t.status.rename === name)) || null;
 G.scenario = id => G.lib.get('scenarios', id) || G.lib.all('scenarios')[0];
 G.prompt = id => G.lib.get('prompts', id);
-/* правила сценария — в терминах ответа своего промта: правило в чужом формате модель выполняет вместо основного */
-/* правила сценария уходят в промт разбора: пишите их в терминах ролей сценария и формы текста, без слов конкретной редакции */
-G.rulesLint = (kind, rules) => 'Правила уточняют разбор, формат ответа они не меняют. Пишите в терминах ролей сценария (их названия — в списке блоков) и формы текста: заголовок, пункты, кнопка, подпись.';
 const SYS_ROLES = {hero: {id: 'hero', name: 'Первый экран', meaning: 'Заголовок, главное сообщение и действие'}, cta: {id: 'cta', name: 'Целевое действие', meaning: 'Кнопка или форма — главное действие страницы'}, unparsed: {id: 'unparsed', name: 'Не разобрано', meaning: 'Абзацы, которые модель не разложила по блокам', verbatim: true, system: true}};
 /* роль блока: из сценария, иначе — общая роль того же вида страницы (library/scenarios.js), иначе служебная */
 const sharedRole = (sc, id) => { const r = (G.ROLES || []).find(x => x.id === id && x.kind === (sc.kind || 'landing')); if (!r) return null; const o = {...r}; delete o.kind; return o; };
@@ -226,49 +221,12 @@ G.parse = text => {
   src.table = G.isTable(src.paras.filter(p => p.includes(' | ')));
   return src;
 };
-/* ---------- разметка при вставке (В-правила): один раз, результат виден в «Тексте» и его можно поправить ---------- */
-/* В2: список без маркеров — после строки с двоеточием идут строки на «;», последняя на «.» */
-G.unmarkedLists = ls => {
-  const out = [...ls], plain = l => l.trim() && !G.MARKED(l);
-  for (let i = 0; i < out.length; i++) {
-    if (!plain(out[i]) || !/:\s*$/.test(out[i].trim())) continue;
-    let j = i + 1; while (j < out.length && plain(out[j]) && /;\s*$/.test(out[j].trim()) && out[j].trim().length <= 300) j++;
-    const lastOk = j < out.length && plain(out[j]) && out[j].trim().length <= 300 && /[.!]\s*$/.test(out[j].trim());
-    const n = j - (i + 1) + (lastOk ? 1 : 0);
-    if (n >= 2) { for (let k = i + 1; k < i + 1 + n; k++) out[k] = '- ' + out[k].trim(); i += n; }
-  }
-  return out;
-};
-G.premark = text => {
-  const used = new Set(); let ls = G.dropMeta(text).split('\n');
-  const l2 = G.unmarkedLists(ls); if (l2.some((l, i) => l !== ls[i])) used.add('В2'); ls = l2;
-  /* В3: строка «Текст | https://…» без разметки — кнопка */
-  ls = ls.map(l => { const t = l.trim(); if (!G.MARKED(t) && t.split(' | ').length === 2 && /^.{1,60}\s\|\s(?:https?:\/\/|www\.)\S+$/.test(t)) { used.add('В3'); return '[кнопка] ' + t; } return l; });
-  return {text: ls.join('\n'), used: [...used]};
-};
-G.serialize = (s, opts = {}) => {
-  const o = [];
-  const meta = () => (s.meta || []).filter(Boolean).forEach(m => o.push(m));
-  if (s.title) { o.push(`[${s.level || opts.level || 'h2'}] ${s.title}`); meta(); }
-  if (s.lead) o.push(...String(s.lead).split(/\n+/).filter(Boolean));
-  if (!s.title) meta();
-  (s.items || []).forEach(i => {
-    if (i.h3) { o.push('[h3] ' + i.title); if (i.text) o.push(...String(i.text).split('\n')); }
-    else o.push('- ' + (i.title && i.text ? i.title + (i.sep || ' — ') + i.text : i.title || i.text) + (i.meta ? ' — ' + i.meta : ''));
-    if (i.h3 && i.meta) o.push(i.meta);
-    if (i.cta) o.push('[кнопка] ' + i.cta + (i.url ? ' | ' + i.url : ''));
-  });
-  (s.images || []).forEach(c => o.push('[картинка] ' + c));
-  (s.cta || []).forEach((c, k) => o.push('[кнопка] ' + c + ((s.urls || [])[k] ? ' | ' + s.urls[k] : '')));
-  return o.join('\n');
-};
 G.src = b => { if (b._srcFor !== b.text) { b._src = G.parse(b.text); b._srcFor = b.text; } return b._src; };
 
 /* ---------- страница ---------- */
 G.newPage = (name, scenarioId, text) => ({schema: G.SCHEMA, id: G.uid('p'), name: name || 'Без названия', scenario: scenarioId, text: text || '', blocks: [], story: [], created: Date.now(), updated: Date.now()});
 G.newBlock = (role, text = '') => ({id: G.uid(), role, text, tpl: null, tplLock: false, values: null, valuesFor: '', valuesBy: '', images: {}, tips: []});
 G.stale = () => false; /* значений отдельно от текста больше нет */
-G.paras = (text, max) => { const out = []; let n = 0; for (const l of String(text || '').split(/\n+/).map(x => x.trim()).filter(Boolean)) { if (max && n + l.length > max) break; out.push(l); n += l.length; } return out; };
 /* целевое действие: роль блока или шаблон целевого действия (форма) — у статьи роли нет, но шаблон можно поставить */
 G.isCta = b => b.role === 'cta' || b.role === 'subscribe' || (() => { const t = G.tpl(b.tpl); return !!(t && t.roles && t.roles.includes('cta')); })();
 
@@ -310,26 +268,3 @@ G.autoImages = page => { const used = new Set(), ctx = G.imgCtx(page), ch = new 
       const type = G.imgSlotType(t), pick = G.imgMatch(G.iconText(b, k), ctx, {type, exclude: used})[0] || G.images().find(x => x.type === 'фон' && !used.has(x.id));
       if (!pick) continue; b.images = b.images || {}; b.images[k] = {lib: pick.id, auto: 1}; used.add(pick.id); ch.add(b); } }
   return [...ch]; };
-/* вставка из Google Docs и Word: заголовки, списки, картинки, таблицы → разметка */
-G.htmlToMarkup = html => {
-  const d = new DOMParser().parseFromString(html, 'text/html'), out = [];
-  const walk = n => {
-    if (n.nodeType !== 1) return;
-    const tag = n.tagName.toLowerCase(), t = () => n.textContent.replace(/\s+/g, ' ').trim();
-    if (/^h1$/.test(tag)) return out.push('[h1] ' + t());
-    if (/^h2$/.test(tag)) return out.push('[h2] ' + t());
-    if (/^h[3-6]$/.test(tag)) return out.push('[h3] ' + t());
-    if (tag === 'li') return out.push('- ' + t());
-    if (tag === 'img') return n.alt ? out.push('[картинка] ' + n.alt) : null;
-    if (tag === 'tr') return out.push([...n.children].map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
-    if (tag === 'p' || tag === 'div' && !n.querySelector('p,div,li,h1,h2,h3,table,img')) {
-      const x = t(), a = n.querySelector('a[href]');
-      if (x && a && a.textContent.trim().length >= x.length / 2) out.push('[кнопка] ' + x + ' | ' + a.getAttribute('href'));
-      else if (x) out.push(x);
-      n.querySelectorAll('img').forEach(walk); return;
-    }
-    [...n.children].forEach(walk);
-  };
-  [...d.body.children].forEach(walk);
-  return out.join('\n');
-};
