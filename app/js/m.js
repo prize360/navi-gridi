@@ -1170,15 +1170,23 @@ const pickAsset = (b, key, done) => { const p = A.page, ic = iconSlots(b).find(o
   s.$('.gx-up input').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
     try { const r = await webImage(f, o.ratio, o.size, o.kind); b.images = b.images || {}; b.images[key] = {...(b.images[key] || {}), data: r.data}; fin(); toast(`Картинка ${r.w}×${r.h}${r.cropped ? ' — обрезана под ' + o.ratio : ''}`); }
     catch (err) { toast('Не удалось открыть картинку: ' + err.message); } }; };
+/* «Другие виды»: по одному шаблону каждого вида, которого нет среди подходящих, — чтобы любой блок можно было сделать вопросами, карточками, текстом… */
+const OTHER_V = ['cards', 'list', 'chess', 'numbers', 'text', 'accent', 'faq'];
+const otherViews = (b, p, have) => { if (b.role === 'hero' || G.isCta(b)) return []; const S = G.starterSet && G.starterSet();
+  const all = G.tpls().filter(t => (!t.component || ['accordion', 'article-text'].includes(t.id)) && G.isLive(t) && (!S || S.has(t.id)) && !['Первый экран', 'Регистрация', 'Видео'].includes(G.typeOf(t)));
+  return OTHER_V.filter(v => !have.has(v)).map(v => all.filter(t => G.viewOf(t) === v).map(t => { try { return {t, ...G.score(b, t, p)}; } catch (err) { return {t, tier: 9, score: 0}; } }).sort((a, c) => (a.tier || 0) - (c.tier || 0) || (c.score || 0) - (a.score || 0))[0]).filter(Boolean); };
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
   /* плитки по виду: карточки, список, шахматка… Порядок запоминаем, пока открыт этот раздел: выбор шаблона плитки не переставляет */
-  let top = ranked.slice(0, 15);
-  if (GX.tord && GX.tord.id === b.id) { const by = new Map(ranked.map(r => [r.t.id, r])); top = GX.tord.ids.map(id => by.get(id) || (G.tpl(id) ? {t: G.tpl(id)} : null)).filter(Boolean); }
-  else GX.tord = {id: b.id, ids: top.map(r => r.t.id)};
-  if (b.tpl && !top.some(r => r.t.id === b.tpl) && G.tpl(b.tpl)) { top.push({t: G.tpl(b.tpl)}); GX.tord.ids.push(b.tpl); }
-  const order = [...new Set(top.map(r => G.viewOf(r.t)))];
-  el.innerHTML = order.map(v => `${order.length > 1 ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>`).join('');
-  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
+  let top = ranked.slice(0, 15), oth;
+  if (GX.tord && GX.tord.id === b.id) { const by = new Map(ranked.map(r => [r.t.id, r])); top = GX.tord.ids.map(id => by.get(id) || (G.tpl(id) ? {t: G.tpl(id)} : null)).filter(Boolean); oth = (GX.tord.oth || []).map(id => G.tpl(id)).filter(Boolean).map(t => ({t})); }
+  else { if (b.tpl && !top.some(r => r.t.id === b.tpl) && G.tpl(b.tpl)) top.push({t: G.tpl(b.tpl)}); oth = otherViews(b, p, new Set(top.map(r => G.viewOf(r.t)))); GX.tord = {id: b.id, ids: top.map(r => r.t.id), oth: oth.map(r => r.t.id)}; }
+  const order = [...new Set(top.map(r => G.viewOf(r.t)))], tile = r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`;
+  el.innerHTML = order.map(v => `${order.length > 1 || oth.length ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(tile).join('')}</div>`).join('')
+    + (oth.length ? `<p class="gx-sub">Другие виды</p><div class="gx-tiles">${oth.map(tile).join('')}</div>` : '');
+  /* выбор шаблона другого вида меняет и роль: аккордеон — блок вопросов; текст под новый шаблон раскладывает модель */
+  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { const t = G.tpl(x.dataset.tp); b.tpl = x.dataset.tp; b.tplLock = true; b.values = null;
+      if (t && G.viewOf(t) === 'faq' && b.role !== 'faq') b.role = 'faq'; else if (t && G.viewOf(t) !== 'faq' && b.role === 'faq') b.role = 'block';
+      save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
 /* «Текст»: тот же редактор строк с ИИ, только в главе; изменения — когда уходишь из поля */
 const gxText = (b, el) => textSheet(b, el);
@@ -1701,7 +1709,8 @@ const textSheet = (b, host) => { const src = lines(b.text), keep = src.filter(l 
       <p class="hint">Выделите текст — появится меню: вид строки и ИИ для выделенного. Кнопка — «Текст | ссылка».</p></div>
     <div class="rte-pop" id="tPop" role="toolbar" aria-label="Выделенный текст" hidden>${RTK.map(([k, n]) => `<button data-rk="${k}">${n}</button>`).join('')}</div>`;
   /* применить текст: поменяли — макет подбирается заново (макет всегда из текста); пусто — блок уходит только при закрытии окна */
-  const commit = fin => { const t = back ? orig : out(); if (t === b.text) return false; if (!t.trim()) { if (fin) delBlock(b); return false; } b.text = t; b.values = null; b.tplLock = false; b.tplHold = false; if (typeof GX !== 'undefined') GX.tord = null; repick(b); save(); return true; };
+  let keepTpl = false; /* правка ИИ по словам: шаблон не перевыбираем */
+  const commit = fin => { const t = back ? orig : out(); if (t === b.text) return false; if (!t.trim()) { if (fin) delBlock(b); return false; } b.text = t; b.values = null; if (keepTpl) { keepTpl = false; save(); return true; } b.tplLock = false; b.tplHold = false; if (typeof GX !== 'undefined') GX.tord = null; repick(b); save(); return true; };
   if (window.__tMark) document.removeEventListener('selectionchange', window.__tMark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); }
   const s = host ? (host.innerHTML = html, {root: host, $: q => host.querySelector(q), $$: q => [...host.querySelectorAll(q)], close() {}})
     : sheet(html, {cls: 'tall text nodk tbig', onClose: () => { document.removeEventListener('selectionchange', mark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); }
@@ -1729,10 +1738,11 @@ const textSheet = (b, host) => { const src = lines(b.text), keep = src.filter(l 
   const aiRun = async (how, L) => { const all = !L || !L.length, src = (all ? [...ed.children] : L).filter(d => d.dataset.k !== 'btn' && d.textContent.trim());
     if (!src.length) return toast('Нечего переписывать');
     const prompt = `Ты редактор текста страницы мероприятия. Задача: ${how}.
-Правила: сохрани все числа, даты, время, цены, ссылки, имена и названия; не добавляй фактов, которых нет; пиши просто, для гостя; без восклицаний и канцелярита. Количество строк можно менять, если так лучше. Перепиши формулировки по задаче — не возвращай текст без изменений. Строки — без разметки и маркеров списка.
+Правила: сохрани все числа, даты, время, цены, ссылки, имена и названия; не добавляй фактов, которых нет; пиши просто, для гостя; без восклицаний и канцелярита. Перепиши формулировки по задаче — не возвращай текст без изменений.
+Структуру не меняй: верни ровно столько строк, сколько дано, в том же порядке — строка N заменяет строку N. Если в строке есть « — », это пара (вопрос — ответ, заголовок — описание): верни тоже пару через « — », вопрос оставь вопросом. Без разметки и маркеров списка.
 Верни только JSON: {"lines": ["строка", "..."]}
 
-СТРОКИ:
+СТРОКИ (${src.length}):
 ${src.map(d => d.textContent.trim()).join('\n')}`;
     const chips = [...s.$$('[data-ai]'), ...pop.querySelectorAll('[data-ai]')], btn = chips.find(x => x.dataset.ai === TAI.find(([, , h]) => h === how)?.[0]), lab = btn && btn.innerHTML;
     if (chips.some(x => x.disabled)) return; chips.forEach(x => { x.disabled = true; }); if (btn) btn.innerHTML = '<span class="gx-dots"><i></i><i></i><i></i></span>';
@@ -1743,9 +1753,11 @@ ${src.map(d => d.textContent.trim()).join('\n')}`;
       if (!out.length) return toast('Модель не вернула текст — попробуйте ещё раз');
       if (out.join('\n') === src.map(d => d.textContent.trim()).join('\n')) return toast('Модель не нашла, что поменять');
       if (!ed.isConnected) return toast('Раздел закрыли — текст не изменён');
-      const k0 = src[0].dataset.k, kinds = src.map(d => d.dataset.k), at = src[0];
-      out.forEach((t, i) => { const d = document.createElement('div'); d.dataset.k = out.length === src.length ? kinds[i] : (i === 0 ? k0 : k0 === 'h2' ? 'p' : k0); d.textContent = t; at.before(d); });
-      src.forEach(d => d.remove()); pop.hidden = true; if (host && commit()) { canvas(); gxQRefresh(); } toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
+      /* правка слов не меняет структуру: столько же строк, пары «вопрос — ответ» остаются парами, цифры из исходника; иначе не применяем */
+      const was = src.map(d => d.textContent.trim()), pair = t => / [—–-] /.test(t);
+      if (out.length !== src.length || was.some((t, i) => pair(t) && !pair(out[i])) || !pkDigitsOk(out.join(' '), was.join(' '))) return toast('Не получилось сохранить структуру — текст не изменён, попробуйте ещё раз');
+      out.forEach((t, i) => { src[i].textContent = t; });
+      pop.hidden = true; keepTpl = true; if (host && commit()) { canvas(); gxQRefresh(); } toast(all ? 'Текст блока переписан' : 'Выделенное переписано'); }
     catch (err) { done0(); if (err.message !== 'cancel') toast(err.message); } };
   /* чипсы ИИ: есть выделение в тексте — переписать его, нет — весь блок; нажатие не сбрасывает выделение */
   s.$$('[data-ai]').forEach(x => { x.addEventListener('pointerdown', ev => ev.preventDefault()); x.onclick = () => { const how = TAI.find(([k]) => k === x.dataset.ai)[2], g = getSelection(), on = g.rangeCount && !g.isCollapsed && ed.contains(g.getRangeAt(0).commonAncestorContainer); aiRun(how, on ? selLines() : null); }; });
