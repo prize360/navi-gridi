@@ -1732,3 +1732,4 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 /* пересборка: справа — уже собранная страница */
 .pk-pvw{flex:1;min-width:0;overflow:auto;height:100%;padding:80px 32px;box-sizing:border-box}
 body.gx.gx-pv #eMain>.cvw{padding:0!important}
+body.gx.gx-pv #eMain>.cvw{padding:72px 0 0!important}
