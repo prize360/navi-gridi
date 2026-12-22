@@ -1733,3 +1733,5 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .pk-pvw{flex:1;min-width:0;overflow:auto;height:100%;padding:80px 32px;box-sizing:border-box}
 body.gx.gx-pv #eMain>.cvw{padding:0!important}
 body.gx.gx-pv #eMain>.cvw{padding:72px 0 0!important}
+#eMain .cb.gx-er>.gx-pen{background:var(--gx-neg)} #eMain .cb.gx-wr>.gx-pen{background:var(--gx-warn)}
+body.gx:not(.gx-pv) #eMain .cb.gx-er:hover::after{box-shadow:inset 0 0 0 2px rgba(243,27,49,.5)} body.gx:not(.gx-pv) #eMain .cb.gx-wr:hover::after{box-shadow:inset 0 0 0 2px rgba(243,169,18,.6)}

@@ -916,7 +916,7 @@ const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
 /* вопросы гостя страницы — сверху панели; обновляются сами, пока автор печатает в «Главном» */
 const gxQ = (Q, local) => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some(x => x.lv === 'stuck') ? ' st' : ''}">${Q.map(x => gxIssue(x, local)).join('')}</div>` : ''}</div>`;
 /* замечания пересчитываются после любой правки: в «Главном» — пока печатаешь, в разделе — когда текст применился */
-const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (!el) return; const Q = gxIssues(A.page), b = A.sel && A.page.blocks.find(x => x.id === A.sel); el.outerHTML = b ? gxQ(Q.filter(x => x.block === b), 1) : gxQ(Q); };
+const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (!el) return; setTimeout(gxMarks, 0); const Q = gxIssues(A.page), b = A.sel && A.page.blocks.find(x => x.id === A.sel); el.outerHTML = b ? gxQ(Q.filter(x => x.block === b), 1) : gxQ(Q); };
 /* есть ли что сбрасывать в главе — для иконки в шапке; картинки не сбрасываются */
 const gxRsOf = (k, b, p) => b ? (k === 'text' ? !!(blockOrig(b) && blockOrig(b) !== b.text) : k === 'tpl' ? !!b.tplLock : k === 'color' ? !!(b.look && b.look.bg) : k === 'anim' ? !!(b.look && animOf(b.look.anim)) : false)
   : k === 'look' ? (pl => !!(pl.bg || (pl.rhythm && pl.rhythm !== 'none') || animOf(pl.anim) || p.blocks.some(x => x.look && (x.look.bg || animOf(x.look.anim)))))(p.look || {}) : false;
@@ -959,7 +959,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     if (B('path')) gxPath(B('path'), Q);
     if (B('look')) { B('look').innerHTML = gxSub('Цвет') + '<div id="gxLc"></div>' + gxSub('Анимации') + '<div id="gxLa"></div>'; propSheet('color', 'page', gxHost(B('look').querySelector('#gxLc'), 'sty')); propSheet('anim', 'page', gxHost(B('look').querySelector('#gxLa'), 'sty')); }
     if (B('img')) gxImgs(B('img'), p.blocks); }
-  gxFloats(); };
+  gxFloats(); gxMarks(); };
 /* «Главное»: факты события и публикация. Правка — сразу на странице */
 const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
   if (!D) { el.innerHTML = gxFld('gxNm', 'Название страницы', p.name); el.querySelector('#gxNm').oninput = ev => { p.name = ev.target.value; save(); }; return; }
@@ -1040,7 +1040,11 @@ const gxFloats = () => { const F = $app.querySelector('#gxFl'); if (!F) return; 
     : `<span></span><div class="gx-fl-r"><div class="gx-dd"><button class="gx-fb" data-f="dev" aria-haspopup="menu" aria-expanded="${GX.dev}" title="Размер экрана: ${dv[1]}">${dv[2]}</button>${GX.dev ? `<div class="gx-menu" role="menu">${DEVS.map(([w, n0, ic]) => `<button data-w="${w}" class="${w === dv[0] ? 'on' : ''}">${ic}<span>${n0}</span>${w === dv[0] ? I.check : ''}</button>`).join('')}</div>` : ''}</div><div class="gx-dd"><button class="gx-fb" data-f="share" aria-label="Поделиться" title="Поделиться">${gxIc.share}</button>${menu()}</div></div>`; };
 const gxDraw = () => { canvas(); gxCanvasBind(); gxPanel(); };
 /* холст: клик по разделу — его настройки; превью — без выбора, как у гостя */
+/* у раздела с замечанием карандаш при наведении — цвета замечания: красный «застрянет», жёлтый «сомневается» */
+const gxMarks = () => { const M = $app.querySelector('#eMain'); if (!M || !A.page) return; const QI = GX.pv ? [] : gxIssues(A.page);
+  M.querySelectorAll('.cb').forEach(x => { const q = QI.filter(y => y.block && y.block.id === x.dataset.id); x.classList.toggle('gx-er', q.some(y => y.lv === 'stuck')); x.classList.toggle('gx-wr', !!q.length && !q.some(y => y.lv === 'stuck')); }); };
 const gxCanvasBind = () => { const M = $app.querySelector('#eMain'); if (!M) return; document.body.classList.toggle('gx-pv', GX.pv);
+  gxMarks();
   M.querySelectorAll('.cb').forEach(x => { if (!GX.pv && !x.querySelector(':scope > .gx-pen')) x.insertAdjacentHTML('afterbegin', `<span class="gx-pen" aria-hidden="true">${gxIc.pen}</span>`); x.onmouseenter = null; x.ondblclick = null; x.classList.toggle('sel', !GX.pv && x.dataset.id === A.sel); x.classList.toggle('hl', !GX.pv && !A.sel && x.dataset.id === GX.hl);
     x.onclick = ev => { if (GX.pv || ev.target.closest('.tips')) return; ev.stopPropagation(); A.sel = x.dataset.id; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); }; });
   M.onclick = null; if (GX.pv) { const cv = M.querySelector('.cvp'); if (cv) { cv.style.width = '100%'; cv.style.zoom = 1; cv.style.setProperty('--z', 1); } } else fitCv(M); };
