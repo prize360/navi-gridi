@@ -266,6 +266,9 @@ G.score = (b, t, page) => {
   const quoted = bi.n && s.items.filter(i => /^[«"„“]/.test(String(i.text || '').trim()) || / — [«"„“]/.test(String(i.text || ''))).length * 2 >= bi.n;
   if (t.layout === 'people' && (quoted || b.role === 'proof')) pen('design', 10, 'отзывы — цитатами');
   if (b.role === 'partners' && G.typeOf(t) !== 'Партнёры' && !t.component) pen('design', 10, 'партнёры — логотипами');
+  if (G.typeOf(t) === 'Партнёры' && b.role !== 'partners') badk('design', 'логотипы — только для партнёров');
+  /* карточки и шахматка с заголовком пункта, а у пунктов длинный текст без заголовка — пустые H3: лучше список */
+  if (t.items && ['grid', 'listsplit'].includes(t.layout) && bi.n && ti.iTitle && ti.iTitle.role === 'title' && s.items.filter(i => !i.title && G.len(i.text || '') > (ti.iTitle.max || 30)).length * 2 > bi.n) pen('fields', 15, 'у пунктов нет заголовков');
   /* короткие факты («2 дня», «Онлайн», «Бесплатно») — строкой «Цифр», а не карточками или шахматкой */
   if (bi.n >= 2 && t.layout !== 'stats' && !t.component && !['partners', 'speakers', 'program'].includes(b.role) && s.items.every(i => { const x = String(i.title || i.text || '').trim(); return !(i.title && i.text) && G.len(x) <= 20 && (/^\d/.test(x) || FACT.test(x)); })) pen('design', 5, 'короткие факты — цифрами');
   /* факты одной строкой — вариант «Цифр» без подписи; отзывы в кавычках — цитатами */
@@ -594,14 +597,15 @@ G.autoPick = (page, force) => {
     /* программа со временем — шаги со временем, а не карточки или шахматка */
     const its = G.src(b).items, timed = its.length >= 2 && its.filter(x => /^\s*\d{1,2}[:.]\d{2}/.test(x.title || x.text || '')).length * 2 >= its.length;
     const pool = fixed ? [best] : [...new Map([...c.filter(x => lv(x) <= lv(best)), ...G.rank(b, page).filter(x => lv(x) <= lv(best) + (lv(best) <= 1 ? 1 : 0) && !G.tpl(x.t.id).component)].map(x => [x.t.id, x])).values()].slice(0, 14);
-    steps.push({b0, opts: pool.map(x => ({id: x.t.id, view: G.viewOf(x.t), cost: (lv(x) - lv(best)) * 2 + (c.includes(x) ? 0 : 0.3) + (timed ? (x.t.layout === 'program' ? 0 : x.t.layout === 'timeline' ? 1 : 2) : 0) + (ppl ? (x.t.layout === 'people' ? -Math.min(2, (lv(x) - lv(best)) * 2) : 3) : 0) + (seed ? hash(bi + x.t.id) * 0.6 : (x === best ? 0 : 0.05))
+    steps.push({b0, opts: pool.map(x => ({id: x.t.id, view: G.viewOf(x.t), role: b0.role, cost: (lv(x) - lv(best)) * 2 + (c.includes(x) ? 0 : 0.3) + (timed ? (x.t.layout === 'program' ? 0 : x.t.layout === 'timeline' ? 1.5 : 4) : 0) + (ppl ? (x.t.layout === 'people' ? -Math.min(2, (lv(x) - lv(best)) * 2) : 3) : 0) + (seed ? hash(bi + G.famOf(x.t)) * 0.9 : (x === best ? 0 : 0.05))
       /* вид из плана сборки: другой вид — дороже, если он не в списке «тоже подойдёт» */
       + (b0.view && G.viewOf(x.t) !== b0.view && !(b0.alt || []).includes(G.viewOf(x.t)) ? 1.5 : 0)}))});
   }
   /* соседи: тот же шаблон — дорого, тот же вид — заметно (кроме вопросов, формы, баннера) */
   /* ритм: два тяжёлых раздела подряд (карточки, шахматка, галерея, видео) — чуть дороже, чем тяжёлый и лёгкий */
   const HEAVY = new Set(['cards', 'chess', 'gallery', 'media']);
-  const pair = (a, z) => (HEAVY.has(a.view) && HEAVY.has(z.view) ? 1 : 0) + (a.id && G.famOf(G.tpl(a.id)) === G.famOf(G.tpl(z.id)) ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
+  /* программа по дням — блоки подряд одного макета, это одна программа: соседство не штрафуем */
+  const pair = (a, z) => a.role === 'program' && z.role === 'program' ? 0 : (HEAVY.has(a.view) && HEAVY.has(z.view) ? 1 : 0) + (a.id && G.famOf(G.tpl(a.id)) === G.famOf(G.tpl(z.id)) ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
   let row = steps.length ? steps[0].opts.map(o => ({c: o.cost, from: -1})) : [];
   const back = [row];
   for (let k = 1; k < steps.length; k++) { const P = steps[k - 1].opts;

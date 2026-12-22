@@ -662,6 +662,18 @@ const pkSize = D => { const n = String((PK && PK.text) || '').length, src = (D.p
 const pkSplit = L => { if (L.length !== 1 || L[0].length < 120) return L; const t = L[0];
   let p = t.split(/;\s+/); if (p.length >= 3) return p.map(x => x.trim().replace(/[.;]$/, '')).filter(Boolean);
   p = t.match(/[^.!?]+[.!?]+(?=\s|$)/g) || []; return p.length >= 3 ? p.map(x => x.trim()) : L; };
+/* программа строкой: «День 1, 15 апреля: сессия (10:00–11:30), панель (12:00–13:00), обед» — по пункту на сессию со временем,
+   день — отдельным блоком программы. Иначе модель сжимает день в один пункт и время теряется */
+const TMR = /\(?\b(\d{1,2}[:.]\d{2}(?:\s*[–—-]\s*\d{1,2}[:.]\d{2})?)\)?/;
+const pkSessions = L => { const tc = l => (l.match(/\b\d{1,2}[:.]\d{2}\b/g) || []).length; if (!L.some(l => tc(l) >= 3) && !(L.length && L.every(l => tc(l) >= 2) && L.length >= 2)) return null;
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  return L.map(l => { const m = l.match(/^([^:()]{3,40}?):\s+(.+)$/), day = m && !/^\d{1,2}[:.]\d{2}/.test(l) ? m[1].trim() : '', body = day ? m[2] : l;
+    const segs0 = body.split(/[,;]\s+(?![^(]*\))/).map(x => x.trim().replace(/[.;]$/, '')).filter(Boolean), segs = [];
+    /* «мастер-классы в трёх залах: маркетплейсы, найм, финансы (14:00–17:00)» — перечень после двоеточия до времени — один пункт */
+    for (let k = 0; k < segs0.length; k++) { let x = segs0[k]; if (/:\s/.test(x) && !TMR.test(x)) { while (k + 1 < segs0.length && !TMR.test(x)) x += ', ' + segs0[++k]; } segs.push(x); }
+    const items = segs.map(sg => { const t = sg.match(TMR); if (!t) return cap(sg); const rest = sg.replace(t[0], '').replace(/\s{2,}/g, ' ').replace(/^[\s,—–-]+|[\s,—–-]+$/g, '');
+      return `${t[1].replace('.', ':').replace(/\s*[–—-]\s*/, '–')} — ${cap(rest || 'Сессия')}`; });
+    return {day, items}; }).filter(d => d.items.length); };
 /* числа в тексте модели — только те, что есть у автора: в фактах, ответах или материалах */
 const pkDigitsOk = (t, src) => (String(t).match(/\d[\d\s]*\d|\d/g) || []).map(x => x.replace(/\s/g, '')).every(x => src.replace(/\s/g, '').includes(x));
 const pkPlanAI = async D => {
@@ -733,6 +745,10 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   try { P0 = await pkPlanAI(D); } catch (err) { S.wait = ''; return chat(); }
   if (PK !== S) return;
   const {blocks, meta} = P0; S.planSrc = P0.src || 'code'; const all = b => b.from.flatMap(a => a.lines);
+  /* программа с временем внутри строк — по сессии на пункт, каждый день отдельным блоком программы */
+  for (let i = blocks.length - 1; i >= 0; i--) { const b = blocks[i]; if ((b.role || KROLE[b.k]) !== 'program' || !b.from.length) continue; const days = pkSessions(all(b)); if (!days) continue;
+    const mk = (d, k) => ({...b, id: b.id + (k ? '-' + k : ''), title: days.length > 1 && d.day ? d.day : b.title, shape: 'time', view: 'steps', alt: [], n: d.items.length, from: [{q: (b.from[0] || {}).q || '', lines: d.items}], aids: k ? [] : b.aids});
+    blocks.splice(i, 1, ...days.map(mk)); }
   const old = S.page ? await G.store.get(S.page) : null, seed = (old && old.seed) || 1 + Math.floor(Math.random() * 9973);
   const listy = b => b.shape !== 'text' && b.shape !== 'faq' && b.shape !== 'time' && b.shape !== 'people';
   const raw = b => { const L = listy(b) ? pkSplit(all(b)) : all(b), li = l => /^\s*\[кнопка\]/i.test(l) ? l : '- ' + l;
@@ -749,21 +765,28 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
   G.autoPick(draft, true);
   const L0 = HLIM(); let sub = '', ctT = '', title = '', j = null; const ok = new Set();
   const src = b => JSON.stringify(f) + ' ' + b.from.map(a => a.q + ' ' + a.lines.join(' ')).join(' ');
+  const numsOf = x => [...(x.match(/\b\d{1,2}[:.]\d{2}\b/g) || []).map(y => y.replace('.', ':').replace(/^0(\d)/, '$1')), ...(x.replace(/\b\d{1,2}[:.]\d{2}\b/g, ' ').match(/\d[\d\s]*\d/g) || []).map(y => y.replace(/\s/g, ''))];
+  const keepNums = (b, t) => { const have = new Set(numsOf(t)); return [...new Set(numsOf(b.from.map(a => a.lines.join(' ')).join(' ')))].filter(y => !have.has(y)); };
   /* честность: время, числа и люди — только из ответов; служебных пометок нет */
   const honest = (b, t) => { const s0 = src(b), items = t.split('\n').filter(l => /^\s*-\s/.test(l)).length, n = b.from.reduce((x, a) => x + a.lines.length, 0);
     if (!pkDigitsOk(t.replace(/^\s*\[кнопка\][^\n]*$/gm, '').replace(/^\s*\[[^\]]+\]\s*/gm, ''), s0)) return false;
     if (b.shape === 'people' && items > n) return false;
+    /* время и числа из ответов не теряются: каждое «10:00» и «80» автора должно остаться в тексте блока */
+    if (keepNums(b, t).length) return false;
     if (/в материалах|не указан|нет данных|уточняется у организатор/i.test(t)) return false; return true; };
   if (api && blocks.length) {
     S.wait = 'Пишу текст в шаблоны'; chat();
     const others = blocks.map(b => ({title: b.title, main: b.main || ''}));
-    const inp = (b, i, note) => G.fill(G.prompt('fill').text, {'цель': pkGoal(f), 'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, profile: D.profile || {}, block: {title: b.title, view: b.view || b.shape, main: b.main || '', write: !!b.write, answers: b.from.map(a => ({q: a.q, lines: a.lines}))}, others: others.filter((_, k) => k !== i), template: tplFields(draft.blocks[i])}, null, 1)}) + (note ? '\n\nПРОШЛЫЙ ОТВЕТ НЕ ВЛЕЗ В ЛИМИТЫ: ' + note + '. Сократи эти поля, факты сохрани.' : '');
+    const inp = (b, i, note) => G.fill(G.prompt('fill').text, {'цель': pkGoal(f), 'вход': JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, profile: D.profile || {}, block: {title: b.title, view: b.view || b.shape, main: b.main || '', write: !!b.write, answers: b.from.map(a => ({q: a.q, lines: a.lines}))}, others: others.filter((_, k) => k !== i), template: tplFields(draft.blocks[i])}, null, 1)}) + (note ? (/^Сохрани/.test(note) ? '\n\nПРОШЛЫЙ ОТВЕТ ПОТЕРЯЛ ФАКТЫ. ' + note + '.' : '\n\nПРОШЛЫЙ ОТВЕТ НЕ ВЛЕЗ В ЛИМИТЫ: ' + note + '. Сократи эти поля, факты сохрани.') : '');
     const run = async idx => { const R = await G.askMany('Пишу текст в шаблоны', idx.map(([i, note]) => inp(blocks[i], i, note)));
-      idx.forEach(([i], k) => { const bl = draft.blocks[i], before = bl.text; if (!tplFields(bl) || !R[k]) return; if (applyFill(bl, R[k]) && honest(blocks[i], bl.text)) ok.add(i); else bl.text = before; }); };
+      idx.forEach(([i], k) => { const bl = draft.blocks[i], before = bl.text; if (!tplFields(bl) || !R[k]) return; if (applyFill(bl, R[k]) && honest(blocks[i], bl.text)) { ok.add(i); delete lostN[i]; } else { if (applyFill(bl, R[k])) lostN[i] = keepNums(blocks[i], bl.text); bl.text = before; } }); };
+    const lostN = {};
     try { await run(blocks.map((b, i) => [i, ''])); if (PK !== S) return;
       /* не влезло — один повтор только этих блоков, с тем, какие поля длиннее */
       const over = draft.blocks.map((bl, i) => [i, G.overflow(bl, draft)]).filter(([i, o]) => ok.has(i) && o.length).map(([i, o]) => [i, o.map(x => `${x.label} — длиннее на ${x.over}`).join('; ')]);
-      if (over.length) { S.wait = 'Сокращаю то, что не влезло'; chat(); await run(over); } }
+      /* потеряла время или числа — один повтор с тем, что надо сохранить */
+      const keep = Object.entries(lostN).filter(([i, L]) => L && L.length && !ok.has(+i)).map(([i, L]) => [+i, 'Сохрани в тексте всё время и числа автора: ' + L.join(', ')]);
+      if (over.length || keep.length) { S.wait = 'Сокращаю то, что не влезло'; chat(); await run([...over, ...keep]); } }
     catch (err) { if (err.message === 'cancel') { S.wait = ''; return chat(); } toast('Модель не ответила по части блоков — там текст из ваших ответов как есть'); }
     if (PK !== S) return;
     draft.blocks.forEach(bl => { if (G.overflow(bl, draft).length) trimBlock(bl, draft); });
