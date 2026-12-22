@@ -868,6 +868,20 @@ const gxIssue = (x, local) => { const open = GX.ans === x.key;
   const ck = tip && !open;
   return `<div class="gx-iss ${x.lv}${ck ? ' ck' : ''}"${ck ? ` data-iss="${e(x.key)}" role="button" tabindex="0" title="${e(tip)}"` : ''}><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span><button class="gx-x" data-nv="${e(x.key)}" aria-label="Скрыть" title="Скрыть">✕</button>${act}</div>`; };
 /* ответ — как есть: в свой блок строкой или новым разделом на своём месте; под шаблон подгонит обычная подгонка */
+/* что знает страница: текст всех разделов, факты «Главного» и исходные материалы автора — для черновика ответа и встраивания */
+const gxCtx = (p, skip) => { const D = p.intake && p.intake.D; return [D ? 'ФАКТЫ: ' + JSON.stringify(D.facts) : '', 'СТРАНИЦА:\n' + p.blocks.filter(b => b !== skip).map(b => b.text).join('\n\n').slice(0, 6000), p.intake && p.intake.text ? 'МАТЕРИАЛЫ АВТОРА:\n' + String(p.intake.text).slice(0, 6000) : ''].filter(Boolean).join('\n\n'); };
+/* открыли ответ на замечание — модель сразу пишет черновик по всему, что уже есть на странице и в материалах; автор правит и добавляет */
+const gxDraft = async q => { const st = G.llmSettings(), P = $app.querySelector('#gxP'), f = P && P.querySelector('#gxA'); if (!f || !(st.mode === 'api' && st.key)) return;
+  const ph = f.placeholder; f.placeholder = 'Гриди пишет черновик…'; f.closest('.gx-f').classList.add('gx-drafting');
+  try { const j = await G.ask('Черновик ответа', `Гость, читая страницу мероприятия, споткнулся: «${q.text}». Напиши черновик ответа автора — 1–3 короткие строки для гостя.
+Бери только факты со страницы и из материалов автора ниже. Не выдумывай: если фактов для ответа нет — верни пустой список.
+Верни только JSON: {"lines": ["строка", "..."]}
+
+${gxCtx(A.page)}`, {noManual: true});
+    const L = (Array.isArray(j && j.lines) ? j.lines : []).map(x => String(x || '').trim()).filter(Boolean), f2 = $app.querySelector('#gxA');
+    if (f2 && GX.ans === q.key && !f2.value.trim()) { if (L.length) { f2.value = L.join('\n'); f2.focus(); } else f2.placeholder = 'На странице нет фактов для ответа — напишите сами'; } }
+  catch (err) { const f2 = $app.querySelector('#gxA'); if (f2) f2.placeholder = ph; }
+  { const f2 = $app.querySelector('#gxA'); if (f2) f2.closest('.gx-f').classList.remove('gx-drafting'); } };
 /* ответ на замечание: сразу встаёт как есть, затем модель переписывает этот раздел целиком с учётом ответа — для гостя,
    с сохранением фактов и разметки строк; без модели остаётся как вставили. Всю страницу не пересобираем: ручные правки целы */
 const gxWeave = async (b, q, ans) => { const st = G.llmSettings(); if (!(st.mode === 'api' && st.key)) return;
@@ -876,10 +890,13 @@ const gxWeave = async (b, q, ans) => { const st = G.llmSettings(); if (!(st.mode
 Встрой ответ автора в текст раздела так, чтобы он читался естественно для гостя: не копируй ответ дословно, если он написан для себя, черновиком или обрывками; убери повторы с тем, что уже есть в разделе.
 Правила: сохрани все числа, даты, время, цены, ссылки, имена и названия; не добавляй фактов, которых нет ни в разделе, ни в ответе; пиши просто, без восклицаний и канцелярита.
 Разметку строк сохрани: метки в начале строки ([h2], [кнопка], [картинка] и подобные) и «- » у пунктов списка. Кнопку вида «[кнопка] Текст | ссылка» не меняй.
+Остальная страница и материалы ниже — только чтобы не повторяться и не противоречить; в раздел из них ничего не переноси.
 Верни только JSON: {"lines": ["строка", "..."]}
 
 ТЕКСТ РАЗДЕЛА:
-${b.text}`;
+${b.text}
+
+${gxCtx(A.page, b)}`;
   try { const j = await G.ask('Ответ в раздел', prompt, {noManual: true}); const L = (Array.isArray(j && j.lines) ? j.lines : []).map(x => String(x || '').trim()).filter(Boolean);
     if (L.length && b.text === before) { b.text = L.join('\n'); b.values = null; if (!b.tplLock) repick(b); save(); redrawBlock(b); if (A.sel === b.id) gxPanel(); else gxQRefresh(); fitToTpl(b); toast('Ответ встроен в «' + roleName(b) + '»'); } }
   catch (err) { if (err.message !== 'cancel') toast('Ответ вставлен как есть: ' + err.message); }
@@ -1045,7 +1062,7 @@ const editor = () => {
       if (q.fix === 'offer' && q.offer) { if (!readFix(p, q.offer)) return toast('Блок уже изменился — поправьте его сами'); const R0 = pkRead(p); R0.need = R0.need.filter(y => y.offer !== q.offer); R0.fixed.push({...q.offer}); p.intake.read = R0; save(); gxDraw(); return; }
       if (q.fix === 'main') { A.sel = null; GX.grp = 'main'; return gxPanel(); }
       if (q.fix === 'open' && q.block) { A.sel = q.block.id; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); return; }
-      if (q.fix === 'answer') { GX.ans = q.key; gxPanel(); const f = P.querySelector('#gxA'); if (f) f.focus(); } return; }
+      if (q.fix === 'answer') { GX.ans = q.key; gxPanel(); const f = P.querySelector('#gxA'); if (f) f.focus(); gxDraft(q); } return; }
     if (d.ch) { if (b) GX.sg = GX.sg === d.ch ? '' : d.ch; else GX.grp = GX.grp === d.ch ? '' : d.ch; return gxPanel(); }
     if (d.open) { A.sel = d.open; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); const el = $app.querySelector(`.cb[data-id="${d.open}"]`), M = $app.querySelector('#eMain'); if (el && M) M.scrollBy({top: el.getBoundingClientRect().top - M.getBoundingClientRect().top - 72, behavior: 'smooth'}); return; }
     if (d.hl) { GX.hl = GX.hl === d.hl ? null : d.hl; gxCanvasBind(); gxPanel(); const el = $app.querySelector(`.cb[data-id="${d.hl}"]`), M = $app.querySelector('#eMain'); if (GX.hl && el && M) M.scrollBy({top: el.getBoundingClientRect().top - M.getBoundingClientRect().top - 72, behavior: 'smooth'}); return; }

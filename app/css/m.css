@@ -1718,3 +1718,4 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 /* раздел, который модель переписывает после ответа */
 .cb.gx-busy{animation:gxbz 1.2s ease-in-out infinite}
 @keyframes gxbz{0%,100%{opacity:1}50%{opacity:.45}}
+.gx-f.gx-drafting textarea::placeholder{animation:gxbz 1.2s ease-in-out infinite}
