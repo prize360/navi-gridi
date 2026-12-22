@@ -894,7 +894,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   const hb = P.querySelector('#gxHb'); hb.hidden = !b;
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
-  if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = G.imageSlots(b, p).length || iconSlots(b).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
+  if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = gxSlots(b, p).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
     acc.innerHTML = gxQ(QB, 1)
       + chap('text', 'Текст', '', GX.sg === 'text', '', gxRsOf('text', b, p)) + chap('tpl', 'Макет', '', GX.sg === 'tpl', t ? tplLabel(t).name : '', gxRsOf('tpl', b, p))
       + chap('color', 'Цвет', '', GX.sg === 'color', own ? PAL_LBL[b.look.bg.hue] || 'Свой' : 'Как у страницы', gxRsOf('color', b, p)) + (slots ? chap('img', 'Картинки', '', GX.sg === 'img', G.num(slots, 'место', 'места', 'мест')) : '')
@@ -905,10 +905,10 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     if (B('text')) gxText(b, B('text'));
     if (B('tpl')) gxTpl(b, B('tpl'));
     if (B('color')) propSheet('color', 'block', gxHost(B('color'), 'sty'));
-    if (B('img')) propSheet('img', 'block', gxHost(B('img'), 'sty'));
+    if (B('img')) gxImgs(B('img'), [b]);
     if (B('anim')) propSheet('anim', 'block', gxHost(B('anim'), 'sty'));
   } else { const D = p.intake && p.intake.D;
-    const pl = p.look || {}, nImg = p.blocks.reduce((n, x) => n + G.imageSlots(x, p).length + iconSlots(x).length, 0);
+    const pl = p.look || {}, nImg = p.blocks.reduce((n, x) => n + gxSlots(x, p).length, 0);
     acc.innerHTML = gxQ(Q) + chap('main', 'Главное', '', GX.grp === 'main', D ? [D.facts.when, D.facts.action].filter(Boolean).join(' · ') : '')
       + chap('path', 'Структура', '', GX.grp === 'path', G.num(p.blocks.length, 'раздел', 'раздела', 'разделов'))
       + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '), gxRsOf('look', null, p))
@@ -919,7 +919,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     if (B('main')) gxMain(B('main'));
     if (B('path')) gxPath(B('path'), Q);
     if (B('look')) { B('look').innerHTML = gxSub('Цвет') + '<div id="gxLc"></div>' + gxSub('Анимации') + '<div id="gxLa"></div>'; propSheet('color', 'page', gxHost(B('look').querySelector('#gxLc'), 'sty')); propSheet('anim', 'page', gxHost(B('look').querySelector('#gxLa'), 'sty')); }
-    if (B('img')) propSheet('img', 'page', gxHost(B('img'), 'sty')); }
+    if (B('img')) gxImgs(B('img'), p.blocks); }
   gxFloats(); };
 /* «Главное»: факты события и публикация. Правка — сразу на странице */
 const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
@@ -955,9 +955,38 @@ const gxPath = (el, Q) => { const p = A.page;
     const mv = e2 => { to = spot(e2.clientY); show(to); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); drop(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); }); };
 /* «Макет»: плитки-схемы подходящих шаблонов; выбрал — сразу на странице, текст подгоняется */
+/* «Картинки»: все места под картинки и иконки — плиткой, как они выглядят на странице (человек без фото — аватар с инициалами).
+   Нажал — одно окно выбора: подходящие из библиотеки и «Загрузить свою» */
+const gxSlots = (b, p) => [...G.imageSlots(b, p).filter(o => !['video', 'map'].includes(o.kind)), ...iconSlots(b).map(o => ({...o, kind: 'icon'}))];
+const gxTileOf = (b, o) => { if (o.kind === 'icon') { const f = G.iconFor(b, o.key); return f ? `<span class="gx-ti ic">${f.ic.svg}</span>` : '<span class="gx-ti ph">иконка</span>'; }
+  if (o.data) return `<img src="${o.data}" alt="">`;
+  if (o.kind === 'photo' && o.alt) { const w = String(o.alt).trim(), ini = w.split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase(), hue = [...w].reduce((a, c) => a + c.charCodeAt(0), 0) % 6;
+    return `<span class="gx-ti ava av${hue}">${e(ini)}</span>`; }
+  return `<span class="gx-ti ph">${o.kind === 'logo' ? 'логотип' : o.kind === 'photo' ? 'фото' : 'картинка'}</span>`; };
+const gxImgs = (el, list) => { const p = A.page, all = list.flatMap(b => gxSlots(b, p).map(o => ({b, o})));
+  if (!all.length) { el.innerHTML = '<p class="gx-note">На странице нет картинок и иконок</p>'; return; }
+  el.innerHTML = `<div class="gx-ig">${all.map(({b, o}) => `<button class="gx-it${o.kind === 'icon' ? ' ic' : ''}" data-asb="${e(b.id)}" data-ask2="${e(o.key)}" title="${e(roleName(b) + (o.n ? ' · ' + o.n : '') + (o.alt || o.title ? ' — ' + (o.alt || o.title) : ''))}">${gxTileOf(b, o)}</button>`).join('')}</div>`;
+  el.onclick = ev => { const x = ev.target.closest('[data-asb]'); if (!x) return; const b = p.blocks.find(y => y.id === x.dataset.asb); pickAsset(b, x.dataset.ask2, () => gxImgs(el, list)); }; };
+const pickAsset = (b, key, done) => { const p = A.page, ic = iconSlots(b).find(o => o.key === key); if (ic) return pickIcon(b, key, done);
+  const o = G.imageSlots(b, p).find(y => y.key === key); if (!o) return; const t0 = G.tpl(b.tpl), type = t0 ? G.imgSlotType(t0) : 'фото';
+  const busy = new Set(p.blocks.filter(x => x !== b).flatMap(x => Object.values(x.images || {}).map(v => v && v.lib).filter(Boolean)));
+  const m = G.imgMatch(G.iconText(b, key), G.imgCtx(p), {type, n: 12}), lib = [...m, ...G.images().filter(x => x.type === type && !m.includes(x))].sort((a, c) => busy.has(a.id) - busy.has(c.id)).slice(0, 60);
+  const own = ((b.images || {})[key] || {}).data, nm = o.kind === 'photo' ? 'Фото' : o.kind === 'logo' ? 'Логотип' : 'Картинка';
+  const s = sheet(`<div class="sh-h"><div><h2>${nm}${o.n ? ' ' + o.n : ''}</h2>${o.alt || o.text ? `<p class="sub">${e(String(o.alt || o.text).slice(0, 60))}</p>` : ''}</div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    <div class="sh-b"><label class="gx-up">${svgI('<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}<span>Загрузить свою</span><input type="file" accept="image/*" hidden></label>
+      <div class="gx-ag">${own ? `<button class="on" data-own title="Своя картинка"><img src="${own}" alt=""></button>` : ''}${o.kind === 'img' ? lib.map(x => `<button class="${!own && x.id === o.lib ? 'on' : ''}" data-alib="${e(x.id)}" title="${e(x.alt)}" aria-label="${e(x.alt)}"><img src="${G.imgUrl(x.id, '1:1', 'S')}" alt="" loading="lazy"></button>`).join('') : ''}</div></div>`, {cls: 'tall'});
+  const fin = () => { save(); redrawBlock(b); s.close(true); done && done(); };
+  s.$$('[data-alib]').forEach(x => x.onclick = () => { b.images = b.images || {}; b.images[key] = {lib: x.dataset.alib}; fin(); });
+  s.$('.gx-up input').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; if (f.size > 25e6) return toast('Картинка больше 25 МБ — выберите поменьше.');
+    try { const r = await webImage(f, o.ratio, o.size, o.kind); b.images = b.images || {}; b.images[key] = {...(b.images[key] || {}), data: r.data}; fin(); toast(`Картинка ${r.w}×${r.h}${r.cropped ? ' — обрезана под ' + o.ratio : ''}`); }
+    catch (err) { toast('Не удалось открыть картинку: ' + err.message); } }; };
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
-  /* плитки по виду: карточки, список, шахматка… — сначала вид текущего шаблона */
-  const top = ranked.slice(0, 15), cur = G.viewOf(G.tpl(b.tpl)), order = [...new Set([cur, ...top.map(r => G.viewOf(r.t))])].filter(v => top.some(r => G.viewOf(r.t) === v));
+  /* плитки по виду: карточки, список, шахматка… Порядок запоминаем, пока открыт этот раздел: выбор шаблона плитки не переставляет */
+  let top = ranked.slice(0, 15);
+  if (GX.tord && GX.tord.id === b.id) { const by = new Map(ranked.map(r => [r.t.id, r])); top = GX.tord.ids.map(id => by.get(id) || (G.tpl(id) ? {t: G.tpl(id)} : null)).filter(Boolean); }
+  else GX.tord = {id: b.id, ids: top.map(r => r.t.id)};
+  if (b.tpl && !top.some(r => r.t.id === b.tpl) && G.tpl(b.tpl)) { top.push({t: G.tpl(b.tpl)}); GX.tord.ids.push(b.tpl); }
+  const order = [...new Set(top.map(r => G.viewOf(r.t)))];
   el.innerHTML = order.map(v => `${order.length > 1 ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>`).join('');
   el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
@@ -1466,7 +1495,7 @@ const textSheet = (b, host) => { const src = lines(b.text), keep = src.filter(l 
       <p class="hint">Выделите текст — появится меню: вид строки и ИИ для выделенного. Кнопка — «Текст | ссылка».</p></div>
     <div class="rte-pop" id="tPop" role="toolbar" aria-label="Выделенный текст" hidden>${RTK.map(([k, n]) => `<button data-rk="${k}">${n}</button>`).join('')}</div>`;
   /* применить текст: поменяли — макет подбирается заново (макет всегда из текста); пусто — блок уходит только при закрытии окна */
-  const commit = fin => { const t = back ? orig : out(); if (t === b.text) return false; if (!t.trim()) { if (fin) delBlock(b); return false; } b.text = t; b.values = null; b.tplLock = false; repick(b); save(); return true; };
+  const commit = fin => { const t = back ? orig : out(); if (t === b.text) return false; if (!t.trim()) { if (fin) delBlock(b); return false; } b.text = t; b.values = null; b.tplLock = false; if (typeof GX !== 'undefined') GX.tord = null; repick(b); save(); return true; };
   if (window.__tMark) document.removeEventListener('selectionchange', window.__tMark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); }
   const s = host ? (host.innerHTML = html, {root: host, $: q => host.querySelector(q), $$: q => [...host.querySelectorAll(q)], close() {}})
     : sheet(html, {cls: 'tall text nodk tbig', onClose: () => { document.removeEventListener('selectionchange', mark); { const pp = document.getElementById('tPop'); if (pp) pp.remove(); }
