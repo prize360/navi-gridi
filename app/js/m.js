@@ -911,18 +911,15 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
 /* «Главное»: факты события и публикация. Правка — сразу на странице */
 const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
   if (!D) { el.innerHTML = gxFld('gxNm', 'Название страницы', p.name); el.querySelector('#gxNm').oninput = ev => { p.name = ev.target.value; save(); $app.querySelector('#gxT').textContent = p.name; }; return; }
-  const f = D.facts, so = p.seo || {}; if (f.action && !ACT3.includes(f.action)) f.action = act3(f.action);
+  const f = D.facts; if (f.action && !ACT3.includes(f.action)) f.action = act3(f.action);
   el.innerHTML = gxFld('gf-what', 'Что за событие', f.what) + gxR2(gxFld('gf-when', 'Когда', f.when), gxFld('gf-time', 'Во сколько', f.time))
     + gxSel('ffmt', 'Формат', ['Офлайн', 'Онлайн', 'Офлайн и онлайн'].map(x => [x, x]), f.format || 'Офлайн')
     + (f.format === 'Онлайн' ? '' : gxFld('gf-place', 'Где', f.place))
-    + gxSel('fact', 'Что сделать гостю', ACT3.map(x => [x, x]), f.action) + gxFld('gf-link', linkLabel(f.action), f.link)
-    + gxSub('Публикация') + gxFld('gs-slug', 'Адрес страницы', so.slug || '') + gxFld('gs-desc', 'Описание для поиска', so.desc || G.seoOf(p).description, 1)
-    + gxSel('sidx', 'Где найдут', [[1, 'В поиске и по ссылке'], [0, 'Только по ссылке']], so.index === 0 ? 0 : 1);
+    + gxSel('fact', 'Что сделать гостю', ACT3.map(x => [x, x]), f.action) + gxFld('gf-link', linkLabel(f.action), f.link);
   let t = 0; const apply = () => { clearTimeout(t); t = setTimeout(() => { pkFacts(p); G.autoPick(p); save(); canvas(); gxQRefresh(); $app.querySelector('#gxT').textContent = p.name; }, 450); };
   el.querySelectorAll('[id^="gf-"]').forEach(x => x.oninput = () => { f[x.id.slice(3)] = x.value.trim(); apply(); });
-  el.querySelectorAll('[id^="gs-"]').forEach(x => x.oninput = () => { p.seo = {...(p.seo || {}), [x.id.slice(3)]: x.id === 'gs-slug' ? x.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') : x.value}; save(); });
-  el.onclick = ev => { const c = ev.target.closest('[data-ffmt],[data-fact],[data-sidx]'); if (!c) return;
-    if (c.dataset.ffmt) f.format = c.dataset.ffmt; if (c.dataset.fact) f.action = c.dataset.fact; if (c.dataset.sidx !== undefined) { p.seo = {...(p.seo || {}), index: +c.dataset.sidx}; save(); return gxPanel(); }
+  el.onclick = ev => { const c = ev.target.closest('[data-ffmt],[data-fact]'); if (!c) return;
+    if (c.dataset.ffmt) f.format = c.dataset.ffmt; if (c.dataset.fact) f.action = c.dataset.fact;
     pkFacts(p); G.autoPick(p); save(); canvas(); gxCanvasBind(); gxPanel(); }; };
 /* «Структура»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
 const gxPath = (el, Q) => { const p = A.page;
