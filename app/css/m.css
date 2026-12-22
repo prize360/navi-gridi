@@ -1803,3 +1803,7 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-grid{gap:14px}
 .gh-tn{padding:12px 12px 14px;gap:8px} .gh-tn b{font-size:14px;line-height:18px}
 .gh-tl .tl-pv .wf-page{width:1000px}
+/* «Создать» занимает свободное место первой строки: нет страниц — три колонки, одна — две, дальше — одну; страницы встают продолжением */
+.gh-new{grid-column:auto} .gh-new.sp3{grid-column:span 3} .gh-new.sp2{grid-column:span 2} .gh-new.sp1{grid-column:span 1}
+.gh-new.sp1 small{max-width:180px!important}
+@media (max-width:600px){ .gh-new.sp3,.gh-new.sp2{grid-column:span 2} }
