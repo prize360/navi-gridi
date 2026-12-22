@@ -109,7 +109,7 @@ G.viewOf = t => (t && VIEW[t.layout]) || 'other';
 const isPeople = G.isPeople = b => { const it = G.src(b).items; return it.length >= 1 && it.every(i => /^[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)? [А-ЯЁA-Z][а-яёa-z]+/.test(i.title || i.text || '')) && it.every(i => String(i.title || '').split(' ').length <= 4); };
 G.pool = (b, page) => { let r = G.pool0(b, page);
   /* спикеры и любые пункты-люди — шаблоны людей с фото; логотипы — только для партнёров */
-  if (b.role === 'speakers' || (b.role !== 'partners' && isPeople(b))) { const pp = r.filter(t => t.layout === 'people' || t.layout === 'olist'); if (pp.some(t => t.layout === 'people')) r = pp; else { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; } }
+  if (b.role === 'speakers' || (b.role !== 'partners' && isPeople(b))) { const pp = r.filter(t => t.layout === 'people' || t.layout === 'olist' || (b.role !== 'speakers' && G.typeOf(t) === 'Цитата' && t.items)); if (pp.some(t => t.layout === 'people')) r = pp; else { const nl = r.filter(t => !(t.media && t.media.kind === 'logo')); if (nl.length) r = nl; } }
   /* видео — только там, где есть что смотреть: блок действия «Смотреть…» или ссылка на видео в тексте */
   if (!['cta', 'video'].includes(b.role) && !/https?:\/\/\S*(youtu|vk\.com\/video|rutube|vimeo|\.mp4|live)/i.test(b.text || '')) { const nv = r.filter(t => G.typeOf(t) !== 'Видео'); if (nv.length) r = nv; }
   const S = G.starterSet(); if (!S) return r; const f = r.filter(t => S.has(t.id)); return f.length ? f : r; };
@@ -220,7 +220,7 @@ G.score = (b, t, page) => {
       if (!need.meta && hasR(['meta'])) pen('fields', 15, 'пустые должности');
       /* у шага с меткой текст — по желанию: шаг может быть одной строкой */
       /* текст пункта — «если есть»: пустой не показывается, поэтому почти не штраф */
-      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', 3, 'пустой текст у элементов');
+      if (!need.text && hasR(['text']) && hasR(['title', 'num2']) && !hasMarkF(t) && t.layout !== 'people') pen('fields', t.layout === 'stats' ? 1 : 3, 'пустой текст у элементов');
       /* нумерованные шаги — только у программы и «как это работает»: польза или для кого — не последовательность */
       if (G.typeOf(t) === 'Шаги' && b.role && !['program', 'how', 'block'].includes(b.role) && !hasMarkF(t)) pen('design', 15, 'это не шаги');
       /* программа в «Цифрах» — только если в заголовках пунктов чистые числа («8», «3 200», «95%»); «День 1», «15 апреля» — это шаги */
@@ -253,7 +253,20 @@ G.score = (b, t, page) => {
   /* цитата: текст и автор — подписью или короткой последней строкой («Имя Фамилия, должность») */
   if (ti.meta.some(f => f.role === 'qname') && !((bi.meta || G.quoteWho(s)) && bi.lead && !bi.n)) badk('design', 'это не цитата');
   if (t.layout === 'promo' && (bi.n || bi.meta)) badk('design', 'крупный текст без пунктов');
-  if (ti.iTitle && ti.iTitle.role === 'num2' && bi.n && s.items.filter(i => /\d/.test(i.title)).length < bi.n / 2) badk('design', 'в пунктах нет чисел');
+  /* «Цифры» — для чисел и коротких фактов («2 дня», «Онлайн», «Бесплатно»); обычные пункты пользы цифрами не делаем */
+  const FACT = /^(онлайн|офлайн|оффлайн|гибрид\S*|бесплатно|вход свободный|свободный вход|по регистрации|с записью|запись|трансляция|на русском|на английском|без опыта|для всех)$/i;
+  if (ti.iTitle && ti.iTitle.role === 'num2' && bi.n && s.items.filter(i => { const x = String(i.title || i.text || '').trim(); return /\d/.test(x) || FACT.test(x); }).length < bi.n / 2) badk('design', 'в пунктах нет чисел и фактов');
+  /* отзывы в кавычках — цитатами, а не карточками людей; партнёры — логотипами */
+  const quoted = bi.n && s.items.filter(i => /^[«"„“]/.test(String(i.text || '').trim()) || / — [«"„“]/.test(String(i.text || ''))).length * 2 >= bi.n;
+  if (t.layout === 'people' && (quoted || b.role === 'proof')) pen('design', 10, 'отзывы — цитатами');
+  if (b.role === 'partners' && G.typeOf(t) !== 'Партнёры' && !t.component) pen('design', 10, 'партнёры — логотипами');
+  /* короткие факты («2 дня», «Онлайн», «Бесплатно») — строкой «Цифр», а не карточками или шахматкой */
+  if (bi.n >= 2 && t.layout !== 'stats' && !t.component && s.items.every(i => { const x = String(i.title || i.text || '').trim(); return !(i.title && i.text) && G.len(x) <= 20 && (/\d/.test(x) || FACT.test(x)); })) pen('design', 5, 'короткие факты — цифрами');
+  /* факты одной строкой — вариант «Цифр» без подписи; отзывы в кавычках — цитатами */
+  if (t.layout === 'stats' && bi.n && t.items.fields.some(f => f.role === 'text') && s.items.every(i => !(i.title && i.text))) pen('fields', 1, 'подписи пустые — строкой');
+  if (quoted && G.typeOf(t) !== 'Цитата' && !t.component) pen('design', 5, 'отзывы — цитатами');
+  /* цитаты карточками — только отзывы: блок «Отзывы» или пункты-цитаты в кавычках */
+  if (G.typeOf(t) === 'Цитата' && t.items && b.role !== 'proof' && !quoted) badk('design', 'это не отзывы');
   /* вопросы — в аккордеон; карточками и шагами их не раскладываем */
   if (bi.faq && !t.component && t.items && bi.n > 4) badk('count', 'вопросы — в аккордеон');
   if (t.component && t.roles && t.roles.includes(b.role)) { score += 5; why.unshift('компонент для этой роли'); }
@@ -556,8 +569,11 @@ G.famOf = t => { if (!t) return ''; if (t.component || !t.ctor) return t.id; con
   return (t.ctor.type || t.type) + '|' + t.layout + '|' + Object.keys(p).sort().map(k => k + '=' + p[k]).join(','); };
 G.family = t => { const f = G.famOf(t); return G.tpls().filter(x => G.famOf(x) === f); };
 G.variant = (b, t, page) => { if (!t || !b) return t; const V = G.family(t); if (V.length < 2) return t;
+  /* сколько пунктов — столько в варианте; кнопок — сколько есть у раздела (лишняя кнопка — пустое место) */
+  const S = G.src(b), cnt = S.items.length, btns = (String(b.text || '').match(/^\[(кнопка|ссылка|button|btn|link)\]/gim) || []).length;
+  const dn = x => x.items && cnt ? Math.abs((x.items.n || 0) - cnt) : 0, nb = x => Math.abs((x.fields || []).filter(f => f.role === 'btn').length - btns);
   const r = V.map(x => { try { return {t: x, ...G.score(b, x, page)}; } catch (err) { return {t: x, tier: 9, score: -1e9}; } })
-    .sort((a, c) => (a.tier || 0) - (c.tier || 0) || (a.lostN || 0) - (c.lostN || 0) || (a.flat || 0) - (c.flat || 0) || (c.score || 0) - (a.score || 0) || (a.over || 0) - (c.over || 0) || (c.t.id === t.id) - (a.t.id === t.id));
+    .sort((a, c) => (a.tier || 0) - (c.tier || 0) || (a.lostN || 0) - (c.lostN || 0) || dn(a.t) - dn(c.t) || (a.flat || 0) - (c.flat || 0) || (c.score || 0) - (a.score || 0) || nb(a.t) - nb(c.t) || (a.over || 0) - (c.over || 0) || (c.t.id === t.id) - (a.t.id === t.id));
   return r[0].t; };
 G.autoPick = (page, force) => {
   const seed = page.seed || 0, hash = t => { let h = seed * 7919; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 1000 / 1000; };
@@ -577,7 +593,9 @@ G.autoPick = (page, force) => {
       + (b0.view && G.viewOf(x.t) !== b0.view && !(b0.alt || []).includes(G.viewOf(x.t)) ? 1.5 : 0)}))});
   }
   /* соседи: тот же шаблон — дорого, тот же вид — заметно (кроме вопросов, формы, баннера) */
-  const pair = (a, z) => (a.id && G.famOf(G.tpl(a.id)) === G.famOf(G.tpl(z.id)) ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
+  /* ритм: два тяжёлых раздела подряд (карточки, шахматка, галерея, видео) — чуть дороже, чем тяжёлый и лёгкий */
+  const HEAVY = new Set(['cards', 'chess', 'gallery', 'media']);
+  const pair = (a, z) => (HEAVY.has(a.view) && HEAVY.has(z.view) ? 1 : 0) + (a.id && G.famOf(G.tpl(a.id)) === G.famOf(G.tpl(z.id)) ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
   let row = steps.length ? steps[0].opts.map(o => ({c: o.cost, from: -1})) : [];
   const back = [row];
   for (let k = 1; k < steps.length; k++) { const P = steps[k - 1].opts;
@@ -589,7 +607,15 @@ G.autoPick = (page, force) => {
     /* вариант макета под текст: столько пунктов, сколько есть, кнопки — по действию */
     if (nt) { const v = G.variant(G.isEmpty(b0) ? G.ghostBlock(b0, page) : b0, G.tpl(nt), page); if (v) nt = v.id; }
     if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; } at = back[k][at].from; }
+  G.alternate(page);
 };
+/* картинка меняет сторону: раздел с картинкой сбоку ставит её с другой стороны, чем предыдущий такой раздел */
+G.alternate = page => { let last = '';
+  for (const b of page.blocks) { const t = G.tpl(b.tpl), pos = t && t.ctor && t.ctor.p && t.ctor.p.pos; if (!t || !/^(Lt|Rt)$/.test(pos || '') || !t.media) continue;
+    const want = last === 'Lt' ? 'Rt' : last === 'Rt' ? 'Lt' : pos;
+    if (want !== pos) { const same = x => Object.keys({...x.ctor.p, ...t.ctor.p}).every(k => k === 'pos' || String(x.ctor.p[k]) === String(t.ctor.p[k]));
+      const m = G.family(t).find(x => x.ctor && x.ctor.p.pos === want && same(x)); if (m) { b.tpl = m.id; b.values = null; last = want; continue; } }
+    last = pos; } };
 /* шаблоны, которых не хватает: ТЗ дизайнерам (служебное «Не разобрано» не считается) */
 G.missing = page => page.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).filter(b => { const t = G.tpl(b.tpl); if (!t) return true; if (!G.isLive(t)) return true; return (G.score(b, t, page).tier || 0) >= 3; }).map(b => ({b, t: G.tpl(b.tpl), role: G.roleOf(G.scenario(page.scenario), b.role).name, need: G.blockSummary(b), best: G.rank(b, page)[0]}));
 })();
