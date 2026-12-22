@@ -1575,8 +1575,6 @@ body.gx:not(.gx-pv) #eMain .cb:hover>.gx-pen{opacity:1}
 body.gx-pv .gx-pen{display:none}
 
 /* ===== правки 21.12: контраст глав, структура, набросок из линий ===== */
-.gx-acc.opened .gx-c:not(.on) .gx-ch{color:var(--gx-t2);background:rgba(8,8,8,.025)}
-.gx-acc.opened .gx-c:not(.on) .gx-ch:hover{color:var(--gx-t1);background:var(--gx-f1)}
 .gx-c.on .gx-ch:hover{background:transparent}
 .gx-c.on{background:#fff}
 .gx-acc .gx-qb{border-bottom:1px solid var(--gx-ln)}
@@ -1642,18 +1640,18 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .gx-selb span{font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gx-selb span.ph{color:var(--gx-t3)}
 .gx-selb::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;border-right:1.6px solid var(--gx-t2);border-bottom:1.6px solid var(--gx-t2);transform:translateY(-70%) rotate(45deg);transition:transform .15s}
-.gx-sel:has(.gx-menu:not([hidden])) .gx-selb::after{transform:translateY(-25%) rotate(-135deg)}
-.gx-sel:has(.gx-menu:not([hidden])) .gx-selb{box-shadow:0 0 0 2px var(--gx-fc)}
+.gx-sel:has(.gx-lm:not([hidden])) .gx-selb::after{transform:translateY(-25%) rotate(-135deg)}
+.gx-sel:has(.gx-lm:not([hidden])) .gx-selb{box-shadow:0 0 0 2px var(--gx-fc)}
 .gx-sel.bad .gx-selb{box-shadow:0 0 0 2px var(--gx-neg)}
-.gx-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;max-width:300px;max-height:320px;overflow:auto;padding:6px;border-radius:16px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.14);z-index:30;display:flex;flex-direction:column;box-sizing:border-box}
-.gx-menu[hidden]{display:none}
-.gx-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:15px;line-height:20px;text-align:left;cursor:pointer;color:var(--gx-t1);flex:none}
-.gx-menu button:hover{background:var(--gx-f1)}
-.gx-menu button.on{font-weight:500}
-.gx-menu button.on::after{content:"✓";margin-left:auto;padding-left:12px;font-weight:600}
+.gx-lm{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;max-width:300px;max-height:320px;overflow:auto;padding:6px;border-radius:16px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.14);z-index:30;display:flex;flex-direction:column;box-sizing:border-box}
+.gx-lm[hidden]{display:none}
+.gx-lm button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:15px;line-height:20px;text-align:left;cursor:pointer;color:var(--gx-t1);flex:none}
+.gx-lm button:hover{background:var(--gx-f1)}
+.gx-lm button.on{font-weight:500}
+.gx-lm button.on::after{content:"✓";margin-left:auto;padding-left:12px;font-weight:600}
 .gx-r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:0 0 8px}
 .gx-r2>*{margin:0!important}
-.gx-r2>.gx-sel:nth-child(2) .gx-menu{left:auto;right:0}
+.gx-r2>.gx-sel:nth-child(2) .gx-lm{left:auto;right:0}
 .gx-cb .es-a{margin-top:4px}
 /* закрытая глава — серым текущее значение справа, как в конструкторе */
 .gx-ch small{max-width:46%;font-size:13px}
@@ -1661,3 +1659,31 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .gx-cb .es-a{display:flex;justify-content:flex-start}
 .gx-selb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gx-selb span.inh{color:var(--gx-t2)}
+
+/* панель белая, все главы одинаково яркие — как в конструкторе */
+.gx-c.on .gx-ch:hover{background:transparent}
+/* «Сбросить» / «Убрать» — иконкой в шапке открытой главы, рядом со стрелкой */
+.gx-c{position:relative}
+.gx-c.hx>.gx-ch>svg{margin-left:44px}
+.gx-hx{position:absolute;right:44px;top:12px;width:36px;height:36px;border-radius:10px;border:0;background:none;display:grid;place-items:center;color:var(--gx-t2);cursor:pointer}
+.gx-hx:hover{background:var(--gx-f1);color:var(--gx-t1)} .gx-hx[data-del]:hover{color:var(--gx-neg)}
+.gx-hx svg{width:20px;height:20px}
+/* замечания без кнопок: строка нажимается целиком */
+.gx-iss.ck{cursor:pointer;margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:2px;border-radius:10px;transition:background .15s}
+.gx-iss.ck:hover{background:rgba(8,8,8,.05)} .gx-iss.ck:focus-visible{outline:2px solid var(--gx-fc)}
+.gx-iss.ck .gx-x{opacity:.5} .gx-iss.ck:hover .gx-x{opacity:1}
+/* текст — чистое поле без подложки; действия ИИ — маленькими чипсами в одну строку под ним */
+.gx-cb .sh-b{display:flex;flex-direction:column}
+.gx-cb .rte{order:1;background:none!important;padding:0!important;border-radius:0!important;min-height:72px;outline:none;font-size:16px;line-height:24px}
+.gx-cb .tai{order:2;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;margin:16px -20px 0!important;padding:0 20px;gap:6px!important}
+.gx-cb .tai::-webkit-scrollbar{display:none}
+.gx-cb .tai>svg{display:block!important;width:18px;height:18px;flex:none;color:var(--gx-t2)}
+.gx-cb .tai .chip,.gx-chip.sm{height:32px!important;padding:0 12px!important;border-radius:8px!important;font-size:14px!important;white-space:nowrap;flex:none;border:0;background:var(--gx-f1);color:var(--gx-t1);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.gx-cb .tai .chip:hover,.gx-chip.sm:hover{background:var(--gx-f2)}
+.gx-chip.sm .gx-ai{width:16px;height:16px}
+.gx-f.clr{background:none!important;min-height:0;box-shadow:none!important}
+.gx-f.clr textarea{padding:0!important;min-height:72px;font-size:16px;line-height:24px}
+.gx-tc{display:flex;gap:6px;margin-top:12px}
+.gx-cb .rte,.gx-cb .rte:focus,.gx-cb .rte:focus-visible{border:0!important;box-shadow:none!important;outline:none!important}
+.gx-f.clr textarea{resize:none}
+.gx-f.clr:focus-within{box-shadow:none!important}

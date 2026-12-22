@@ -485,7 +485,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   /* ввод до сборки — та же панель, что у редактора: Главное, вопросы гостя главами, чипы новых вопросов; справа — набросок страницы */
   const rb = !!(S.re && S.page), open = S.open || 'main', G3 = a => a.k === 'own' ? '' : K3[a.k] || a.q;
   const fOk = ['what', 'when', 'action'].every(k => String(f[k] || '').trim()), fBad = P.filter(x => x[0] === 'err').length;
-  const chap = (id, title, stat, body) => `<section class="gx-c${open === id ? ' on' : ''}" data-pc="${id}"><button class="gx-ch" data-pch="${id}" aria-expanded="${open === id}"><b>${title}</b>${stat}${gxIc.cv}</button>${open === id ? `<div class="gx-cb">${body}</div>` : ''}</section>`;
+  const chap = (id, title, stat, body, hx) => `<section class="gx-c${open === id ? ' on' : ''}${open === id && hx ? ' hx' : ''}" data-pc="${id}"><button class="gx-ch" data-pch="${id}" aria-expanded="${open === id}"><b>${title}</b>${stat}${gxIc.cv}</button>${open === id && hx ? hx : ''}${open === id ? `<div class="gx-cb">${body}</div>` : ''}</section>`;
   const FL = (k, label, wide) => `<label class="gx-f${S.tried && P.some(x => x[2] === 'f-' + k) ? ' bad' : ''}" id="f-${k}"><span>${label}</span><input data-fk="${k}" value="${e(f[k] || '')}" placeholder=" "${k === 'link' ? ' inputmode="url"' : ''} autocomplete="off"></label>`;
   const main = (f.what || f.when ? '' : `<div class="gx-chips"><button class="gx-chip" id="pkSample">Заполнить примером</button></div>`)
     + FL('what', 'Что за событие') + gxR2(FL('when', 'Когда'), FL('time', 'Во сколько'))
@@ -494,15 +494,15 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     + gxSel('act', 'Что сделать гостю', ACT3.map(x => [x, x]), f.action, {id: 'f-action', bad: S.tried && P.some(x => x[2] === 'f-action')})
     + FL('link', linkLabel(f.action));
   const ans = (a, i) => (a.k === 'own' ? `<label class="gx-f"><span>Вопрос</span><input class="pk-q" data-q="${i}" value="${e(a.q)}" placeholder=" "></label>` : '')
-    + `<label class="gx-f ta nl"><textarea data-l="${i}" placeholder=" " rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
-    + `<div class="gx-ab"><button class="gx-aib" data-ai="${i}" title="${pkLines(a).length ? 'Дописать ответ с ИИ' : 'Предложить ответ'}" aria-label="${pkLines(a).length ? 'Дописать ответ с ИИ' : 'Предложить ответ'}">${gxIc.ai}</button><button class="gx-lnk gx-mute" data-del="${i}">Убрать вопрос</button></div>`
+    + `<label class="gx-f ta nl clr"><textarea data-l="${i}" placeholder=" " rows="${Math.max(3, pkLines(a).length + 1)}">${e(a.lines.join('\n'))}</textarea></label>`
+    + `<div class="gx-tc"><button class="gx-chip sm" data-ai="${i}">${gxIc.ai}${pkLines(a).length ? 'Дописать' : 'Предложить ответ'}</button></div>`
     ;
   const left = D.left.filter(x => !x.done);
   $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Закрыть" title="Закрыть — посмотреть страницу">${gxIc.x}</button>`
       : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1>`}</div>
     <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
-      ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i))).join('')}
-      ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать">✕</button><button class="gx-lnk" data-lin="${i}">Вернуть вопросом</button></div>`).join('')) : ''}
+      ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i), gxHx('del', i, 'Убрать вопрос', gxIc.del))).join('')}
+      ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss ck" data-lin="${i}" role="button" tabindex="0" title="Вернуть вопросом"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать" title="Убрать">✕</button></div>`).join('')) : ''}
       <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkOwn">+ Свой вопрос</button><button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button></div>
       <p class="hint err" id="pkErr"></p></div>
     <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button></div></aside>
@@ -526,7 +526,7 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { const q = asks[+b.dataset.ask], a = {k: q.k, q: q.q, lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); focusA(a.id); });
   $app.querySelector('#pkOwn').onclick = () => { const a = {k: 'own', q: '', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); setTimeout(() => { const c = $app.querySelector('.pk-q'); if (c) c.focus(); }, 30); };
   $app.querySelectorAll('[data-lin]').forEach(b => b.onclick = () => { const x = D.left[+b.dataset.lin]; x.done = true; D.answers.push(x.a ? {...x.a, from: 'user', id: pkUid()} : {k: 'own', q: 'Что ещё важно знать?', lines: [x.text], from: 'materials', id: pkUid()}); redraw(); });
-  $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = () => { D.left[+b.dataset.lout].done = true; redraw(); });
+  $app.querySelectorAll('[data-lout]').forEach(b => b.onclick = ev => { ev.stopPropagation(); D.left[+b.dataset.lout].done = true; redraw(); });
   $app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const c = document.getElementById(b.dataset.to); if (!c) return; c.scrollIntoView({block: 'center', behavior: 'smooth'}); const x = c.querySelector('input,textarea'); if (x) setTimeout(() => x.focus({preventScroll: true}), 300); });
   const ctx = () => JSON.stringify({facts: {...f, price: pkPriceText(f.price)}, answers: D.answers.map(a => ({q: a.q, lines: pkLines(a)}))}, null, 1);
   $app.querySelectorAll('[data-ai]').forEach(b => b.onclick = async () => { const a = D.answers[+b.dataset.ai], had = pkLines(a).length; b.disabled = true; b.innerHTML = '<span class="gx-dots"><i></i><i></i><i></i></span>';
@@ -840,16 +840,18 @@ const gxSub = t => `<p class="gx-sub">${t}</p>`;
 /* выпадающее поле, как в конструкторе брендбука: лейбл внутри, значение под ним, варианты — меню под полем.
    У вариантов тот же data-атрибут, что раньше был у чипсов, поэтому обработчики выбора не меняются */
 const gxSel = (attr, label, list, cur, o = {}) => { const on = v => cur != null && String(cur) === String(v), c = list.find(([v]) => on(v));
-  return `<div class="gx-sel${o.bad ? ' bad' : ''}"${o.id ? ` id="${o.id}"` : ''}><button type="button" class="gx-selb" aria-haspopup="listbox"><small>${e(label)}</small><span${o.val ? ' class="inh"' : c ? '' : ' class="ph"'}${o.val ? ' title="Как у страницы"' : ''}>${o.val ? e(o.val) : c ? e(c[1]) : e(o.ph || 'Выберите')}</span></button><div class="gx-menu" role="listbox" hidden${o.menu ? ' ' + o.menu : ''}>${list.map(([v, n]) => `<button type="button" role="option" aria-selected="${on(v)}" class="${on(v) ? 'on' : ''}" data-${attr || 'v'}="${e(v)}">${e(n)}</button>`).join('')}</div></div>`; };
+  return `<div class="gx-sel${o.bad ? ' bad' : ''}"${o.id ? ` id="${o.id}"` : ''}><button type="button" class="gx-selb" aria-haspopup="listbox"><small>${e(label)}</small><span${o.val ? ' class="inh"' : c ? '' : ' class="ph"'}${o.val ? ' title="Как у страницы"' : ''}>${o.val ? e(o.val) : c ? e(c[1]) : e(o.ph || 'Выберите')}</span></button><div class="gx-lm" role="listbox" hidden${o.menu ? ' ' + o.menu : ''}>${list.map(([v, n]) => `<button type="button" role="option" aria-selected="${on(v)}" class="${on(v) ? 'on' : ''}" data-${attr || 'v'}="${e(v)}">${e(n)}</button>`).join('')}</div></div>`; };
+const gxHx = (attr, v, t, ic) => `<button class="gx-hx" data-${attr}="${v}" title="${t}" aria-label="${t}">${svgI(ic)}</button>`;
+const gxAiP = () => gxIc.ai.replace(/^<svg[^>]*>|<\/svg>$/g, '');
 const gxR2 = (...a) => `<div class="gx-r2">${a.join('')}</div>`;
 const gxSm = t => t ? `<small>${e(t)}</small>` : '';
 /* меню полей: открыть, закрыть по клику мимо или Esc; выбранный вариант сразу виден в поле, даже если глава не перерисуется */
-document.addEventListener('click', ev => { const t = ev.target.closest('.gx-selb'), all = [...document.querySelectorAll('.gx-menu:not([hidden])')];
+document.addEventListener('click', ev => { const t = ev.target.closest('.gx-selb'), all = [...document.querySelectorAll('.gx-lm:not([hidden])')];
   if (t) { const m = t.nextElementSibling, was = !m.hidden; all.forEach(x => { x.hidden = true; }); m.hidden = was; if (!was) setTimeout(() => m.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 0); return; }
-  const o = ev.target.closest('.gx-menu button'); if (o) { const m = o.parentElement, sp = m.previousElementSibling && m.previousElementSibling.querySelector('span');
+  const o = ev.target.closest('.gx-lm button'); if (o) { const m = o.parentElement, sp = m.previousElementSibling && m.previousElementSibling.querySelector('span');
     m.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-selected', x === o); }); if (sp) { sp.textContent = o.textContent; sp.classList.remove('ph'); } }
   all.forEach(x => { x.hidden = true; }); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('.gx-menu:not([hidden])').forEach(x => { x.hidden = true; }); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('.gx-lm:not([hidden])').forEach(x => { x.hidden = true; }); });
 /* хост для старых окон (свойства, картинки): рисуют в главу панели, а не в шторку */
 const gxHost = (el, cls) => { if (cls) el.classList.add(cls); return {root: el, sh: el, set: h => { el.innerHTML = h; }, $: q => el.querySelector(q), $$: q => [...el.querySelectorAll(q)], close() {}}; };
 /* вопросы гостя: застрянет (блокеры) и сомневается; у каждого — где, что, «Ответить» или ✕ */
@@ -857,11 +859,14 @@ const gxIssues = p => { const r = ready(p.intake && p.intake.D, p); if (!r) retu
   return [...r.blk.map(x => ({...x, lv: 'stuck'})), ...r.miss.map(x => ({...x, lv: 'doubt'}))].map((x, i) => ({...x, key: 'q' + i + ':' + x.text.slice(0, 40)})); };
 const gxWhere = x => x.fix === 'main' ? 'Главное' : x.block ? roleName(x.block) : x.k ? (CJMN[x.k] || KSEC[x.k] || 'Страница') : 'Главное';
 const gxIssue = (x, local) => { const open = GX.ans === x.key;
-  const act = x.fix === 'offer' && x.offer ? `<button class="gx-lnk" data-ofr="${e(x.key)}">Поправить: «${e(x.offer.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim())}»</button>`
-    : x.fix === 'main' ? `<button class="gx-lnk" data-fgo="main">Указать в «Главном»</button>`
-    : x.fix === 'open' && x.block ? `<button class="gx-lnk" data-open="${e(x.block.id)}">Открыть раздел</button>`
-    : x.fix === 'answer' ? (open ? `${gxFld('gxA', x.k ? 'Что написать гостю' : 'Ответ гостю', '', 1)}<div class="gx-ab"><button class="gx-chip on" data-aok="${e(x.key)}">Добавить</button><button class="gx-lnk" data-ans="">Отмена</button></div>` : `<button class="gx-lnk" data-ans="${e(x.key)}">Ответить</button>`) : '';
-  return `<div class="gx-iss ${x.lv}"><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span><button class="gx-x" data-nv="${e(x.key)}" aria-label="Скрыть" title="Скрыть">✕</button>${act}</div>`; };
+  /* без кнопок: строка целиком нажимается, по наведению — подсказка, что будет; ✕ — скрыть */
+  const tip = x.fix === 'offer' && x.offer ? `Поправить: «${x.offer.nowLine.replace(/^\s*(\[[^\]]+\]|-)\s*/, '').split('|')[0].trim()}»` : x.fix === 'main' ? 'Указать в «Главном»' : x.fix === 'open' && x.block ? 'Открыть раздел' : x.fix === 'answer' ? 'Ответить' : '';
+  const act = x.fix === 'offer' && x.offer ? ''
+    : x.fix === 'main' ? ''
+    : x.fix === 'open' && x.block ? ''
+    : x.fix === 'answer' ? (open ? `${gxFld('gxA', x.k ? 'Что написать гостю' : 'Ответ гостю', '', 1)}<div class="gx-ab"><button class="gx-chip on" data-aok="${e(x.key)}">Добавить</button><button class="gx-lnk" data-ans="">Отмена</button></div>` : '') : '';
+  const ck = tip && !open;
+  return `<div class="gx-iss ${x.lv}${ck ? ' ck' : ''}"${ck ? ` data-iss="${e(x.key)}" role="button" tabindex="0" title="${e(tip)}"` : ''}><i></i><span>${local ? '' : `<b>${e(gxWhere(x))}.</b> `}${e(x.text)}</span><button class="gx-x" data-nv="${e(x.key)}" aria-label="Скрыть" title="Скрыть">✕</button>${act}</div>`; };
 /* ответ — как есть: в свой блок строкой или новым разделом на своём месте; под шаблон подгонит обычная подгонка */
 const gxAnswer = (x, text) => { const p = A.page, D = p.intake && p.intake.D;
   if (x.k && D) { const id = pkUid(), q = QOF[x.k] || KSEC[x.k], a = {id, k: x.k, q, lines: text.split('\n').map(s => s.trim()).filter(Boolean), from: 'user'}; D.answers.push(a);
@@ -876,16 +881,17 @@ const gxQ = (Q, local) => `<div id="gxQ">${Q.length ? `<div class="gx-qb${Q.some
 const gxQRefresh = () => { const el = $app.querySelector('#gxQ'); if (!el) return; const Q = gxIssues(A.page), b = A.sel && A.page.blocks.find(x => x.id === A.sel); el.outerHTML = b ? gxQ(Q.filter(x => x.block === b), 1) : gxQ(Q); };
 const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id === A.sel), P = $app.querySelector('#gxP'); if (!P) return;
   const Q = gxIssues(p), st = Q.filter(x => x.lv === 'stuck').length;
-  const chap = (k, n, st0, on, sm) => `<section class="gx-c${on ? ' on' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${on ? '' : gxSm(sm)}${st0 || ''}${gxIc.cv}</button>${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
+  /* «Сбросить» — одна иконка в шапке открытой главы, на всю главу; внутри глав своих «Вернуть» нет */
+  const chap = (k, n, st0, on, sm, rs) => `<section class="gx-c${on ? ' on' : ''}${on && rs ? ' hx' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${on ? '' : gxSm(sm)}${st0 || ''}${gxIc.cv}</button>${on && rs ? gxHx('hx', k, 'Сбросить', gxIc.reset) : ''}${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
   P.querySelector('#gxT').textContent = b ? roleName(b) : p.name;
   const hb = P.querySelector('#gxHb'); hb.hidden = !b;
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = G.imageSlots(b, p).length || iconSlots(b).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
     acc.innerHTML = gxQ(QB, 1)
-      + chap('text', 'Текст', '', GX.sg === 'text') + chap('tpl', 'Макет', '', GX.sg === 'tpl', t ? tplLabel(t).name : '')
-      + chap('color', 'Цвет', '', GX.sg === 'color', own ? PAL_LBL[b.look.bg.hue] || 'Свой' : 'Как у страницы') + (slots ? chap('img', 'Картинки', '', GX.sg === 'img', G.num(slots, 'место', 'места', 'мест')) : '')
-      + chap('anim', 'Анимации', '', GX.sg === 'anim', ownA ? ((AG[0][2].find(x => x[0] === animOf(b.look.anim).type) || [, 'Своя'])[1]) : 'Как у страницы');
+      + chap('text', 'Текст', '', GX.sg === 'text', '', !!(blockOrig(b) && blockOrig(b) !== b.text)) + chap('tpl', 'Макет', '', GX.sg === 'tpl', t ? tplLabel(t).name : '', !!b.tplLock)
+      + chap('color', 'Цвет', '', GX.sg === 'color', own ? PAL_LBL[b.look.bg.hue] || 'Свой' : 'Как у страницы', own) + (slots ? chap('img', 'Картинки', '', GX.sg === 'img', G.num(slots, 'место', 'места', 'мест'), !!(b.images && Object.keys(b.images).length)) : '')
+      + chap('anim', 'Анимации', '', GX.sg === 'anim', ownA ? ((AG[0][2].find(x => x[0] === animOf(b.look.anim).type) || [, 'Своя'])[1]) : 'Как у страницы', ownA);
     const acts = [['up', 'Выше', gxIc.up], ['down', 'Ниже', gxIc.down], ['dup', 'Дублировать', gxIc.dup], ...(blockOrig(b) ? [['back', 'Вернуть', gxIc.reset]] : []), ['del', 'Удалить', gxIc.del]];
     ft.innerHTML = `<div class="gx-acts" style="--n:${acts.length}">${acts.map(([k, n, d]) => `<button data-ba="${k}" title="${n}">${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
     const B = k => acc.querySelector('#gxB-' + k);
@@ -896,12 +902,13 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
     if (B('anim')) propSheet('anim', 'block', gxHost(B('anim'), 'sty'));
   } else { const D = p.intake && p.intake.D;
     const pl = p.look || {}, nImg = p.blocks.reduce((n, x) => n + G.imageSlots(x, p).length + iconSlots(x).length, 0);
-    acc.innerHTML = gxQ(Q) + chap('main', 'Главное', gxStat(!D || ['what', 'when', 'action'].every(k => String(D.facts[k] || '').trim())), GX.grp === 'main', D ? [D.facts.when, D.facts.action].filter(Boolean).join(' · ') : '')
+    acc.innerHTML = gxQ(Q) + chap('main', 'Главное', '', GX.grp === 'main', D ? [D.facts.when, D.facts.action].filter(Boolean).join(' · ') : '')
       + chap('path', 'Структура', '', GX.grp === 'path', G.num(p.blocks.length, 'раздел', 'раздела', 'разделов'))
-      + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '))
-      + chap('img', 'Картинки', '', GX.grp === 'img', nImg ? G.num(nImg, 'место', 'места', 'мест') : 'Нет');
-    const pa = [['add', 'Добавить раздел', gxIc.plus], ['chk', 'Проверить ещё раз', gxIc.chk], ...(D ? [['re', 'Пересобрать', gxIc.ans]] : [])];
-    ft.innerHTML = `<div class="gx-acts" style="--n:${pa.length}">${pa.map(([k, n, d]) => `<button data-pa="${k}" class="${k === 'add' && GX.add ? 'on' : ''}">${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
+      + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '),
+        !!(pl.bg || (pl.rhythm && pl.rhythm !== 'none') || animOf(pl.anim) || p.blocks.some(x => x.look && (x.look.bg || animOf(x.look.anim)))))
+      + chap('img', 'Картинки', '', GX.grp === 'img', nImg ? G.num(nImg, 'место', 'места', 'мест') : 'Нет', p.blocks.some(x => x.images && Object.keys(x.images).length));
+    const pa = [['add', 'Добавить раздел', gxIc.plus], ['chk', 'Проверить', gxAiP()], ...(D ? [['re', 'Пересобрать', gxIc.ans]] : [])];
+    ft.innerHTML = `<div class="gx-acts" style="--n:${pa.length}">${pa.map(([k, n, d]) => `<button data-pa="${k}" >${svgI(d)}<span>${n}</span></button>`).join('')}</div>`;
     const B = k => acc.querySelector('#gxB-' + k);
     if (B('main')) gxMain(B('main'));
     if (B('path')) gxPath(B('path'), Q);
@@ -923,10 +930,8 @@ const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
     pkFacts(p); G.autoPick(p); save(); canvas(); gxCanvasBind(); gxPanel(); }; };
 /* «Структура»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
 const gxPath = (el, Q) => { const p = A.page;
-  const missRoles = (sc().roles || []).filter(r => !['hero', 'cta', 'unparsed'].includes(r.id) && !p.blocks.some(b => b.role === r.id)).slice(0, 8);
   el.innerHTML = `<div class="gx-list">${p.blocks.map(b => { const has = Q.filter(x => x.block === b);
-    return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`
-    + (GX.add ? `<div class="gx-chips gx-add">${missRoles.map(r => `<button class="gx-chip" data-role="${e(r.id)}">${e((r.name || r.id).split(':')[0])}</button>`).join('')}</div>` : '');
+    return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`;
   /* перетаскивание: за ручку; пока тащишь — синяя полоска там, куда встанет раздел; порядок меняется, когда отпустил */
   const L = el.querySelector('.gx-list'), bar = L.querySelector('.gx-drop'); let from = -1, to = -1;
   const rows = () => [...L.querySelectorAll('.gx-row')];
@@ -947,8 +952,7 @@ const gxPath = (el, Q) => { const p = A.page;
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
   /* плитки по виду: карточки, список, шахматка… — сначала вид текущего шаблона */
   const top = ranked.slice(0, 15), cur = G.viewOf(G.tpl(b.tpl)), order = [...new Set([cur, ...top.map(r => G.viewOf(r.t))])].filter(v => top.some(r => G.viewOf(r.t) === v));
-  el.innerHTML = order.map(v => `${order.length > 1 ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>`).join('')
-    + `${b.tplLock ? '<button class="gx-lnk" data-tpr>Вернуть</button>' : ''}`;
+  el.innerHTML = order.map(v => `${order.length > 1 ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`).join('')}</div>`).join('');
   el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { b.tpl = x.dataset.tp; b.tplLock = true; b.values = null; save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
 /* «Текст»: тот же редактор строк с ИИ, только в главе; изменения — когда уходишь из поля */
@@ -976,7 +980,20 @@ const editor = () => {
   P.querySelector('#gxHb').onclick = () => { A.sel = null; GX.ans = ''; gxCanvasBind(); gxPanel(); };
   /* закрыть панель — превью заново: сверху, анимации с начала */
   P.querySelector('#gxX').onclick = () => { A.sel = null; GX.pv = true; GX.share = ''; GX.dev = false; save(); A.seen = Object.assign(new Set(), {page: A.page.id}); const M = $app.querySelector('#eMain'); if (M) M.scrollTop = 0; canvas(); gxFloats(); if (M) M.scrollTop = 0; };
-  P.onclick = async ev => { const x = ev.target.closest('button,[data-hl]'); if (!x) return; const d = x.dataset, p = A.page, b = A.sel && p.blocks.find(y => y.id === A.sel);
+  P.onclick = async ev => { const x = ev.target.closest('button,[data-hl],[data-iss]'); if (!x) return; const d = x.dataset, p = A.page, b = A.sel && p.blocks.find(y => y.id === A.sel);
+    if (d.hx) { const k = d.hx;
+      if (b) { if (k === 'text') { const o = blockOrig(b); if (o) b.text = o; b.values = null; b.tplLock = false; repick(b); }
+        if (k === 'tpl') { b.tplLock = false; b.values = null; repick(b); }
+        if (k === 'color' && b.look) b.look.bg = null; if (k === 'anim' && b.look) b.look.anim = null; if (k === 'img') delete b.images;
+        save(); gxDraw(); if (k === 'anim') replayAnim(b); return toast('Сброшено — как собрала Гриди'); }
+      if (k === 'look') { p.blocks.forEach(x => { if (x.look) { x.look.bg = null; x.look.anim = null; } }); p.look = {}; }
+      if (k === 'img') p.blocks.forEach(x => { delete x.images; });
+      save(); gxDraw(); return toast('Сброшено — как собрала Гриди'); }
+    if (d.iss) { if (ev.target.closest('.gx-f,.gx-ab')) return; const q = gxIssues(p).find(y => y.key === d.iss); if (!q) return;
+      if (q.fix === 'offer' && q.offer) { if (!readFix(p, q.offer)) return toast('Блок уже изменился — поправьте его сами'); const R0 = pkRead(p); R0.need = R0.need.filter(y => y.offer !== q.offer); R0.fixed.push({...q.offer}); p.intake.read = R0; save(); gxDraw(); return; }
+      if (q.fix === 'main') { A.sel = null; GX.grp = 'main'; return gxPanel(); }
+      if (q.fix === 'open' && q.block) { A.sel = q.block.id; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); return; }
+      if (q.fix === 'answer') { GX.ans = q.key; gxPanel(); const f = P.querySelector('#gxA'); if (f) f.focus(); } return; }
     if (d.ch) { if (b) GX.sg = GX.sg === d.ch ? '' : d.ch; else GX.grp = GX.grp === d.ch ? '' : d.ch; return gxPanel(); }
     if (d.open) { A.sel = d.open; GX.sg = 'text'; GX.ans = ''; gxCanvasBind(); gxPanel(); const el = $app.querySelector(`.cb[data-id="${d.open}"]`), M = $app.querySelector('#eMain'); if (el && M) M.scrollBy({top: el.getBoundingClientRect().top - M.getBoundingClientRect().top - 72, behavior: 'smooth'}); return; }
     if (d.hl) { GX.hl = GX.hl === d.hl ? null : d.hl; gxCanvasBind(); gxPanel(); const el = $app.querySelector(`.cb[data-id="${d.hl}"]`), M = $app.querySelector('#eMain'); if (GX.hl && el && M) M.scrollBy({top: el.getBoundingClientRect().top - M.getBoundingClientRect().top - 72, behavior: 'smooth'}); return; }
@@ -987,7 +1004,11 @@ const editor = () => {
     if (d.fgo) { A.sel = null; GX.grp = d.fgo; return gxPanel(); }
     if (d.role) { const nb = G.newBlock(d.role, ''), order = (sc().roles || []).map(r => r.id), at = order.indexOf(d.role); let i = p.blocks.findIndex(y => order.indexOf(y.role) > at); const cta = p.blocks.findIndex(y => G.isCta(y)); if (i < 0 || (cta >= 0 && i > cta)) i = cta >= 0 ? cta : p.blocks.length;
       p.blocks.splice(i, 0, nb); GX.add = false; A.sel = nb.id; GX.sg = 'text'; save(); gxDraw(); return toast('Раздел добавлен — впишите текст'); }
-    if (d.pa === 'add') { GX.add = !GX.add; GX.grp = 'path'; return gxPanel(); }
+    /* новый раздел — сразу на странице, перед регистрацией, и сразу в правку текста */
+    if (d.pa === 'add') { const nb = G.newBlock('about', '[h2] Новый раздел\nО чём этот раздел'); let i = p.blocks.findIndex(y => G.isCta(y)); if (i < 0) i = p.blocks.length;
+      p.blocks.splice(i, 0, nb); A.sel = nb.id; GX.sg = 'text'; GX.ans = ''; save(); gxDraw();
+      setTimeout(() => { const el = $app.querySelector(`.cb[data-id="${nb.id}"]`), M = $app.querySelector('#eMain'); if (el && M) M.scrollBy({top: el.getBoundingClientRect().top - M.getBoundingClientRect().top - 72, behavior: 'smooth'});
+        const r = P.querySelector('#gxB-text .rte'); if (r) { r.focus(); const g = getSelection(), rg = document.createRange(); rg.selectNodeContents(r.firstElementChild || r); g.removeAllRanges(); g.addRange(rg); } }, 60); return; }
     if (d.pa === 're') { save(); return pkReopen(p); }
     if (d.pa === 'chk') { const st0 = G.llmSettings(), api = st0.mode === 'api' && st0.key; G.autoPick(p);
       if (!(api && p.intake && p.intake.built)) { save(); gxDraw(); const n = gxIssues(p).length; return toast(n ? 'Проверено: ' + G.num(n, 'вопрос', 'вопроса', 'вопросов') + ' гостя' : 'Проверено: гостю всё понятно'); }
@@ -1305,7 +1326,7 @@ const propSheet = (k, scope, host) => {
       const AGS = {type: 'Появление', ord: 'Порядок', btn: 'Кнопки', plx: 'Параллакс'};
       /* у блока «Как у страницы» — в поле видно, что именно досталось от страницы */
       const AS = ([g, n, list]) => { const au = b && cur(g) === 'auto'; return gxSel('', AGS[g], list.filter(([v]) => b || v !== 'auto'), cur(g), {menu: `data-ag="${g}"`, val: au ? (list.find(x => x[0] === res[g]) || ['', ''])[1] : ''}); };
-      if (host) body = gxR2(...AG.slice(0, 2).map(AS)) + gxR2(...AG.slice(2).map(AS)) + `<div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Вернуть</button></div>`;
+      if (host) body = gxR2(...AG.slice(0, 2).map(AS)) + gxR2(...AG.slice(2).map(AS));
       else body = AG.map(([g, n, list]) => `<p class="lbl">${n}${b && cur(g) === 'auto' && !(s.sh && s.sh.classList.contains('sty')) ? ` · сейчас: ${e((list.find(x => x[0] === res[g]) || ['', ''])[1].toLowerCase())}` : ''}</p><div class="opts" data-ag="${g}">${list.filter(([v]) => b || v !== 'auto').map(([v, t]) => `<button class="${cur(g) === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`).join('')
         + `<p class="hint sty-x">${b ? 'Блок проиграет' : 'Блоки на экране проиграют'} анимацию при выборе и ещё раз после закрытия окна. Кнопки оживают при наведении.</p>
         <div class="es-a"><button class="pill sm" id="${b ? 'aOff' : 'aAll'}">Вернуть</button></div>`; }
@@ -1320,7 +1341,7 @@ const propSheet = (k, scope, host) => {
         ${ddm || sty ? '' : `<p class="lbl">Тон</p>${strip('cStep', TONE.map(st => [st, PAL.c[hue || 'gray'][PAL.steps.indexOf(st)], 'тон ' + st]), step)}`}
         ${b ? '' : host ? `<div style="height:8px"></div>${gxSel('', 'Чередование', RHY, (p.look && p.look.rhythm) || 'none', {menu: 'id="cRh"'})}` : `<p class="lbl">Чередование</p><div class="opts" id="cRh">${RHY.map(([v, t]) => `<button class="${((p.look && p.look.rhythm) || 'none') === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>`}
         <p class="hint sty-x">${b ? `На тёмном тоне текст становится светлым, на светлом — тёмным.${!own && l ? ' Сейчас — как у страницы.' : ''}` : 'Цвет страницы — основа чередования. Блоки со своим цветом его не меняют.'}</p>
-        <div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Вернуть</button>` : '<button class="pill sm" id="cAll">Вернуть</button>'}</div>`; }
+        ${host ? '' : `<div class="es-a">${b ? `<button class="pill sm" id="cOff" ${own ? '' : 'disabled'}>Вернуть</button>` : '<button class="pill sm" id="cAll">Вернуть</button>'}</div>`}`; }
     s.set((host ? '<div>' : head()) + body + '</div>');
     if (!host) { const ea = s.$('.sh-b .es-a'), hh = s.$('.sh-h'); if (ea && hh) { ea.classList.add('top'); hh.insertBefore(ea, hh.querySelector('[data-close]')); } styHead(s); }
     s.$$('#pScope button').forEach(x => x.onclick = () => { b = x.dataset.v === 'block' ? selB : null; draw(); });
