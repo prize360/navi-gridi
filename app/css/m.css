@@ -1793,9 +1793,8 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-hd #hMenu:hover{transform:rotate(30deg);box-shadow:0 2px 4px rgba(0,0,0,.08),0 10px 24px rgba(0,0,0,.12)}
 .gh-hd #hMenu[aria-expanded=true]{transform:rotate(60deg);box-shadow:0 0 0 2px var(--gx-t1)}
 .gh-hd .gx-menu{top:68px}
-/* «Создать страницу» — на всю ширину, строкой */
-.gh-new{grid-column:1/-1;min-height:120px!important;flex-direction:row!important;justify-content:flex-start!important;gap:20px!important;padding:24px 28px!important;text-align:left!important}
-.gh-new .gh-pl{margin:0!important;flex:none}
-.gh-new b{font-size:20px} .gh-new small{max-width:none;font-size:15px}
-.gh-new>span:not(.gh-pl){display:flex;flex-direction:column;gap:4px}
-@media (max-width:600px){ .gh-hd #hMenu{width:44px;height:44px} .gh-hd #hMenu .gi{width:22px;height:22px} .gh-new{min-height:88px!important;padding:16px 20px!important;gap:14px!important} .gh-new .gh-pl{width:44px;height:44px} .gh-new b{font-size:17px} }
+/* «Создать страницу» — прежняя карточка, растянутая с первой по третью колонку */
+.gh-new{grid-column:1/-1;min-height:240px}
+.gh-new>span:not(.gh-pl){display:flex;flex-direction:column;align-items:center;gap:8px}
+@media (max-width:600px){ .gh-hd #hMenu{width:44px;height:44px} .gh-hd #hMenu .gi{width:22px;height:22px} .gh-new{min-height:180px} }
+.gh-new small{max-width:360px!important}
