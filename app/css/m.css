@@ -1798,3 +1798,8 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-new>span:not(.gh-pl){display:flex;flex-direction:column;align-items:center;gap:8px}
 @media (max-width:600px){ .gh-hd #hMenu{width:44px;height:44px} .gh-hd #hMenu .gi{width:22px;height:22px} .gh-new{min-height:180px} }
 .gh-new small{max-width:360px!important}
+/* ширина главной — как у экрана «Создать»: узкая колонка 640 */
+.gh{max-width:640px;padding-left:16px;padding-right:16px}
+.gh-grid{gap:14px}
+.gh-tn{padding:12px 12px 14px;gap:8px} .gh-tn b{font-size:14px;line-height:18px}
+.gh-tl .tl-pv .wf-page{width:1000px}

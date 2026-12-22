@@ -373,7 +373,7 @@ const home = async () => {
   /* «Создать» прилипает к низу, когда плитка «Создать» уехала из виду */
   { const dk = $app.querySelector('#hDock'), nw = $app.querySelector('#hNew'); if (window.IntersectionObserver) new IntersectionObserver(([en]) => { dk.hidden = en.isIntersecting; }, {threshold: .2}).observe(nw); }
   /* обложка — уменьшенный первый экран: масштаб по ширине плитки, и при смене размера окна тоже */
-  const fitK = x => x.style.setProperty('--k', x.clientWidth / 560); $app.querySelectorAll('.tl-pv').forEach(x => { fitK(x); if (window.ResizeObserver) new ResizeObserver(() => fitK(x)).observe(x); });
+  const fitK = x => x.style.setProperty('--k', x.clientWidth / 1000); $app.querySelectorAll('.tl-pv').forEach(x => { fitK(x); if (window.ResizeObserver) new ResizeObserver(() => fitK(x)).observe(x); });
 };
 
 /* 1а. «Создать» (документ «Гриди «Создать»: анализ опыта»): материалы → разбор (запрос 1) → «Что узнает гость» → сборка (запрос 2) → превью.
