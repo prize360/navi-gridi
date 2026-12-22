@@ -1778,3 +1778,11 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-go .gi{width:22px;height:22px}
 @media (max-width:600px){ .gh{padding:24px 16px 120px} .gh-logo{font-size:30px;line-height:36px} .gh-logo img{width:44px;height:44px} .gh-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px} .gh-new{min-height:200px} .gh-ban{flex-wrap:wrap} .gh-bb{width:100%;justify-content:center} }
 .gh-grid>*{min-width:0}.gh-tl .tl-pv{overflow:hidden;position:relative}.gh-tl .tl-pv .wf-page{position:absolute;left:0;top:0}
+/* главная: логотип прежним шрифтом и крупнее, настройки рядом; плитка — три колонки */
+.gh-hd{justify-content:flex-start;gap:16px}
+.gh-logo{font:800 48px/1 Unbounded,var(--ui);letter-spacing:0;gap:16px}
+.gh-logo img{width:72px;height:72px;border-radius:0;object-fit:contain}
+.gh{max-width:1040px}
+.gh-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:600px){ .gh-logo{font-size:32px} .gh-logo img{width:48px;height:48px} .gh-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.gh-hd .gx-menu{left:0;right:auto}
