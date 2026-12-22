@@ -1167,14 +1167,16 @@ const otherViews = (b, p, have) => { if (b.role === 'hero' || G.isCta(b)) return
   return OTHER_V.filter(v => !have.has(v)).map(v => all.filter(t => G.viewOf(t) === v).map(t => { try { return {t, ...G.score(b, t, p)}; } catch (err) { return {t, tier: 9, score: 0}; } }).sort((a, c) => (a.tier || 0) - (c.tier || 0) || (c.score || 0) - (a.score || 0))[0]).filter(Boolean); };
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
   /* плитки по виду: карточки, список, шахматка… Порядок запоминаем, пока открыт этот раздел: выбор шаблона плитки не переставляет */
+  /* плитка = макет: варианты по числу пунктов, кнопкам и стороне не показываем — их подбирает код под текст */
+  { const cur = G.famOf(G.tpl(b.tpl)), seen = new Set(); ranked = ranked.filter(r => { const f = G.famOf(r.t); if (seen.has(f)) return false; seen.add(f); return true; }).map(r => G.famOf(r.t) === cur && G.tpl(b.tpl) ? {...r, t: G.tpl(b.tpl)} : r); }
   let top = ranked.slice(0, 15), oth;
   if (GX.tord && GX.tord.id === b.id) { const by = new Map(ranked.map(r => [r.t.id, r])); top = GX.tord.ids.map(id => by.get(id) || (G.tpl(id) ? {t: G.tpl(id)} : null)).filter(Boolean); oth = (GX.tord.oth || []).map(id => G.tpl(id)).filter(Boolean).map(t => ({t})); }
-  else { if (b.tpl && !top.some(r => r.t.id === b.tpl) && G.tpl(b.tpl)) top.push({t: G.tpl(b.tpl)}); oth = otherViews(b, p, new Set(top.map(r => G.viewOf(r.t)))); GX.tord = {id: b.id, ids: top.map(r => r.t.id), oth: oth.map(r => r.t.id)}; }
-  const order = [...new Set(top.map(r => G.viewOf(r.t)))], tile = r => `<button class="gx-tile${r.t.id === b.tpl ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`;
+  else { if (b.tpl && !top.some(r => G.famOf(r.t) === G.famOf(G.tpl(b.tpl))) && G.tpl(b.tpl)) top.push({t: G.tpl(b.tpl)}); oth = otherViews(b, p, new Set(top.map(r => G.viewOf(r.t)))); GX.tord = {id: b.id, ids: top.map(r => r.t.id), oth: oth.map(r => r.t.id)}; }
+  const order = [...new Set(top.map(r => G.viewOf(r.t)))], tile = r => `<button class="gx-tile${G.famOf(r.t) === G.famOf(G.tpl(b.tpl)) ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`;
   el.innerHTML = order.map(v => `${order.length > 1 || oth.length ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(tile).join('')}</div>`).join('')
     + (oth.length ? `<p class="gx-sub">Другие виды</p><div class="gx-tiles">${oth.map(tile).join('')}</div>` : '');
   /* выбор шаблона другого вида меняет и роль: аккордеон — блок вопросов; текст под новый шаблон раскладывает модель */
-  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { const t = G.tpl(x.dataset.tp); b.tpl = x.dataset.tp; b.tplLock = true; b.values = null;
+  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { const t0 = G.tpl(x.dataset.tp), t = G.variant(b, t0, p) || t0; b.tpl = t.id; b.tplLock = true; b.values = null;
       if (t && G.viewOf(t) === 'faq' && b.role !== 'faq') b.role = 'faq'; else if (t && G.viewOf(t) !== 'faq' && b.role === 'faq') b.role = 'block';
       save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };

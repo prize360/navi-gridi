@@ -96,7 +96,8 @@ G.leftovers = (b, t, v) => {
 const isHeroRole = b => b.role === 'hero';
 const isCtaRole = r => r === 'cta' || r === 'subscribe';
 /* стартовый набор (настройки библиотеки): подбор и каталог берут только его; нет подходящего в наборе — вся библиотека */
-G.starterSet = () => { const st = G.lib.settings(); return st.allTemplates || !(st.starter || []).length ? null : new Set(st.starter); };
+/* в библиотеке только стандартный набор — отдельный стартовый список не нужен */
+G.starterSet = () => null;
 /* спикеры — люди с фото, не логотипы: логотипы — для партнёров */
 /* вид шаблона — как блок выглядит на странице: по нему чередуются соседние блоки и группируются плитки «Макета» */
 const VIEW = {grid: 'cards', people: 'cards', stats: 'numbers', olist: 'list', program: 'list', timeline: 'list', split: 'chess', listsplit: 'chess',
@@ -271,14 +272,6 @@ G.TIERS = ['Подходит', 'Сократить текст', 'Перепис�
 G.isLive = t => !!t;
 
 /* назначить лучший шаблон, если не закреплён вручную */
-G.autoPick = (page, force) => {
-  for (const b of page.blocks) {
-    if (b.tplLock && !force && G.tpl(b.tpl)) continue;
-    const r = G.rank(b, page)[0];
-    const old = b.tpl; b.tpl = r ? r.t.id : null; b.tplScore = r ? r.score : 0;
-    if (old !== b.tpl) { b.values = null; }
-  }
-};
 
 /* ---------- поля шаблона из текста блока, без модели ---------- */
 /* пункты в шаблоне без пунктов (текст статьи, лид) не должны пропадать: они идут в текстовое поле.
@@ -556,6 +549,16 @@ G.ghostBlock = (b, page) => ({...b, text: G.ghostText(G.roleOf(G.scenario(page.s
 /* подбор шаблонов на всю страницу сразу: у каждого блока — шаблоны, где текст встаёт почти так же, как в лучшем;
    из них выбирается сочетание, где соседние блоки разного вида (карточки — список — шахматка) и меньше всего правок текста.
    Спикеры — сначала люди с фото. Закреплённый автором шаблон не меняется. page.seed перебирает равные варианты («Другой дизайн») */
+/* макет = семейство шаблонов: тот же тип и вид, а количество пунктов, кнопки, сторона картинки — параметры.
+   Сборка и автор выбирают макет, а вариант под текст подбирает код (G.variant) */
+const VARK = ['n', 'pos', 'btn', 'role', 'text', 'sub'];
+G.famOf = t => { if (!t) return ''; if (t.component || !t.ctor) return t.id; const p = {...t.ctor.p}; VARK.forEach(k => delete p[k]); if (/^(I|нет)$/.test(p.media || '') || !p.media) delete p.ratio; if (p.title === 'да') delete p.title; if (p.media === 'нет' && (t.ctor.type || t.type) === 'Шаги') delete p.media;
+  return (t.ctor.type || t.type) + '|' + t.layout + '|' + Object.keys(p).sort().map(k => k + '=' + p[k]).join(','); };
+G.family = t => { const f = G.famOf(t); return G.tpls().filter(x => G.famOf(x) === f); };
+G.variant = (b, t, page) => { if (!t || !b) return t; const V = G.family(t); if (V.length < 2) return t;
+  const r = V.map(x => { try { return {t: x, ...G.score(b, x, page)}; } catch (err) { return {t: x, tier: 9, score: -1e9}; } })
+    .sort((a, c) => (a.tier || 0) - (c.tier || 0) || (a.lostN || 0) - (c.lostN || 0) || (a.flat || 0) - (c.flat || 0) || (c.score || 0) - (a.score || 0) || (a.over || 0) - (c.over || 0) || (c.t.id === t.id) - (a.t.id === t.id));
+  return r[0].t; };
 G.autoPick = (page, force) => {
   const seed = page.seed || 0, hash = t => { let h = seed * 7919; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 1000 / 1000; };
   const steps = [];
@@ -574,7 +577,7 @@ G.autoPick = (page, force) => {
       + (b0.view && G.viewOf(x.t) !== b0.view && !(b0.alt || []).includes(G.viewOf(x.t)) ? 1.5 : 0)}))});
   }
   /* соседи: тот же шаблон — дорого, тот же вид — заметно (кроме вопросов, формы, баннера) */
-  const pair = (a, z) => (a.id && a.id === z.id ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
+  const pair = (a, z) => (a.id && G.famOf(G.tpl(a.id)) === G.famOf(G.tpl(z.id)) ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
   let row = steps.length ? steps[0].opts.map(o => ({c: o.cost, from: -1})) : [];
   const back = [row];
   for (let k = 1; k < steps.length; k++) { const P = steps[k - 1].opts;
@@ -582,7 +585,10 @@ G.autoPick = (page, force) => {
     back.push(row); }
   if (!steps.length) return;
   let k = steps.length - 1, at = back[k].reduce((m, x, xi, A) => x.c < A[m].c ? xi : m, 0);
-  for (; k >= 0; k--) { const {b0, opts} = steps[k], nt = opts[at].id; if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; } at = back[k][at].from; }
+  for (; k >= 0; k--) { const {b0, opts} = steps[k]; let nt = opts[at].id;
+    /* вариант макета под текст: столько пунктов, сколько есть, кнопки — по действию */
+    if (nt) { const v = G.variant(G.isEmpty(b0) ? G.ghostBlock(b0, page) : b0, G.tpl(nt), page); if (v) nt = v.id; }
+    if (nt !== b0.tpl) { b0.tpl = nt; b0.values = null; } at = back[k][at].from; }
 };
 /* шаблоны, которых не хватает: ТЗ дизайнерам (служебное «Не разобрано» не считается) */
 G.missing = page => page.blocks.filter(b => b.role !== 'unparsed' && !G.isEmpty(b)).filter(b => { const t = G.tpl(b.tpl); if (!t) return true; if (!G.isLive(t)) return true; return (G.score(b, t, page).tier || 0) >= 3; }).map(b => ({b, t: G.tpl(b.tpl), role: G.roleOf(G.scenario(page.scenario), b.role).name, need: G.blockSummary(b), best: G.rank(b, page)[0]}));

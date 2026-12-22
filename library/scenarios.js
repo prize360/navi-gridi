@@ -48,7 +48,7 @@ const ROLES = [
  {id: 'schedule', kind: 'landing', name: 'Даты и города', meaning: 'серия: несколько дат или городов, у каждой своя регистрация', items: 4, prefer: [{type: 'Даты'}], keys: ['города', 'даты', 'серия', 'расписание встреч']},
  {id: 'partners', kind: 'landing', name: 'Партнёры', meaning: 'организаторы и партнёры — логотипы', items: 6, prefer: [{type: 'Партнёры'}], keys: ['партнёр', 'партнер', 'организатор', 'при поддержке']},
  {id: 'gallery', kind: 'landing', name: 'Галерея', meaning: 'несколько фото подряд; одна картинка — часть соседнего блока', prefer: [{type: 'Галерея'}], keys: ['галере', 'фото']},
- {id: 'faq', kind: 'landing', name: 'Вопросы', meaning: 'частые вопросы и ответы', items: 4, prefer: ['accordion', 'a-12'], keys: ['вопрос', 'faq', 'ответ'],
+ {id: 'faq', kind: 'landing', name: 'Вопросы', meaning: 'частые вопросы и ответы', items: 4, prefer: ['accordion'], keys: ['вопрос', 'faq', 'ответ'],
   example: '[h2] Частые вопросы\n[h3] Вопрос?\nОтвет.'},
  {id: 'cta', kind: 'landing', name: 'Целевое действие', meaning: 'кнопка или форма — главное действие страницы'},
 /* «Свободный блок» — раздел: ответ на один вопрос человека. Шаблон — по форме текста. Повторяется сколько угодно;
@@ -97,8 +97,8 @@ Gridi.library.add('scenarios', [
    'Целевое действие курса — программа: уроки пунктами, длительность — подписью, в конце кнопка.',
   ],
   roles: [
-   L('hero', {req: 1, meaning: 'курс, длительность, действие', prefer: ['a-2']}),
-   L('audience', {req: 1, prefer: ['a-14']}), L('benefits', {req: 1, prefer: ['a-6']}), L('speakers'), L('faq', {req: 1}),
+   L('hero', {req: 1, meaning: 'курс, длительность, действие', prefer: ['ev-h5']}),
+   L('audience', {req: 1, prefer: ['a-14']}), L('benefits', {req: 1, prefer: ['a-11']}), L('speakers'), L('faq', {req: 1}),
    L('cta', {req: 1, meaning: 'программа курса: уроки и кнопка',
     example: '[h2] Программа курса\n- Урок 1 — тема — 15 минут\n- Урок 2 — тема — 20 минут\n[кнопка] Начать курс | https://example.ru'}),
   ]},
@@ -106,7 +106,7 @@ Gridi.library.add('scenarios', [
  {id: 'promo', name: 'Промо', kind: 'landing', prompt: 'parse', button: 'Перейти к предложению', action: 'Переход по предложению (баннер со ссылкой)', maxText: 14000,
   rules: [],
   roles: [
-   L('hero', {req: 1, meaning: 'оффер и действие', prefer: ['a-2']}),
+   L('hero', {req: 1, meaning: 'оффер и действие', prefer: ['ev-h5']}),
    L('why', {req: 1}), L('benefits', {req: 1}), L('gallery'), L('how', {req: 1}), L('proof'), L('faq'),
    L('cta', {req: 1, meaning: 'баннер с кнопкой'}),
   ]},
