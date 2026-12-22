@@ -1807,3 +1807,4 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-new{grid-column:auto} .gh-new.sp3{grid-column:span 3} .gh-new.sp2{grid-column:span 2} .gh-new.sp1{grid-column:span 1}
 .gh-new.sp1 small{max-width:180px!important}
 @media (max-width:600px){ .gh-new.sp3,.gh-new.sp2{grid-column:span 2} }
+.gx-drafting input,.gx-drafting textarea{opacity:.45;cursor:progress}

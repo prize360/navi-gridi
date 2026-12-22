@@ -564,14 +564,17 @@ G.autoPick = (page, force) => {
   const steps = [];
   for (const [bi, b0] of page.blocks.entries()) {
     if (b0.role === 'unparsed') continue;
-    if (b0.tplLock && !force && G.tpl(b0.tpl)) { steps.push({b0, opts: [{id: b0.tpl, view: G.viewOf(G.tpl(b0.tpl)), cost: 0}]}); continue; }
+    /* закреплён автором или выбран сборкой до текста (tplHold) — не меняется, пока автор не поправит текст */
+    if ((b0.tplLock || b0.tplHold) && !force && G.tpl(b0.tpl)) { steps.push({b0, opts: [{id: b0.tpl, view: G.viewOf(G.tpl(b0.tpl)), cost: 0}]}); continue; }
     const b = G.isEmpty(b0) ? G.ghostBlock(b0, page) : b0, c = G.candidates(b, page), best = bestOf(c);
     if (!best) { steps.push({b0, opts: [{id: null, view: '', cost: 0}]}); continue; }
     const fixed = b.role === 'content' || G.tpl(best.t.id).component, ppl = b.role === 'speakers' || G.isPeople(b);
     /* программа со временем — шаги со временем, а не карточки или шахматка */
     const its = G.src(b).items, timed = its.length >= 2 && its.filter(x => /^\s*\d{1,2}[:.]\d{2}/.test(x.title || x.text || '')).length * 2 >= its.length;
     const pool = fixed ? [best] : [...new Map([...c.filter(x => lv(x) <= lv(best)), ...G.rank(b, page).filter(x => lv(x) <= lv(best) + (lv(best) <= 1 ? 1 : 0) && !G.tpl(x.t.id).component)].map(x => [x.t.id, x])).values()].slice(0, 14);
-    steps.push({b0, opts: pool.map(x => ({id: x.t.id, view: G.viewOf(x.t), cost: (lv(x) - lv(best)) * 2 + (c.includes(x) ? 0 : 0.3) + (timed ? (x.t.layout === 'program' ? 0 : x.t.layout === 'timeline' ? 1 : 2) : 0) + (ppl ? (x.t.layout === 'people' ? -Math.min(2, (lv(x) - lv(best)) * 2) : 3) : 0) + (seed ? hash(bi + x.t.id) * 0.6 : (x === best ? 0 : 0.05))}))});
+    steps.push({b0, opts: pool.map(x => ({id: x.t.id, view: G.viewOf(x.t), cost: (lv(x) - lv(best)) * 2 + (c.includes(x) ? 0 : 0.3) + (timed ? (x.t.layout === 'program' ? 0 : x.t.layout === 'timeline' ? 1 : 2) : 0) + (ppl ? (x.t.layout === 'people' ? -Math.min(2, (lv(x) - lv(best)) * 2) : 3) : 0) + (seed ? hash(bi + x.t.id) * 0.6 : (x === best ? 0 : 0.05))
+      /* вид из плана сборки: другой вид — дороже, если он не в списке «тоже подойдёт» */
+      + (b0.view && G.viewOf(x.t) !== b0.view && !(b0.alt || []).includes(G.viewOf(x.t)) ? 1.5 : 0)}))});
   }
   /* соседи: тот же шаблон — дорого, тот же вид — заметно (кроме вопросов, формы, баннера) */
   const pair = (a, z) => (a.id && a.id === z.id ? 5 : 0) + (a.view && a.view === z.view && !['faq', 'form', 'banner', 'other'].includes(a.view) ? 3 : 0);
