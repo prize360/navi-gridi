@@ -1719,3 +1719,13 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .cb.gx-busy{animation:gxbz 1.2s ease-in-out infinite}
 @keyframes gxbz{0%,100%{opacity:1}50%{opacity:.45}}
 .gx-f.gx-drafting textarea::placeholder{animation:gxbz 1.2s ease-in-out infinite}
+/* вопросы гостя — пунктами, а не чипсами: длинный вопрос читается целиком */
+.pk-asks{padding:12px 20px 16px!important}
+.pk-ql{display:flex;flex-direction:column;margin:0 -10px 12px}
+.pk-q{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:11px 10px;border:0;background:none;border-radius:10px;font:inherit;font-size:15px;line-height:22px;text-align:left;color:var(--gx-t1);cursor:pointer}
+.pk-q:hover{background:var(--gx-f1)} .pk-q .gi{width:20px;height:20px;flex:none;color:var(--gx-t2);margin-top:1px}
+.pk-qb{display:flex;gap:8px;flex-wrap:wrap}
+.pk-qb .gx-chip.sm .gi{width:16px;height:16px}
+.pk-asks .gx-chip.sm{background:var(--gx-f1)!important;box-shadow:none!important}
+/* пересборка: справа — уже собранная страница */
+.pk-pvw{flex:1;min-width:0;overflow:auto;height:100%;padding:80px 32px;box-sizing:border-box}

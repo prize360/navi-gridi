@@ -498,15 +498,17 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
     + `<div class="gx-tc"><button class="gx-chip sm" data-ai="${i}">${gxIc.ai}${pkLines(a).length ? 'Дописать' : 'Предложить ответ'}</button></div>`
     ;
   const left = D.left.filter(x => !x.done);
-  $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Закрыть" title="Закрыть — посмотреть страницу">${gxIc.x}</button>`
+  $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Скрыть панель" title="Скрыть панель — посмотреть страницу">${gxIc.side}</button>`
       : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1>`}</div>
     <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
       ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i), gxHx('del', i, 'Убрать вопрос', gxIc.del))).join('')}
       ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss ck" data-lin="${i}" role="button" tabindex="0" title="Вернуть вопросом"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать" title="Убрать">✕</button></div>`).join('')) : ''}
-      <div class="gx-chips pk-asks">${asks.map((a, i) => `<button class="gx-chip" data-ask="${i}">+ ${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</button>`).join('')}<button class="gx-chip" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button></div>
+      <div class="pk-asks">${asks.length ? `<div class="pk-ql">${asks.map((a, i) => `<button class="pk-q" data-ask="${i}">${svgI(gxIc.plus)}<span>${e(K3[a.k] && !D.answers.some(x => x.k === a.k) ? K3[a.k] : a.q)}</span></button>`).join('')}</div>` : ''}
+        <div class="pk-qb"><button class="gx-chip sm" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button><button class="gx-chip sm" id="pkFree">${svgI(gxIc.plus)}Пустой блок</button></div></div>
       <p class="hint err" id="pkErr"></p></div>
     <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button></div></aside>
-    <div class="gx-w pk-w"><main id="pkWire"><div id="pkWb">${pkWire(f, D)}</div></main></div>`;
+    ${rb && PKPG && PKPG.id === S.page ? `<div class="gx-w pk-w"><main id="eMain" class="pk-pvw">${sheetHTML(PKPG, true)}</main></div>` : `<div class="gx-w pk-w"><main id="pkWire"><div id="pkWb">${pkWire(f, D)}</div></main></div>`}`;
+  { const M = $app.querySelector('.pk-pvw'); if (M) { fitCv(M); requestAnimationFrame(() => fitCv(M)); } }
   document.body.classList.add('gx'); document.body.classList.remove('gx-pv');
   $app.querySelectorAll('[data-pch]').forEach(b => b.onclick = () => { S.open = open === b.dataset.pch ? '-' : b.dataset.pch; chat(); });
   { const sm = $app.querySelector('#pkSample'); if (sm) sm.onclick = () => { Object.assign(f, {what: 'Бизнес-завтрак «Экспорт без страха»', when: '12 февраля', time: '9:00–11:00', format: 'Офлайн', place: 'Москва, Тверская, 1', action: 'Зарегистрироваться'}); pkSave(); chat(); }; }
@@ -536,6 +538,8 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
       else toast(had ? 'Модель не нашла, что добавить' : 'Модели не хватило фактов — напишите пару слов, и она дополнит'); }
     catch (err) { if (err.message !== 'cancel') toast(err.message); }
     redraw(); });
+  /* пустой блок — свободный текст без вопроса: модель поставит его по смыслу */
+  $app.querySelector('#pkFree').onclick = () => { const a = {k: 'own', q: 'Свободный блок', lines: [], from: 'user', id: pkUid()}; D.answers.push(a); S.open = 'a-' + a.id; redraw(); focusA(a.id); };
   $app.querySelector('#pkMore').onclick = async () => { const b = $app.querySelector('#pkMore'); b.disabled = true; b.innerHTML = '<span class="gx-dots"><i></i><i></i><i></i></span>';
     try { const j = await G.ask('Ещё вопросы гостя', G.fill(G.prompt('guestq').text, {'данные': ctx() + '\n\nМатериалы автора:\n' + String(S.text || '').slice(0, 6000) + '\n\nУже предлагались:\n' + [...D.asks.map(a => a.q), ...Object.values(QOF), ...D.answers.map(a => a.q)].join('\n')}), {noManual: true});
       const add = (Array.isArray(j && j.asks) ? j.asks : []).filter(a => a && a.q).map(a => ({q: String(a.q).trim(), k: KSTAGE[a.k] != null || a.k === 'faq' ? a.k : 'own'})).filter(a => !D.asks.some(x => x.q === a.q));
@@ -714,7 +718,8 @@ const pkFacts = p => { const I0 = p.intake, f = I0.D.facts, meta = pkPlan(I0.D).
   if (h) { h.text = H0.hero; h.values = null; I0.built[h.id] = h.text; } if (c) { c.text = cta; c.values = null; I0.built[c.id] = c.text; }
   pkCtaTpl(p, f); if (f.what) p.name = String(f.what).slice(0, 80); };
 /* вернуться к ответам страницы: «Собрать» пересоберёт её, правленные руками блоки останутся */
-const pkReopen = p => { G.store.put(p); PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id, re: true}; go('chat'); };
+let PKPG = null;
+const pkReopen = p => { G.store.put(p); PKPG = p; PK = {text: p.intake.text, D: G.clone(p.intake.D), wait: '', page: p.id, re: true}; go('chat'); };
 
 /* удаление страницы — с предупреждением: страница живёт только в этом браузере, восстановить нельзя */
 const delAsk = p => { if (!p) return;
@@ -924,7 +929,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   const Q = gxIssues(p), st = Q.filter(x => x.lv === 'stuck').length;
   /* «Сбросить» — одна иконка в шапке открытой главы, на всю главу; внутри глав своих «Вернуть» нет */
   const chap = (k, n, st0, on, sm, rs) => `<section class="gx-c${on ? ' on' : ''}${on && rs ? ' hx' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${on ? '' : gxSm(sm)}${st0 || ''}${gxIc.cv}</button>${on && rs ? gxHx('hx', k, 'Сбросить', gxIc.reset) : ''}${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
-  P.querySelector('#gxT').textContent = b ? roleName(b) : p.name;
+  P.querySelector('#gxT').textContent = b ? 'Редактирование блока' : 'Редактирование страницы';
   const hb = P.querySelector('#gxHb'); hb.hidden = !b; P.querySelector('#gxHm').hidden = !!b;
   const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
@@ -957,13 +962,13 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   gxFloats(); };
 /* «Главное»: факты события и публикация. Правка — сразу на странице */
 const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
-  if (!D) { el.innerHTML = gxFld('gxNm', 'Название страницы', p.name); el.querySelector('#gxNm').oninput = ev => { p.name = ev.target.value; save(); $app.querySelector('#gxT').textContent = p.name; }; return; }
+  if (!D) { el.innerHTML = gxFld('gxNm', 'Название страницы', p.name); el.querySelector('#gxNm').oninput = ev => { p.name = ev.target.value; save(); }; return; }
   const f = D.facts; if (f.action && !ACT3.includes(f.action)) f.action = act3(f.action);
   el.innerHTML = gxFld('gf-what', 'Что за событие', f.what) + gxR2(gxFld('gf-when', 'Когда', f.when), gxFld('gf-time', 'Во сколько', f.time))
     + gxSel('ffmt', 'Формат', ['Офлайн', 'Онлайн', 'Офлайн и онлайн'].map(x => [x, x]), f.format || 'Офлайн')
     + (f.format === 'Онлайн' ? '' : gxFld('gf-place', 'Где', f.place))
     + gxSel('fact', 'Что сделать гостю', ACT3.map(x => [x, x]), f.action) + gxFld('gf-link', linkLabel(f.action), f.link);
-  let t = 0; const apply = () => { clearTimeout(t); t = setTimeout(() => { pkFacts(p); G.autoPick(p); save(); canvas(); gxQRefresh(); $app.querySelector('#gxT').textContent = p.name; }, 450); };
+  let t = 0; const apply = () => { clearTimeout(t); t = setTimeout(() => { pkFacts(p); G.autoPick(p); save(); canvas(); gxQRefresh(); }, 450); };
   el.querySelectorAll('[id^="gf-"]').forEach(x => x.oninput = () => { f[x.id.slice(3)] = x.value.trim(); apply(); });
   el.onclick = ev => { const c = ev.target.closest('[data-ffmt],[data-fact]'); if (!c) return;
     if (c.dataset.ffmt) f.format = c.dataset.ffmt; if (c.dataset.fact) f.action = c.dataset.fact;
