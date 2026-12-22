@@ -694,6 +694,10 @@ const pkPlanAI = async D => {
       bl.aids = bl.aids.filter(x => x !== id); bl.from = bl.aids.map(x => ({q: byId[x].q, lines: pkLines(byId[x])})); blocks.push(mk(a.k === 'program' ? 'program' : 'speakers', KSEC[a.k], [a], {view: a.k === 'program' ? 'steps' : 'people', n: L.length})); }); }
   /* условия участия коротко («бесплатно») — строка в блоке действия, а не раздел */
   for (let i = blocks.length - 1; i >= 0; i--) { const bl = blocks[i], t = bl.from.flatMap(f => f.lines).join(' '); if (bl.role === 'pricing' && t.length <= 160 && bl.aids.length) { meta.price = meta.price || t; blocks.splice(i, 1); } }
+  /* «кому подойдёт» одной строкой — не отдельный текстовый блок (он был первым на каждой странице), а подзаголовок первого экрана */
+  for (let i = blocks.length - 1; i >= 0; i--) { const bl = blocks[i], L = bl.from.flatMap(f => f.lines); if (bl.role === 'audience' && !bl.write && L.length === 1) { if (L[0].length <= H.subtitle) { meta.hero.subtitle = L[0]; blocks.splice(i, 1); } else if (!bl.view || bl.view === 'text') { bl.view = 'chess'; bl.alt = ['cards', 'text']; } } }
+  /* вопросы — одним разделом: блок вопросов из плана сливается с общим списком */
+  for (let i = blocks.length - 1; i >= 0; i--) { const bl = blocks[i]; if (bl.role === 'faq' || bl.view === 'faq') { bl.aids.forEach(id => { const a = byId[id]; if (a) faq.push(a); }); blocks.splice(i, 1); } }
   (Array.isArray(j.line) ? j.line : []).forEach(id => { const a = byId[id], L = a ? pkLines(a) : []; if (a && !used.has(id) && L.length === 1 && L[0].length <= 40) { used.add(id); meta.line.push(L[0]); } });
   /* вопросы: ответ автора — по id; вопрос с ответом от модели — только если все числа ответа есть у автора */
   const srcAll = JSON.stringify(D.facts) + ' ' + list.map(a => pkLines(a).join(' ')).join(' ') + ' ' + mats;
@@ -747,6 +751,9 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     if (!L.length) return `[h2] ${b.title}\n` + (b.shape === 'text' ? (b.main || 'Текст раздела') : Array.from({length: Math.max(2, Math.min(6, b.n || 3))}, (_, i) => `- Пункт ${i + 1} — ${b.main || 'пояснение'}`).join('\n'));
     return `[h2] ${b.title}\n` + (b.shape === 'faq' ? b.from.map(a => `- ${a.q} — ${a.lines.join(' ')}`) : b.shape === 'text' ? L : L.map(li)).join('\n'); };
   const st0 = G.llmSettings(), api = !!(st0.mode === 'api' && st0.key && G.askMany);
+  /* место: кнопка маршрута — сразу в черновик, чтобы шаблон выбрался с кнопкой и текст писался под него */
+  const route = f.place && f.format !== 'Онлайн' ? `[кнопка] Построить маршрут | https://yandex.ru/maps/?text=${encodeURIComponent(f.place)}` : '';
+  blocks.forEach(b => { if ((b.role || KROLE[b.k]) === 'location' && route && !b.from.some(a => a.lines.some(l => /\[кнопка\]/.test(l)))) b.from.push({q: '', lines: [route]}); });
   /* шаблоны — один раз и до текста: по виду и числу пунктов из плана, соседние блоки — разного вида */
   const draft = G.newPage('', 'free', ''); draft.seed = seed;
   draft.blocks = blocks.map(b => Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', raw(b)), {view: PVIEW[b.view] || '', alt: (b.alt || []).map(v => PVIEW[v]).filter(Boolean)}));
@@ -793,13 +800,13 @@ const pkBuild = async () => { const S = PK, D = S.D, f = D.facts; S.tried = true
     let h = rest[0] || 'Что ещё полезного', tail = rest.slice(1);
     if (h.length > 70) { const m = h.match(/^(.{12,70}?)(?::\s+|\.\s+)(.+)$/); if (m) { tail = [m[2], ...tail]; h = m[1]; } }
     return [`[h2] ${h}`, ...tail, btn || ''].filter(Boolean).join('\n'); };
-  const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid]}));
+  const bans = meta.banners.map(L => Object.assign(G.newBlock('block', banner(L)), {verbatim: 1, aids: [L.aid], view: 'accent', alt: ['banner', 'chess', 'text']}));
   /* блоки: текст из полей (или ответов как есть), шаблон — выбранный до текста и закреплённый до правки автором.
      Блок «только дописать», который модель не написала, — не ставим: в нём был бы черновик-заглушка */
   const mid = blocks.map((b, i) => { if (!b.from.length && !ok.has(i)) return null; const bl = draft.blocks[i];
     const nb = Object.assign(G.newBlock(b.role || KROLE[b.k] || 'block', bl.text), {aids: b.aids, view: bl.view, alt: bl.alt});
     if (api && bl.tpl) { nb.tpl = bl.tpl; nb.tplHold = true; }
-    if (nb.role === 'location' && f.place && f.format !== 'Онлайн' && !/\[кнопка\]/.test(nb.text)) { nb.text += `\n[кнопка] Построить маршрут | https://yandex.ru/maps/?text=${encodeURIComponent(f.place)}`; nb.tplHold = false; } return nb; }).filter(Boolean);
+    if (nb.role === 'location' && route && !/\[кнопка\]/.test(nb.text)) { nb.text += '\n' + route; nb.tplHold = false; } return nb; }).filter(Boolean);
   p.blocks = [G.newBlock('hero', hero), ...mid, G.newBlock('cta', cta), ...bans];
   p.text = p.blocks.map(b => b.text).join('\n\n'); p.intake = {text: S.text, D, sub, ctaTitle: ctT, title, titleFor: f.what}; p.look = {anim: {type: 'auto', trig: 'scroll'}, rhythm: 'alt'};
   p.seed = seed;
@@ -909,7 +916,7 @@ const benchOne = async (name, text) => { const t0 = Date.now(), log0 = G.log.len
     /* разнообразие и форма: разных видов среди разделов; раздел-текст, в котором просится список; вопросы гостя, на которые уже был ответ; вопросы в «Вопросах и ответах» */
     views: new Set(p.blocks.filter(b => b.role !== 'hero' && !G.isCta(b) && !b.verbatim).map(b => G.viewOf(G.tpl(b.tpl)))).size,
     plain: p.blocks.filter(b => G.viewOf(G.tpl(b.tpl)) === 'text' && b.role !== 'hero' && !G.isCta(b) && ((b.text.match(/[.!?](\s|$)/g) || []).length >= 3 || /;\s/.test(b.text))).length,
-    dupAsk: (D.asks || []).filter(q => D.answers.some(a => pkLines(a).length && (a.q.toLowerCase() === q.q.toLowerCase() || (a.k === q.k && !['own', 'faq'].includes(q.k))))).length,
+    dupAsk: (D.asks || []).filter(q => { const W = t => new Set(String(t).toLowerCase().match(/[а-яёa-z0-9]{4,}/g) || []), w = W(q.q); return w.size && D.answers.some(a => { if (!pkLines(a).length) return false; const v = W(a.q + ' ' + pkLines(a).join(' ')); return [...w].filter(x => v.has(x)).length / w.size >= 0.7; }); }).length,
     faqN: ((p.blocks.find(b => b.role === 'faq') || {text: ''}).text.match(/^\s*-\s/gm) || []).length, ops: (pkRead(p).ops || 0),
     seq: p.blocks.filter(b => b.role !== 'hero' && !G.isCta(b)).map(b => (G.tpl(b.tpl) || {}).name || '—').join(' › '), action: p.intake.D.facts.action, format: p.intake.D.facts.format, stuckT: r.blk.map(x => x.text), doubtT: r.miss.map(x => x.text), fixedT: pkRead(p).fixed.map(x => `${x.wasLine} → ${x.nowLine}`), id: p.id}; };
 const benchAvg = rs => { const ok = rs.filter(x => !x.fail), m = k => ok.length ? Math.round(ok.reduce((a, x) => a + (x[k] || 0), 0) / ok.length * 10) / 10 : 0;
