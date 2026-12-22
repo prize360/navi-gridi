@@ -325,7 +325,7 @@ const go = async (view, id) => {
   A.view = view; A.sel = null; A.line = null;
   if (view === 'edit') { A.page = await G.store.get(id); if (!A.page) { A.view = 'home'; } else { A.page.blocks.forEach(b => { b.role = G.roleId(b.role); if (/^\s*@/m.test(b.text)) b.text = G.dropMeta(b.text); }); A.mode = 'page'; if (!A.page.blocks.length) { const pg = A.page; A.page = null; if (pg.intake && pg.intake.D) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } A.view = 'home'; } } }
   location.hash = view === 'edit' && A.page ? '#/p/' + A.page.id : view === 'chat' ? '#/new' : '#/';
-  document.body.classList.toggle('shell', A.view === 'edit'); if (A.view !== 'edit') { document.body.classList.remove('gx', 'gx-pv'); GX.pv = false; } else GX.pv = true; render(); appear(); scrollTo(0, 0);
+  document.body.classList.toggle('shell', A.view === 'edit'); document.body.classList.remove('ghb'); if (A.view !== 'edit') { document.body.classList.remove('gx', 'gx-pv'); GX.pv = false; } else GX.pv = true; render(); appear(); scrollTo(0, 0);
 };
 
 /* 1. Главная: прошлые страницы сеткой обложек и одна кнопка «Создать» — разговор с моделью, сценарий «Свободный» */
@@ -337,24 +337,43 @@ const home = async () => {
   /* страницы и черновики, собранные до новой логики (без отметки PV), не поддерживаются — удаляются; пустые брошенные — тоже */
   const keep = []; for (const x of raw) { if (x.pv !== PV || (!x.blocks.length && !x.draft)) await G.store.del(x.id); else keep.push(x); }
   { const od = G.ls.get('intakeDraft', null); if (od && od.D) G.ls.set('intakeDraft', null); }
-  const pages = keep.sort((a, b) => (b.updated || 0) - (a.updated || 0)), slots = Math.max(0, 9 - pages.length);
-  $app.innerHTML = `<header class="hd"><div class="logo"><img class="lg-mark" src="${G.LOGO || ''}" alt="">Гриди</div><button class="ib round" id="hMenu" aria-label="Настройки">${I.menu}</button></header>
-    <main class="home">${(st => st.mode === 'api' && st.key ? '' : `<div class="hm-ban" role="note">${I.ai}<span><b>Подключите модель</b><small>Без неё часть функций недоступна: сборка из текста, проверка глазами гостя, ИИ в редакторе текста.</small></span><button class="pill sm pri" id="hModel">Подключить</button></div>`)(G.llmSettings())}${(d => d && (d.D || String(d.text || '').trim()) ? `<button class="pk-draft" id="hDraft"><b>Черновик: ${e(String((d.D && d.D.facts.what) || d.text || 'новая страница').slice(0, 60))}</b><small>Продолжить</small></button>` : '')(G.ls.get('intakeDraft', null) && !G.ls.get('intakeDraft', null).D ? G.ls.get('intakeDraft', null) : null)}${pages.length ? `<div class="grid">${pages.map(p => `<div class="tlw"><button class="tl" data-id="${e(p.id)}">${cover(p)}<span class="tl-n">${p.draft ? '<i class="tl-b">Ответы</i>' : ''}${e(p.name)}</span>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</button><button class="ib round tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${I.x}</button></div>`).join('')}${'<span class="tl-slot"></span>'.repeat(slots)}</div>`
-      : empty('Здесь пока нет страниц', 'Расскажите, какая страница нужна, — Гриди задаст пару вопросов и соберёт её.', [['new', 'Создать', true]])}</main>
-    <div class="dock"><button class="pill grad wide" id="hNew">Создать</button></div>`;
+  const pages = keep.sort((a, b) => (b.updated || 0) - (a.updated || 0)), st = G.llmSettings(), api = st.mode === 'api' && st.key, bn = G.ls.get('bench', []) || [];
+  const dr = (d => d && (d.D || String(d.text || '').trim()) ? d : null)(G.ls.get('intakeDraft', null) && !G.ls.get('intakeDraft', null).D ? G.ls.get('intakeDraft', null) : null);
+  /* главная без навигации: логотип и настройки — внутри страницы, над плиткой; «Создать» — первой плиткой, а когда она ушла из виду — кнопкой у низа экрана */
+  const gear = svgI('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
+  const mi = (id, ic, t, sub, cls = '') => `<button id="${id}" class="${cls}" role="menuitem">${svgI(ic)}<span><b>${t}</b>${sub ? `<small>${e(sub)}</small>` : ''}</span></button>`;
+  const plus = svgI(gxIc.plus);
+  $app.innerHTML = `<div class="gh">
+    <header class="gh-hd"><div class="gh-logo"><img src="${G.LOGO || ''}" alt="">Гриди</div>
+      <div class="gx-dd"><button class="gx-fb" id="hMenu" aria-haspopup="menu" aria-expanded="false" aria-label="Настройки" title="Настройки">${gear}</button>
+        <div class="gx-menu gh-mm" id="hMm" role="menu" hidden>${mi('sModelR', gxAiP(), 'Модель текста', api ? (st.model || 'Своя модель') : 'Не подключена')}${mi('sBench', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'Замер на материалах', bn.length ? 'Последний: ' + new Date(bn[0].at).toLocaleDateString('ru') : 'Нужна модель')}${mi('sReset', gxIc.del, 'Сбросить данные', 'Страницы и ключ в этом браузере', 'neg')}</div></div></header>
+    ${api ? '' : `<div class="gh-ban" role="note">${svgI(gxIc.warn)}<span><b>Подключите модель</b><small>Без неё часть функций недоступна: сборка из текста, проверка глазами гостя, ИИ в тексте.</small></span><button class="gh-bb" id="hModel">Подключить</button></div>`}
+    ${dr ? `<button class="gh-draft" id="hDraft"><span><b>Черновик</b><small>${e(String(dr.text || 'новая страница').slice(0, 80))}</small></span><i>Продолжить</i></button>` : ''}
+    <div class="gh-grid"><button class="gh-new" id="hNew"><span class="gh-pl">${plus}</span><b>Создать страницу</b><small>${pages.length ? 'Из текста анонса' : 'Вставьте текст анонса — Гриди задаст вопросы и соберёт страницу'}</small></button>
+      ${pages.map(p => `<div class="tlw"><button class="tl gh-tl" data-id="${e(p.id)}">${cover(p)}<span class="gh-tn"><b>${p.draft ? '<i class="gh-tb">Ответы</i>' : ''}${e(p.name)}</b>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</span></button><button class="tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${gxIc.x}</button></div>`).join('')}</div>
+    <div class="gh-dock" id="hDock" hidden><button class="gh-go" id="hNew2">${plus}<span>Создать страницу</span></button></div></div>`;
+  document.body.classList.add('ghb');
   $app.querySelectorAll('.tl').forEach(c => { let t = null;
     c.onclick = () => { if (c.dataset.held) { delete c.dataset.held; return; } const pg = pages.find(x => x.id === c.dataset.id); if (pg && pg.draft) { PK = {text: pg.intake.text, D: pg.intake.D, wait: '', page: pg.id}; return go('chat'); } go('edit', c.dataset.id); };
     c.addEventListener('pointerdown', () => { t = setTimeout(() => { c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }, 480); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => clearTimeout(t)));
     c.addEventListener('contextmenu', ev => { ev.preventDefault(); c.dataset.held = 1; pageMenu(pages.find(x => x.id === c.dataset.id)); }); });
   $app.querySelectorAll('[data-del]').forEach(x => x.onclick = ev => { ev.stopPropagation(); delAsk(pages.find(p => p.id === x.dataset.del)); });
-  const fresh = () => { G.ls.set('intakeDraft', null); PK = null; go('chat'); };
-  const es = $app.querySelector('[data-es=new]'); if (es) es.onclick = fresh;
-  $app.querySelector('#hNew').onclick = fresh;
+  const fresh = () => { G.ls.set('intakeDraft', null); PK = null; document.body.classList.remove('ghb'); go('chat'); };
+  $app.querySelector('#hNew').onclick = fresh; $app.querySelector('#hNew2').onclick = fresh;
   { const hm = $app.querySelector('#hModel'); if (hm) hm.onclick = () => modelSheet(() => home()); }
-  const dr = $app.querySelector('#hDraft'); if (dr) dr.onclick = () => { PK = null; go('chat'); };
-  $app.querySelector('#hMenu').onclick = settings;
-  requestAnimationFrame(() => $app.querySelectorAll('.tl-pv').forEach(x => x.style.setProperty('--k', x.clientWidth / 560)));
+  { const d = $app.querySelector('#hDraft'); if (d) d.onclick = () => { PK = null; go('chat'); }; }
+  /* настройки — выпадающим меню */
+  const mb = $app.querySelector('#hMenu'), mm = $app.querySelector('#hMm'), shut = () => { mm.hidden = true; mb.setAttribute('aria-expanded', 'false'); };
+  mb.onclick = ev => { ev.stopPropagation(); mm.hidden = !mm.hidden; mb.setAttribute('aria-expanded', String(!mm.hidden)); };
+  if (window.__ghC) document.removeEventListener('click', window.__ghC); window.__ghC = ev => { if (!ev.target.closest('#hMm')) shut(); }; document.addEventListener('click', window.__ghC);
+  mm.querySelector('#sModelR').onclick = () => { shut(); modelSheet(() => home()); };
+  mm.querySelector('#sBench').onclick = () => { shut(); benchView(); };
+  mm.querySelector('#sReset').onclick = () => { shut(); resetSheet(); };
+  /* «Создать» прилипает к низу, когда плитка «Создать» уехала из виду */
+  { const dk = $app.querySelector('#hDock'), nw = $app.querySelector('#hNew'); if (window.IntersectionObserver) new IntersectionObserver(([en]) => { dk.hidden = en.isIntersecting; }, {threshold: .2}).observe(nw); }
+  /* обложка — уменьшенный первый экран: масштаб по ширине плитки, и при смене размера окна тоже */
+  const fitK = x => x.style.setProperty('--k', x.clientWidth / 560); $app.querySelectorAll('.tl-pv').forEach(x => { fitK(x); if (window.ResizeObserver) new ResizeObserver(() => fitK(x)).observe(x); });
 };
 
 /* 1а. «Создать» (документ «Гриди «Создать»: анализ опыта»): материалы → разбор (запрос 1) → «Что узнает гость» → сборка (запрос 2) → превью.
