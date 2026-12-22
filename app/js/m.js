@@ -1081,7 +1081,9 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   const chap = (k, n, st0, on, sm, rs) => `<section class="gx-c${on ? ' on' : ''}${on && rs ? ' hx' : ''}" data-c="${k}"><button class="gx-ch" data-ch="${k}" aria-expanded="${!!on}"><b>${n}</b>${on ? '' : gxSm(sm)}${st0 || ''}${gxIc.cv}</button>${on && rs ? gxHx('hx', k, 'Сбросить', gxIc.reset) : ''}${on ? `<div class="gx-cb" id="gxB-${k}"></div>` : ''}</section>`;
   P.querySelector('#gxT').textContent = b ? 'Редактирование блока' : 'Редактирование страницы';
   const hb = P.querySelector('#gxHb'); hb.hidden = !b; P.querySelector('#gxHm').hidden = !!b;
-  const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF');
+  const acc = P.querySelector('#gxAcc'), ft = P.querySelector('#gxF'), scs = [acc, ...(() => { const o = []; let x = acc.parentElement; while (x && x !== P.parentElement) { o.push(x); x = x.parentElement; } return o; })()].map(x => [x, x.scrollTop]);
+  const pk = (b ? b.id : 'page'); if (GX.pk !== pk) { GX.pk = pk; scs.length = 0; }
+  requestAnimationFrame(() => { scs.forEach(([x, y]) => { if (x.isConnected && y) x.scrollTop = y; }); });
   acc.classList.toggle('opened', !!(b ? GX.sg : GX.grp));
   if (b) { const QB = Q.filter(x => x.block === b), t = G.tpl(b.tpl), slots = gxSlots(b, p).length, own = !!(b.look && b.look.bg), ownA = !!(b.look && b.look.anim);
     acc.innerHTML = gxQ(QB, 1)
@@ -1099,7 +1101,7 @@ const gxPanel = () => { const p = A.page, b = A.sel && p.blocks.find(x => x.id =
   } else { const D = p.intake && p.intake.D;
     const pl = p.look || {}, nImg = p.blocks.reduce((n, x) => n + gxSlots(x, p).length, 0);
     acc.innerHTML = gxQ(Q) + chap('main', 'Главное', '', GX.grp === 'main', D ? [D.facts.when, D.facts.action].filter(Boolean).join(' · ') : '')
-      + chap('path', 'Структура', '', GX.grp === 'path', G.num(p.blocks.length, 'раздел', 'раздела', 'разделов'))
+      + chap('path', 'Путь пользователя', '', GX.grp === 'path', G.num(p.blocks.length, 'раздел', 'раздела', 'разделов'))
       + chap('look', 'Оформление', '', GX.grp === 'look', [pl.bg ? PAL_LBL[pl.bg.hue] : 'Без цвета', pl.rhythm && pl.rhythm !== 'none' ? (RHY.find(x => x[0] === pl.rhythm) || [, ''])[1].toLowerCase() : ''].filter(Boolean).join(', '), gxRsOf('look', null, p))
       + chap('img', 'Картинки', '', GX.grp === 'img', nImg ? G.num(nImg, 'место', 'места', 'мест') : 'Нет');
     const pa = [['add', 'Добавить раздел', gxIc.plus], ['chk', 'Проверить', gxAiP()], ...(D ? [['re', 'Пересобрать', gxIc.ans]] : [])];
@@ -1124,7 +1126,7 @@ const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
   el.onclick = ev => { const c = ev.target.closest('[data-ffmt],[data-fact]'); if (!c) return;
     if (c.dataset.ffmt) f.format = c.dataset.ffmt; if (c.dataset.fact) f.action = c.dataset.fact;
     pkFacts(p); G.autoPick(p); save(); canvas(); gxCanvasBind(); gxPanel(); }; };
-/* «Структура»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
+/* «Путь пользователя»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
 const gxPath = (el, Q) => { const p = A.page;
   el.innerHTML = `<div class="gx-list">${p.blocks.map(b => { const has = Q.filter(x => x.block === b);
     return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`;
@@ -1366,7 +1368,20 @@ const sheetHTML = (p, guest) => `<div class="cvw"><div class="cv cvp guest${gues
   : `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>`).join('')}</div></div>`;
 let GOFF = null;
 /* один режим — страница как у гостя. Шестерёнка у блока при наведении (снаружи листа, если есть место) выбирает блок; остальные бледнеют */
-const canvas = () => { if (GOFF) { GOFF(); GOFF = null; }
+/* без прыжков скролла: перед перерисовкой запоминаем, где стоит выбранный (или верхний видимый) раздел, и возвращаем его на то же место.
+   Если страница стала короче, а мы внизу, браузер дёрнул бы скролл вверх — снизу держим пустое место, пока автор сам не прокрутит выше */
+const keepPad = (M, px) => { let sp = M.querySelector(':scope > .keep-pad'); if (px <= 0) { if (sp) sp.remove(); return; } if (!sp) { sp = document.createElement('div'); sp.className = 'keep-pad'; sp.setAttribute('aria-hidden', 'true'); M.append(sp); } sp.style.height = px + 'px'; };
+const keepView = (fn, M = $app.querySelector('#eMain')) => { if (!M) return fn(); const top0 = M.getBoundingClientRect().top;
+  const bl = [...M.querySelectorAll('.cb')], vis = x => { const r = x.getBoundingClientRect(); return r.bottom > top0 && r.top < top0 + M.clientHeight; };
+  const an = (A.sel && bl.find(x => x.dataset.id === A.sel && vis(x))) || bl.find(x => x.getBoundingClientRect().bottom > top0 + 8);
+  const id = an && an.dataset.id, off = an ? an.getBoundingClientRect().top - top0 : 0, st = M.scrollTop; fn();
+  if (!st) { M.scrollTop = 0; return; }
+  const el = id && M.querySelector(`.cb[data-id="${id}"]`), want = el ? M.scrollTop + el.getBoundingClientRect().top - M.getBoundingClientRect().top - off : st;
+  const sp0 = M.querySelector(':scope > .keep-pad'), cur = sp0 ? sp0.offsetHeight : 0; keepPad(M, Math.max(0, want + M.clientHeight - (M.scrollHeight - cur)));
+  M.scrollTop = want;
+  if (!M.__kp) { M.__kp = 1; M.addEventListener('scroll', () => { const sp = M.querySelector(':scope > .keep-pad'); if (!sp) return; keepPad(M, Math.min(sp.offsetHeight, M.scrollTop + M.clientHeight - (M.scrollHeight - sp.offsetHeight))); }, {passive: true}); } };
+const canvas = () => keepView(canvas0);
+const canvas0 = () => { if (GOFF) { GOFF(); GOFF = null; }
   const p = A.page, main = $app.querySelector('#eMain');
   if (!A.seen || A.seen.page !== p.id) A.seen = Object.assign(new Set(), {page: p.id});
   { const gg = document.getElementById('eGear'); if (gg && gg.parentNode === main) main.after(gg); }
@@ -1450,7 +1465,8 @@ const unselect = () => { A.sel = null; if (cat) { const h = cat; cat = null; h.c
 const lookBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const t = document.createElement('div'); t.innerHTML = `<div ${lookAttr(b, A.page)}></div>`; const n = t.firstChild;
   ['style', 'data-anim', 'data-trig', 'data-ord', 'data-btn', 'data-plx'].forEach(a => n.hasAttribute(a) ? el.setAttribute(a, n.getAttribute(a)) : el.removeAttribute(a));
   el.classList.toggle('lk', !!lookCls(b, A.page)); redrawBlock(b); };
-const redrawBlock = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
+const redrawBlock = b => keepView(() => redrawBlock0(b));
+const redrawBlock0 = b => { const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const r = report(A.page);
   el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page);
   const nx = el.nextElementSibling; if (nx && nx.classList.contains('tips')) nx.remove(); el.insertAdjacentHTML('afterend', tipPlate(b, A.page)); bindTips(el.parentElement);
   const bd = $app.querySelector('#eOut .badge'); if (bd) { bd.textContent = r.count; bd.hidden = !r.count; bd.className = 'badge ' + r.grade.level; }
@@ -1541,7 +1557,7 @@ const propSheet = (k, scope, host) => {
   /* правка цвета или анимации блока — перерисовываем только его; у всей страницы — всё, но на том же месте прокрутки */
   const redraw = () => { const M = document.getElementById('eMain');
     if (b) { lookBlock(b); return; }
-    const y = M ? M.scrollTop : 0; canvas(); if (M) M.scrollTop = y; if (A.sel) select(A.sel, true); };
+    canvas(); if (A.sel) select(A.sel, true); };
   /* полоса шагов — как в univer.se: дискретные ячейки, выбранная в рамке */
   const strip = (id, items, cur) => `<div class="stp" id="${id}" role="radiogroup">${items.map(([v, c, n]) => `<button role="radio" aria-checked="${v === cur}" aria-label="${e(n)}" title="${e(n)}" data-v="${e(v)}" style="background:${c}"></button>`).join('')}</div>`;
   const draw = () => { let body = '';
