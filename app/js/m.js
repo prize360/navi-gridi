@@ -914,7 +914,7 @@ const benchOne = async (name, text) => { const t0 = Date.now(), log0 = G.log.len
     seq: p.blocks.filter(b => b.role !== 'hero' && !G.isCta(b)).map(b => (G.tpl(b.tpl) || {}).name || '—').join(' › '), action: p.intake.D.facts.action, format: p.intake.D.facts.format, stuckT: r.blk.map(x => x.text), doubtT: r.miss.map(x => x.text), fixedT: pkRead(p).fixed.map(x => `${x.wasLine} → ${x.nowLine}`), id: p.id}; };
 const benchAvg = rs => { const ok = rs.filter(x => !x.fail), m = k => ok.length ? Math.round(ok.reduce((a, x) => a + (x[k] || 0), 0) / ok.length * 10) / 10 : 0;
     /* одинаковые сомнения на разных страницах и одинаковые последовательности шаблонов — признак шаблонности */
-  const dT = {}; ok.forEach(x => new Set(x.doubtT || []).forEach(t => { dT[t] = (dT[t] || 0) + 1; })), sameDoubt = Object.values(dT).filter(n => n > 1).reduce((a, n) => a + n, 0);
+  const dT = {}; ok.forEach(x => new Set(x.doubtT || []).forEach(t => { dT[t] = (dT[t] || 0) + 1; })); const sameDoubt = Object.values(dT).filter(n => n > 1).reduce((a, n) => a + n, 0);
   const sq = ok.map(x => x.seq).filter(Boolean), sameSeq = sq.filter((x, i) => sq.indexOf(x) !== i).length;
   return {n: rs.length, ok: ok.length, keep: m('keep'), blocks: m('blocks'), views: m('views'), twins: m('twins'), plain: m('plain'), stuck: m('stuck'), doubt: m('doubt'), sameDoubt, sameSeq, dupAsk: m('dupAsk'), faqN: m('faqN'), fixed: m('fixed'), ops: m('ops'), dropped: m('dropped'), sec: m('intakeS') + m('buildS'), fails: m('fails'), holes: m('holes'), notFit: m('notFit')}; };
 const benchView = () => { const runs = G.ls.get('bench', []) || [], st = G.llmSettings(), api = st.mode === 'api' && st.key;
