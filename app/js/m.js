@@ -1432,13 +1432,24 @@ const iconSheet = b => {
   const s = sheet(`<div class="sh-h"><h2>Иконки</h2><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div><div class="sh-b"><div class="list">${slots.map(row).join('')}</div></div>`);
   s.$$('[data-ic]').forEach(x => x.onclick = () => pickIcon(b, x.dataset.ic, () => { s.close(true); iconSheet(b); }));
 };
+/* окно иконки — как у картинок: «Загрузить свою» (SVG), поиск и одна плитка: сначала подходящие по словам, потом все */
+const svgClean = txt => { const d = new DOMParser().parseFromString(txt, 'image/svg+xml'), r = d.documentElement; if (!r || r.nodeName.toLowerCase() !== 'svg' || d.querySelector('parsererror')) return '';
+  r.querySelectorAll('script,foreignObject,iframe,image').forEach(x => x.remove());
+  [r, ...r.querySelectorAll('*')].forEach(x => [...x.attributes].forEach(a => { if (/^on/i.test(a.name) || (/href$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) x.removeAttribute(a.name); }));
+  if (!r.getAttribute('viewBox') && r.getAttribute('width') && r.getAttribute('height')) r.setAttribute('viewBox', `0 0 ${parseFloat(r.getAttribute('width'))} ${parseFloat(r.getAttribute('height'))}`);
+  r.removeAttribute('width'); r.removeAttribute('height'); return new XMLSerializer().serializeToString(r); };
 const pickIcon = (b, key, done) => {
-  const all = G.icons(), sug = G.iconMatch(G.iconText(b, key), 12);
-  const grid = list => list.map(ic => `<button class="ic-cell" data-pick="${e(ic.id)}" title="${e(ic.name)}">${ic.svg}</button>`).join('');
-  const s = sheet(`<div class="sh-h"><h2>Иконка</h2><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
-    <div class="sh-b"><input class="in" id="icQ" placeholder="Найти иконку" autocomplete="off">${sug.length ? `<p class="lbl">Подходят по словам</p><div class="ic-grid">${grid(sug)}</div>` : ''}<p class="lbl" id="icL">Все · ${all.length}</p><div class="ic-grid" id="icAll">${grid(all.slice(0, 120))}</div></div>`, {cls: 'tall'});
-  const bind = () => s.$$('[data-pick]').forEach(x => x.onclick = () => { b.images = b.images || {}; b.images[key] = {...(b.images[key] || {}), icon: x.dataset.pick}; save(); redrawBlock(b); s.close(true); done && done(); });
-  s.$('#icQ').oninput = () => { const q = s.$('#icQ').value.trim().toLowerCase(); const f = q ? all.filter(ic => (ic.name + ' ' + (ic.tags || '')).toLowerCase().includes(q)) : all; s.$('#icL').textContent = `${q ? 'Найдено' : 'Все'} · ${f.length}`; s.$('#icAll').innerHTML = grid(f.slice(0, 120)); bind(); };
+  const all = G.icons(), sug = G.iconMatch(G.iconText(b, key), 12), base = [...new Map([...sug, ...all].map(ic => [ic.id, ic])).values()];
+  const o = iconSlots(b).find(x => x.key === key) || {}, im = (b.images || {})[key] || {}, cur = G.iconFor(b, key);
+  const grid = list => `${im.svg ? `<button class="on" data-own title="Своя иконка">${im.svg}</button>` : ''}${list.slice(0, 160).map(ic => `<button class="${!im.svg && cur && cur.ic.id === ic.id ? 'on' : ''}" data-pick="${e(ic.id)}" title="${e(ic.name)}" aria-label="${e(ic.name)}">${ic.svg}</button>`).join('')}`;
+  const s = sheet(`<div class="sh-h"><div><h2>Иконка${o.n ? ' ' + o.n : ''}</h2>${o.title ? `<p class="sub">${e(String(o.title).slice(0, 60))}</p>` : ''}</div><button class="ib round ok" data-close aria-label="Готово">${I.check}</button></div>
+    <div class="sh-b"><label class="gx-up">${svgI('<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}<span>Загрузить свою</span><small>SVG</small><input type="file" accept=".svg,image/svg+xml" hidden></label>
+      <input class="in gx-q" id="icQ" placeholder="Найти иконку" autocomplete="off"><div class="gx-ag ic" id="icAll">${grid(base)}</div></div>`, {cls: 'tall'});
+  const fin = () => { save(); redrawBlock(b); s.close(true); done && done(); };
+  const bind = () => s.$$('[data-pick]').forEach(x => x.onclick = () => { b.images = b.images || {}; b.images[key] = {icon: x.dataset.pick}; fin(); });
+  s.$('#icQ').oninput = () => { const q = s.$('#icQ').value.trim().toLowerCase(); s.$('#icAll').innerHTML = grid(q ? all.filter(ic => (ic.name + ' ' + (ic.tags || '')).toLowerCase().includes(q)) : base); bind(); };
+  s.$('.gx-up input').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; if (f.size > 300e3) return toast('Иконка больше 300 КБ — выберите поменьше.');
+    const svg = svgClean(await f.text()); if (!svg) return toast('Нужен файл SVG'); b.images = b.images || {}; b.images[key] = {svg}; fin(); toast('Своя иконка на месте'); };
   bind();
 };
 const imageSheet = b => {

@@ -284,7 +284,7 @@ G.iconMatch = (text, n = 12) => {
 /* текст слота: у элемента — его заголовок и текст, у блока — заголовок и первый абзац */
 G.iconText = (b, key) => { const s = G.src(b); if (key && key[0] === 'i') { const it = s.items[+key.slice(1)] || {}; return [it.title, it.text].join(' '); } return [s.title, s.lead].join(' '); };
 /* выбранная иконка или подобранная автоматически */
-G.iconFor = (b, key) => { const im = (b.images || {})[key] || {}; if (im.icon) { const ic = G.icons().find(x => x.id === im.icon); if (ic) return {ic, auto: false}; } const m = G.iconMatch(G.iconText(b, key), 1)[0]; if (m) return {ic: m, auto: true};
+G.iconFor = (b, key) => { const im = (b.images || {})[key] || {}; if (im.svg) return {ic: {id: 'own', name: 'Своя иконка', svg: im.svg}, auto: false}; if (im.icon) { const ic = G.icons().find(x => x.id === im.icon); if (ic) return {ic, auto: false}; } const m = G.iconMatch(G.iconText(b, key), 1)[0]; if (m) return {ic: m, auto: true};
   /* по тексту не нашлась — всё равно ставим иконку: случайную, но одну и ту же для этого места */
   const all = G.icons(); if (!all.length) return null; let h = 0; for (const c of String(b.id) + key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return {ic: all[h % all.length], auto: true}; };
 /* ---------- картинки-заглушки: библиотека ссылок Unsplash с тегами, подбор по словам слота и страницы ---------- */
