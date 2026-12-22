@@ -32,7 +32,7 @@ G.ls = {
 const BUILT = {templates: [], scenarios: [], prompts: [], icons: [], images: []};
 let BUILT_SETTINGS = {version: '—', krea: []};
 G.library = {
-  add(kind, arr) { (BUILT[kind] = BUILT[kind] || []).push(...arr.map(o => ({...o}))); if (G.lib) G.lib.bump(); },
+  add(kind, arr) { const B = BUILT[kind] = BUILT[kind] || [], have = new Set(B.map(o => o.id)); B.push(...arr.filter(o => !have.has(o.id)).map(o => ({...o}))); if (G.lib) G.lib.bump(); },
   settings(o) { BUILT_SETTINGS = {...BUILT_SETTINGS, ...o}; },
   examples(arr) { G.examples = arr || []; },
 };

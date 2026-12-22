@@ -348,6 +348,11 @@ const autoFill0 = (b, t, page) => {
         /* длинная должность: до первой запятой — должность, остальное — в описание (если оно есть у шаблона) */
         if (mf && G.len(x) <= mx) Object.assign(it, {meta: x, text: ''});
         else if (mf) { const k = x.indexOf(', '); if (k > 0 && k <= mx && tf) Object.assign(it, {meta: x.slice(0, k), text: x.slice(k + 2)}); else if (G.len(x) <= 2 * mx) Object.assign(it, {meta: x, text: ''}); } }
+      /* у шагов с меткой время из текста пункта уходит в метку: «Сбор, 16:00» → метка «16:00», а не «Шаг 1» */
+      if (mk && !ti.gallery && !it.mark) { const TM = /(?:^|[\s,(—–-])(\d{1,2}[:.]\d{2}(?:\s*[–—-]\s*\d{1,2}[:.]\d{2})?)(?=$|[\s,).—–-])/;
+        for (const k of ['title', 'text']) { const m = String(it[k] || '').match(TM); if (!m || G.len(m[1]) > 11) continue;
+          it.mark = m[1].replace('.', ':').replace(/\s*[–—-]\s*/, '–'); it[k] = String(it[k]).replace(m[1], '').replace(/^[\s,—–-]+|[\s,—–-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+          if (it.text && it.title && it.text.toLowerCase() === it.title.toLowerCase()) it.text = ''; if (!it.title && it.text) { it.title = it.text; it.text = ''; } break; } }
       /* пункт одной строкой, без заголовка: в шаге с меткой он и есть заголовок, если влезает */
       /* пункт одной короткой строкой — это заголовок пункта: «Кейсы», «Контакты»; текст пункта — по желанию */
       if (!it.title && it.text && ti.iTitle && G.len(it.text) <= (ti.iTitle.max || 140)) { it.title = it.text; it.text = ''; }

@@ -1383,6 +1383,10 @@ const canvas0 = () => { if (GOFF) { GOFF(); GOFF = null; }
 const tplSketch = t => { const o = [], m = t.media || {}, kd = m.kind, L = t.layout, it = t.items;
   const R = (x, y, w, h, r = 1.5, a = .16) => o.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, w).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="${r}" fill-opacity="${a}"/>`);
   const has = (fs, role) => (fs || []).some(f => f.role === role), btn = has(t.fields, 'btn');
+  /* шахматка с пунктами: строки «картинка — текст», картинка меняет сторону */
+  if (it && L === 'listsplit') { R(6, 5, 30, 4); const n = Math.min(it.n || 3, 3), h = (47 - (n - 1) * 4) / n;
+    for (let k = 0; k < n; k++) { const y = 14 + k * (h + 4), l = k % 2 === 0; R(l ? 6 : 74, y, 20, h, 2, .2); const x = l ? 30 : 6; R(x, y + 1, 30, 3, 1, .3); R(x, y + 6, 40, 2); if (h > 12) R(x, y + 10, 34, 2); }
+    return `<svg class="sk" viewBox="0 0 100 66" preserveAspectRatio="none" fill="currentColor">${o.join('')}</svg>`; }
   if (it) { R(6, 5, 30, 4); const fs = it.fields, steps = it.style === 'steps' && L !== 'program', stats = L === 'stats' || has(fs, 'num2'), cols = /program|olist|faq|table/.test(L) ? 1 : t.cols || (/stack/.test(L) ? 1 : 3), n = Math.min(it.n || 3, cols > 1 ? cols : 3), y0 = 14, H = 47;
     if (cols === 1) { const h = (H - (n - 1) * 4) / n; for (let k = 0; k < n; k++) { const y = y0 + k * (h + 4); let x = 6;
         if (/img|photo|icon|logo/.test(kd || '')) { R(x, y, h, h, kd === 'photo' ? h / 2 : 2); x += h + 4; }
@@ -1753,5 +1757,10 @@ const route = () => {
 addEventListener('hashchange', route);
 /* запуск: ссылка, страница, библиотека, новый ввод или список страниц */
 { const m0 = location.hash.match(/^#\/p\/(.+)$/); if (m0) go('edit', m0[1]); else if (location.hash === '#/new') go('chat'); else render(); }
+/* полный набор иконок (1,3 МБ) грузим после показа экрана и перерисовываем то, что на экране */
+G.iconsReady = new Promise(res => { const sc = document.createElement('script'), v = (document.querySelector('script[src*="core.js"]') || {}).src || '';
+  sc.src = 'library/icons.js' + (v.includes('?') ? v.slice(v.indexOf('?')) : ''); sc.async = true;
+  sc.onload = () => { res(true); try { if (A.view === 'home') home(); else if (A.view === 'edit' && A.page && $app.querySelector('#eMain')) gxDraw(); } catch (err) { console.warn(err); } };
+  sc.onerror = () => res(false); document.head.append(sc); });
 G.m = {A};
 })();
