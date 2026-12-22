@@ -1633,3 +1633,31 @@ body.gx-pv .pk-run{background:#ebebeb;background-image:radial-gradient(rgba(8,8,
 .gx-dots{display:inline-flex;gap:3px;align-items:center;height:16px} .gx-dots i{width:4px;height:4px;border-radius:2px;background:currentColor;animation:gxd 1s ease-in-out infinite}
 .gx-dots i:nth-child(2){animation-delay:.15s} .gx-dots i:nth-child(3){animation-delay:.3s}
 @keyframes gxd{0%,80%,100%{opacity:.25}40%{opacity:1}}
+
+/* ===== поля-выпадашки, как в конструкторе брендбука: лейбл внутри, значение, меню под полем ===== */
+.gx-sel{position:relative;margin:0 0 8px}
+.gx-selb{width:100%;min-height:56px;border:0;border-radius:12px;background:var(--gx-f1);text-align:left;padding:8px 40px 8px 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;cursor:pointer;font:inherit;color:var(--gx-t1);position:relative}
+.gx-selb:hover{background:var(--gx-f2)}
+.gx-selb small{font-size:12px;line-height:16px;color:var(--gx-t2)}
+.gx-selb span{font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gx-selb span.ph{color:var(--gx-t3)}
+.gx-selb::after{content:"";position:absolute;right:18px;top:50%;width:7px;height:7px;border-right:1.6px solid var(--gx-t2);border-bottom:1.6px solid var(--gx-t2);transform:translateY(-70%) rotate(45deg);transition:transform .15s}
+.gx-sel:has(.gx-menu:not([hidden])) .gx-selb::after{transform:translateY(-25%) rotate(-135deg)}
+.gx-sel:has(.gx-menu:not([hidden])) .gx-selb{box-shadow:0 0 0 2px var(--gx-fc)}
+.gx-sel.bad .gx-selb{box-shadow:0 0 0 2px var(--gx-neg)}
+.gx-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;max-width:300px;max-height:320px;overflow:auto;padding:6px;border-radius:16px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.14);z-index:30;display:flex;flex-direction:column;box-sizing:border-box}
+.gx-menu[hidden]{display:none}
+.gx-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:15px;line-height:20px;text-align:left;cursor:pointer;color:var(--gx-t1);flex:none}
+.gx-menu button:hover{background:var(--gx-f1)}
+.gx-menu button.on{font-weight:500}
+.gx-menu button.on::after{content:"✓";margin-left:auto;padding-left:12px;font-weight:600}
+.gx-r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:0 0 8px}
+.gx-r2>*{margin:0!important}
+.gx-r2>.gx-sel:nth-child(2) .gx-menu{left:auto;right:0}
+.gx-cb .es-a{margin-top:4px}
+/* закрытая глава — серым текущее значение справа, как в конструкторе */
+.gx-ch small{max-width:46%;font-size:13px}
+.gx-ch:has(small)>b{flex:1 1 auto}
+.gx-cb .es-a{display:flex;justify-content:flex-start}
+.gx-selb small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gx-selb span.inh{color:var(--gx-t2)}
