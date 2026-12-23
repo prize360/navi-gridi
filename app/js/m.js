@@ -37,7 +37,7 @@ const I = {
   trash: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
 };
 
-/* иконки из библиотеки (SDDS): ИИ — Ai, выбор иконок — StarCircle, смена шаблона — CardstackHoriz */
+/* иконки из библиотеки: ИИ — Ai, выбор иконок — StarCircle, смена шаблона — CardstackHoriz */
 const sd = (name, fb) => { try { const ic = G.icons().find(x => x.name === name); return ic ? ic.svg.replace('<svg', '<svg class="sd"') : fb; } catch (err) { return fb; } };
 
 /* ---------- строки разметки ---------- */
@@ -340,6 +340,18 @@ const go = async (view, id) => {
 const cover = p => { const b = p.blocks.find(x => x.role === 'hero') || p.blocks[0]; if (p.draft) return `<div class="tl-empty">${e(p.name)}</div>`;
   if (!b) return `<div class="tl-empty">${e((p.text || p.name).slice(0, 60))}</div>`;
   return `<div class="tl-pv">${blockHTML(b, p, undefined, true)}</div>`; };
+/* демо-ролик поверх главной: отдельная страница app/demo, грузится только по нажатию. В сборке одним файлом её нет — баннер не показываем */
+const DEMO = [...document.scripts].some(x => /app\/js\/m\.js/.test(x.src));
+const demoOpen = () => {
+  if (document.querySelector('.dmo')) return;
+  const back = document.activeElement, d = document.createElement('div'); d.className = 'dmo'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Демо: как работает Гриди');
+  d.innerHTML = '<iframe src="app/demo/index.html?in" title="Демо: как работает Гриди"></iframe>';
+  const fr = d.firstChild, shut = () => { d.remove(); $app.inert = false; document.documentElement.classList.remove('dmo-on'); removeEventListener('message', on); document.removeEventListener('keydown', esc); };
+  const close = () => { shut(); const x = back && back.isConnected ? back : $app.querySelector('#hDemo'); if (x) x.focus(); };
+  const on = ev => { if (ev.source !== fr.contentWindow || !ev.data) return; if (ev.data.gridiDemo === 'close') close(); else if (ev.data.gridiDemo === 'new') { shut(); const n = $app.querySelector('#hNew'); if (n) n.click(); } };
+  const esc = ev => { if (ev.key === 'Escape') close(); };
+  addEventListener('message', on); document.addEventListener('keydown', esc);
+  fr.onload = () => fr.focus(); $app.inert = true; document.documentElement.classList.add('dmo-on'); document.body.appendChild(d); };
 const home = async () => {
   const raw = await G.store.list();
   /* страницы и черновики, собранные до новой логики (без отметки PV), не поддерживаются — удаляются; пустые брошенные — тоже */
@@ -354,8 +366,9 @@ const home = async () => {
   $app.innerHTML = `<div class="gh">
     <header class="gh-hd"><div class="gh-logo"><img src="${G.LOGO || ''}" alt="">Гриди</div>
       <div class="gx-dd"><button class="gx-fb" id="hMenu" aria-haspopup="menu" aria-expanded="false" aria-label="Настройки" title="Настройки">${gear}</button>
-        <div class="gx-menu gh-mm" id="hMm" role="menu" hidden>${mi('sModelR', gxAiP(), 'Модель текста', api ? (st.model || 'Своя модель') : 'Не подключена')}${mi('sBench', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'Замер на материалах', bn.length ? 'Последний: ' + new Date(bn[0].at).toLocaleDateString('ru') : 'Нужна модель')}${mi('sReset', gxIc.del, 'Сбросить данные', 'Страницы и ключ в этом браузере', 'neg')}</div></div></header>
+        <div class="gx-menu gh-mm" id="hMm" role="menu" hidden>${mi('sModelR', gxAiP(), 'Модель текста', api ? (st.model || 'Своя модель') : 'Не подключена')}${DEMO ? mi('sDemo', '<circle cx="12" cy="12" r="9"/><path d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 'Посмотреть демо', 'Чуть больше минуты') : ''}${mi('sBench', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'Замер на материалах', bn.length ? 'Последний: ' + new Date(bn[0].at).toLocaleDateString('ru') : 'Нужна модель')}${mi('sReset', gxIc.del, 'Сбросить данные', 'Страницы и ключ в этом браузере', 'neg')}</div></div></header>
     ${api ? '' : `<div class="gh-ban" role="note">${svgI(gxIc.warn)}<span><b>Подключите модель</b><small>Без неё часть функций недоступна: сборка из текста, проверка глазами гостя, ИИ в тексте.</small></span><button class="gh-bb" id="hModel">Подключить</button></div>`}
+    ${DEMO && !G.ls.get('demoOff', false) ? `<section class="gh-demo" aria-label="Демо"><img src="app/demo/cover.jpg" alt="" width="640" height="360"><div><b>Как работает Гриди</b><small>От текста мероприятия до готовой страницы — чуть больше минуты</small><button class="gh-bb" id="hDemo">Посмотреть демо</button></div><button class="gh-dx" id="hDemoX" aria-label="Скрыть баннер" title="Скрыть">${gxIc.x}</button></section>` : ''}
     ${dr ? `<button class="gh-draft" id="hDraft"><span><b>Черновик</b><small>${e(String(dr.text || 'новая страница').slice(0, 80))}</small></span><i>Продолжить</i></button>` : ''}
     <div class="gh-grid"><button class="gh-new sp${Math.max(1, 3 - pages.length)}" id="hNew"><span class="gh-pl">${plus}</span><span><b>Создать страницу</b><small>Вставьте текст анонса — Гриди задаст вопросы и соберёт страницу</small></span></button>
       ${pages.map(p => `<div class="tlw"><button class="tl gh-tl" data-id="${e(p.id)}">${cover(p)}<span class="gh-tn"><b>${p.draft ? '<i class="gh-tb">Ответы</i>' : ''}${e(p.name)}</b>${(r => r ? scoreBar(r) : '')(ready(p.intake && p.intake.D, p.draft ? null : p))}</span></button><button class="tl-del" data-del="${e(p.id)}" aria-label="Удалить страницу" title="Удалить">${gxIc.x}</button></div>`).join('')}</div>
@@ -370,12 +383,14 @@ const home = async () => {
   const fresh = () => { G.ls.set('intakeDraft', null); PK = null; document.body.classList.remove('ghb'); go('chat'); };
   $app.querySelector('#hNew').onclick = fresh; $app.querySelector('#hNew2').onclick = fresh;
   { const hm = $app.querySelector('#hModel'); if (hm) hm.onclick = () => modelSheet(() => home()); }
+  { const b = $app.querySelector('#hDemo'); if (b) { b.onclick = demoOpen; $app.querySelector('#hDemoX').onclick = () => { G.ls.set('demoOff', true); $app.querySelector('.gh-demo').remove(); toast('Демо осталось в настройках'); }; } }
   { const d = $app.querySelector('#hDraft'); if (d) d.onclick = () => { PK = null; go('chat'); }; }
   /* настройки — выпадающим меню */
   const mb = $app.querySelector('#hMenu'), mm = $app.querySelector('#hMm'), shut = () => { mm.hidden = true; mb.setAttribute('aria-expanded', 'false'); };
   mb.onclick = ev => { ev.stopPropagation(); mm.hidden = !mm.hidden; mb.setAttribute('aria-expanded', String(!mm.hidden)); };
   if (window.__ghC) document.removeEventListener('click', window.__ghC); window.__ghC = ev => { if (!ev.target.closest('#hMm')) shut(); }; document.addEventListener('click', window.__ghC);
   mm.querySelector('#sModelR').onclick = () => { shut(); modelSheet(() => home()); };
+  { const x = mm.querySelector('#sDemo'); if (x) x.onclick = () => { shut(); demoOpen(); }; }
   mm.querySelector('#sBench').onclick = () => { shut(); benchView(); };
   mm.querySelector('#sReset').onclick = () => { shut(); resetSheet(); };
   /* «Создать» прилипает к низу, когда плитка «Создать» уехала из виду */

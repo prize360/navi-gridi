@@ -72,9 +72,9 @@ G.exportParts = page => {
       o.push(`## ${r.i}. ${r.role}${im.n ? ', элемент ' + im.n : ''}`, `- Шаблон: ${r.t.name}`, `- Соотношение: ${im.ratio}${im.size ? ', размер ' + im.size : ''}${im.kind === 'photo' ? ', фото/аватар' : ''}`,
         `- Krea app: ${(() => { const a = im.krea && G.parseKrea(im.krea.url); return !a ? '—' : a.url || (a.id ? 'API app ' + a.id : a.raw); })()}`, `- Текст для генерации: ${im.text || '—'}`, `- Файл: ${fileOf(r, im) || `images/${String(r.i).padStart(2, '0')}-${im.key}.png`}`, `- alt: ${im.alt || '—'}`, '');
     }
-    /* иконки: выбранные или подобранные — названия из SDDS Icons */
+    /* иконки: выбранные или подобранные — названия из библиотеки иконок */
     const ic = rows.filter(r => r.t && r.t.media && r.t.media.kind === 'icon');
-    if (ic.length) { o.push('## Иконки (SDDS Icons)', ''); ic.forEach(r => { const im = G.wireImgs(r.b, r.t); const names = Object.entries(im).filter(([, x]) => x && x.name).map(([k, x]) => `${k === 'main' ? 'блок' : 'элемент ' + (+k.slice(1) + 1)}: ${x.name}${x.auto ? ' (автоподбор)' : ''}`); o.push(`- ${r.i}. ${r.role} — ${names.length ? names.join('; ') : 'не выбраны'}`); }); o.push(''); }
+    if (ic.length) { o.push('## Иконки', ''); ic.forEach(r => { const im = G.wireImgs(r.b, r.t); const names = Object.entries(im).filter(([, x]) => x && x.name).map(([k, x]) => `${k === 'main' ? 'блок' : 'элемент ' + (+k.slice(1) + 1)}: ${x.name}${x.auto ? ' (автоподбор)' : ''}`); o.push(`- ${r.i}. ${r.role} — ${names.length ? names.join('; ') : 'не выбраны'}`); }); o.push(''); }
     if (o.length === 4) o.push('На странице нет картинок.');
     return o.join('\n');
   };

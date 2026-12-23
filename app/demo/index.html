@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Гриди: демо-ролик</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--ink:#080808;--soft:#6f6f6f;--line:#e6e6e6;--f:#f1f1f1;--g:#1a8f33;--gs:#e6f3e8}
+html,body{height:100%}
+body{background:#141414;color:var(--ink);font-family:Onest,Inter,Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;width:24px;height:24px}
+#fit{flex:1;min-height:0;position:relative;overflow:hidden}
+#st{position:absolute;left:0;top:0;width:1440px;height:810px;background:#ebebeb;overflow:hidden;transform-origin:0 0;border-radius:18px;cursor:pointer}
+#cap{display:flex;align-items:center;gap:16px;min-height:84px;padding:12px 24px;color:#fff}
+#cap h1{flex:1;font:700 clamp(19px,2.300vw,34px)/1.2 Unbounded,'DejaVu Sans',sans-serif;text-wrap:balance}
+#x{font-size:14px;font-weight:600;background:#333;border-radius:10px;padding:8px 12px}
+#w{position:absolute;inset:0;background:#ebebeb}
+.a{position:absolute}
+.dots{inset:0;background:radial-gradient(circle,#cfcfcf 1px,transparent 1.4px) 0 0/16px 16px #ebebeb}
+/* старт */
+#s1{inset:0;background:#f2f2f2}#s1 .in{width:640px;margin:0 auto;padding-top:64px}
+.lg{display:flex;align-items:center;gap:14px;font:800 36px Unbounded,'DejaVu Sans',sans-serif}.lg img{width:60px}
+#s1 p{font-size:19px;line-height:1.4;margin:26px 0 18px}
+#ta{background:#fff;border-radius:16px;height:372px;padding:22px 24px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow:hidden;color:#222}
+.cta{background:var(--ink);color:#fff;border-radius:14px;height:54px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600}
+#s1 .cta{margin-top:18px}
+/* панель */
+.pn{left:0;top:0;width:373px;height:810px;background:#fff;border-right:1px solid var(--line);overflow:hidden}
+.hd{position:relative;z-index:2;background:#fff;height:61px;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid var(--line);font-size:18px;font-weight:600}.hd span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch{height:61px;display:flex;align-items:center;gap:12px;padding:0 18px 0 14px;font-size:17px;font-weight:600}.ch span{flex:1}.ch em{font:400 14px Onest,Inter,sans-serif;color:#a5a5a5}
+.ch svg.v{width:20px;color:#9b9b9b}.ac{border-bottom:1px solid var(--line);overflow:hidden}.bd{overflow:hidden}.bd>div{padding:0 20px 20px 14px}
+.ok{width:24px;height:24px;border-radius:50%;background:var(--gs);color:var(--g);display:grid;place-items:center}.ok svg{width:15px;height:15px;stroke-width:2.6}
+.fl{background:var(--f);border-radius:12px;height:56px;padding:9px 14px;margin-bottom:8px}.fl small{display:block;font-size:12.5px;color:var(--soft)}.fl b{font-weight:400;font-size:16px;line-height:22px;white-space:nowrap}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tx{min-height:96px;padding:0 14px;margin-bottom:12px;font-size:16px;line-height:1.5}.tx i{font-style:normal;color:#ababab}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--f);border-radius:9px;height:34px;padding:0 13px;font-size:15px;min-width:172px}.chip svg{width:17px}
+.q{display:flex;gap:12px;padding:10px 14px;font-size:16px;line-height:1.35;overflow:hidden}.q svg{width:20px;height:20px;color:#777}
+.ft{left:0;bottom:0;width:372px;height:80px;background:#fff;border-top:1px solid var(--line);padding:13px 20px 13px 14px}
+.acts{display:flex;padding:14px 6px}.acts div{flex:1;text-align:center;font-size:13px;color:#666}.acts svg{display:block;margin:0 auto 5px}
+/* черновик */
+#wf{background:#fff;border-radius:10px;box-shadow:0 16px 50px rgba(0,0,0,.1);height:560px;overflow:hidden}#wf div{padding:48px 7.500%;border-bottom:1px dashed #dcdcdc}#wf i{display:block;border-radius:6px;background:#dcdcdc;height:9px;margin-bottom:12px}#wf .h{height:22px;background:#c5c5c5}#wf u{display:block;width:140px;height:36px;border:1.500px solid #b5b5b5;border-radius:9px;margin-top:18px}
+#pill{left:50%;margin-left:-264px;width:528px;height:66px;border-radius:33px;background:#141414;color:#fff;display:flex;align-items:center;gap:16px;padding:0 13px 0 22px;font-size:17px;font-weight:600}#pill span{flex:1}#pill b{font-size:14px;font-weight:500;background:#333;border-radius:20px;padding:10px 17px}
+#pill svg{color:#93dba0}
+/* страница */
+#vp{overflow:hidden;background:#fff}#pg{transform-origin:0 0;position:absolute;left:0;top:0;width:1440px;--d:#fff;--dt:#080808;--l:#ebebeb;--b:#080808;--bt:#fff}
+#pg section{padding:72px 80px;position:relative}#pg h2{font-size:40px;font-weight:500;line-height:1.1;margin-bottom:36px}
+.d{background:var(--d);color:var(--dt)}.l{background:var(--l)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.two img{width:100%;display:block}#pg h1{font-size:60px;font-weight:500;line-height:1.1;letter-spacing:-.01em}
+.wh{font-size:20px;opacity:.65;margin:24px 0}.bt{display:inline-block;background:var(--b);color:var(--bt);border-radius:12px;padding:15px 24px;font-size:18px;font-weight:600}
+.li{border-top:1px solid rgba(0,0,0,.2);padding:18px 0 22px}.li b{display:block;font-size:24px;font-weight:500;margin-bottom:6px}.li p{font-size:18px;line-height:1.4}
+.st4{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.st4 small{font-size:17px;opacity:.6}.st4 .li{border-color:currentColor}
+.sp{display:flex;gap:28px;align-items:center}.av{width:120px;height:120px;border-radius:50%;background:#12a5b8;color:#fff;font-size:38px;font-weight:600;display:grid;place-items:center;flex:none}.sp b{font-size:28px;font-weight:500}.sp p{font-size:19px;margin-top:8px;opacity:.75}
+.fq{border-top:1px solid rgba(0,0,0,.2);padding:20px 0;font-size:22px;display:flex;justify-content:space-between}.fq:last-child{border-bottom:1px solid rgba(0,0,0,.2)}
+#bn{background:#fff!important}#bn>div{background:var(--l);border-radius:24px;padding:44px;display:flex;align-items:center;gap:40px}#bn h2{margin:0 0 10px}#bn p{font-size:19px}#bn div div{flex:1}
+#sel{position:absolute;inset:44px 52px;border:4px solid #f0a81c;border-radius:30px;pointer-events:none}
+.fb{background:#fff;border-radius:14px;height:48px;min-width:48px;display:flex;align-items:center;justify-content:center;gap:12px;padding:0 12px;font-size:16px;font-weight:500;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.n{background:#e03a3a;color:#fff;border-radius:50%;width:22px;height:22px;font-size:13px;font-weight:600;display:grid;place-items:center}
+#is>div{background:#fdeff0;padding:17px 16px 17px 14px;border-bottom:1px solid #f5d5d8;font-size:15.500px;line-height:1.35;display:flex;gap:12px;color:#6d5a5c}#is b{color:#111;font-weight:600}#is u{width:7px;height:7px;border-radius:50%;background:#e03a3a;margin-top:7px;flex:none}
+.sw{display:flex;gap:4px;margin:4px 0 12px}.sw i{flex:1;height:32px;border-radius:6px}.sw .on{outline:2px solid #111;outline-offset:2px}
+.sb{font-size:14px;color:var(--soft);font-weight:500}
+.ln{color:#2a7de1;text-decoration:underline;text-underline-offset:3px;word-break:break-all}
+#mn{right:22px;top:78px;background:#fff;border-radius:16px;padding:8px;box-shadow:0 14px 50px rgba(0,0,0,.2);width:250px;color:#111}#mn div{display:flex;gap:12px;align-items:center;padding:12px;font-size:16px}
+#cu{left:0;top:0;width:34px;height:34px;z-index:9;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}#rp{width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(26,143,51,.4);z-index:8;left:0;top:0}
+#end{inset:0;z-index:10;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}#end .lg{font-size:52px;gap:20px}#end .lg img{width:92px}#end h1{font:800 56px/1.15 Unbounded,'DejaVu Sans',sans-serif}#mk{font:600 22px Onest,Inter,sans-serif;border:0;border-radius:16px;background:#080808;color:#fff;padding:20px 32px;cursor:pointer}#mk:hover{background:#262626}
+/* управление: старт, шаги, закрыть */
+#ct{display:flex;align-items:center;gap:12px;padding:14px 24px calc(18px + env(safe-area-inset-bottom))}
+#ct button{font:600 15px Onest,Inter,sans-serif;border:0;border-radius:12px;min-height:48px;padding:0 20px;cursor:pointer;color:#fff;background:#333}#ct button:hover{background:#444}#ct #pl{background:#fff;color:#080808;min-width:124px}#ct #pl:hover{background:#e6e6e6}
+#cs{flex:1;display:flex;gap:6px;min-width:0}#ct #cs button{flex:1;min-width:0;padding:0 4px;background:none;display:flex;flex-direction:column;justify-content:center;gap:8px;font-weight:500;font-size:14px;color:#a8a8a8;text-align:left}#cs button:hover,#cs .on{color:#fff!important}#cs i{display:block;height:4px;border-radius:2px;background:#444;overflow:hidden}#cs i b{display:block;height:100%;background:#8fe19c;transform-origin:0 0}
+button:focus-visible{outline:3px solid #8fe19c;outline-offset:2px}
+@media(max-width:760px){#cap{min-height:88px;padding:12px 16px}#ct{flex-wrap:wrap;padding:12px 16px calc(16px + env(safe-area-inset-bottom))}#cs{order:-1;flex:0 0 100%}#cs span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}#ct #cs button{min-height:32px}#pl,#cx{flex:1}}
+</style></head><body>
+<div id="cap"><h1 id="ct1" aria-live="polite"></h1><span id="x">Ускорено</span></div>
+<div id="fit"><div id="st">
+<div id="w">
+ <div class="a dots"></div>
+ <div class="a" id="wf"><div><i class="h" style="width:72%"></i><i class="h" style="width:55%"></i><i style="width:32%"></i><u></u></div><div><i style="width:26%"></i><i style="width:74%"></i><i style="width:60%"></i></div><div style="border:0"><i class="h" style="width:28%;margin:0 auto"></i><u style="margin:18px auto"></u></div></div>
+ <div class="a" id="vp"><div id="pg">
+  <section class="d two" style="padding-top:104px"><div><h1>Нейросети в работе: с чего начать</h1><p class="wh">28 января · 12:00 · Онлайн</p><span class="bt">Зарегистрироваться</span></div><img src="p1.jpg" alt="Слушатель в наушниках за ноутбуком"></section>
+  <section class="l"><h2>Кому стоит прийти</h2><div class="two"><img src="p2.jpg" alt="Ноутбук с видеовстречей"><div><div class="li"><b>Руководителям команд</b><p>Поймёте, какие задачи можно передать нейросетям</p></div><div class="li"><b>Специалистам</b><p>Соберёте своего первого помощника</p></div><div class="li"><b>Тем, кто только начинает</b><p>Опыт с нейросетями не нужен</p></div></div></div></section>
+  <section class="d"><h2>Программа вебинара</h2><div class="st4"><div class="li"><small>Шаг 1</small><b>Задачи</b><p>Что можно передать нейросети</p></div><div class="li"><small>Шаг 2</small><b>Инструменты</b><p>Как выбрать подходящий</p></div><div class="li"><small>Шаг 3</small><b>Практика</b><p>Собираем помощника на встрече</p></div><div class="li"><small>Шаг 4</small><b>Внедрение</b><p>Как начать в своей команде</p></div></div></section>
+  <section class="l"><h2>Спикер</h2><div class="sp"><div class="av">ИК</div><div><b>Игорь Ким</b><p>Эксперт по внедрению нейросетей</p></div></div></section>
+  <section style="background:#fff"><h2>Вопросы и ответы</h2><div class="fq">Нужна ли подготовка?<span>+</span></div><div class="fq">Сколько стоит участие?<span>+</span></div></section>
+  <section id="bn"><div><div><h2>Ещё больше вебинаров</h2><p>Расписание встреч и записи прошлых эфиров</p></div><span class="bt">Открыть расписание</span></div><span id="sel"></span></section>
+  <section class="d" style="text-align:center;padding:96px 80px"><h2 style="margin-bottom:28px">Ждём вас 28 января</h2><span class="bt">Зарегистрироваться</span></section>
+ </div></div>
+ <div class="a fb" id="f1" style="left:16px;top:16px">@home</div>
+ <div class="a fb" id="f2" style="left:76px;top:16px;padding:0 16px">@pen Редактировать <span class="n">1</span></div>
+ <div class="a fb" id="f3" style="right:16px;top:16px;padding:0 16px;background:#080808;color:#fff">@share Поделиться</div>
+ <div class="a" id="mn"><div>@doc PDF на согласование</div><div>@zip Архив страницы</div></div>
+ <div class="a pn" id="p1"><div class="hd">@home<span>Нейросети в работе</span></div><div id="sc">
+  <div class="ac" id="a0"><div class="ch"><span>Главное</span><i class="ok">@ok</i>@dn</div><div class="bd"><div>
+   <div class="fl"><small>Что за событие</small><b>Нейросети в работе</b></div><div class="r2"><div class="fl"><small>Когда</small><b>28 января</b></div><div class="fl"><small>Во сколько</small><b>12:00</b></div></div><div class="fl"><small>Формат</small><b>Онлайн</b></div><div class="fl"><small>Что сделать гостю</small><b>Зарегистрироваться</b></div></div></div></div>
+  <div class="ac" id="a1"><div class="ch"><span>Кому подойдёт</span><i class="ok">@ok</i>@dn</div><div class="bd"><div><div class="tx" id="t1"></div><div class="chip" id="c1">@ai <span></span></div></div></div></div>
+  <div class="ac"><div class="ch"><span>Что будет в программе</span><i class="ok">@ok</i>@dn</div></div>
+  <div class="ac"><div class="ch"><span>Кто выступает</span><i class="ok">@ok</i>@dn</div></div>
+  <div class="ac" id="a2"><div class="ch"><span>Нужна ли подготовка?</span><i class="ok">@ok</i>@dn</div><div class="bd"><div><div class="tx" id="t2" style="min-height:52px"></div></div></div></div>
+  <div style="padding-top:8px"><div class="q" id="q1">@plus Нужна ли подготовка?</div><div class="q" id="q2">@plus Сколько длится вебинар?</div><div class="q">@plus Можно ли задать вопрос спикеру?</div><div class="q">@plus Какие нейросети разберём?</div></div>
+ </div><div class="a ft"><div class="cta" id="go">Собрать страницу</div></div></div>
+ <div class="a pn" id="p2"><div class="hd">@home<span>Редактирование страницы</span><i id="hide" style="display:flex">@side</i></div>
+  <div id="is" style="overflow:hidden"><div><u></u><span><b>Ещё больше вебинаров.</b> Гость нажмёт кнопку баннера, а она никуда не ведёт — добавьте ссылку</span></div></div>
+  <div class="ac"><div class="ch"><span>Главное</span><em>28 января</em>@dn</div></div><div class="ac"><div class="ch"><span>Путь пользователя</span><em>7 разделов</em>@dn</div></div>
+  <div class="ac" id="a3"><div class="ch"><span>Оформление</span>@dn</div><div class="bd"><div><p class="sb" style="margin-bottom:8px">Цвет</p><div class="sw" id="sw"></div><div class="fl"><small>Чередование</small><b>Через блок</b></div><p class="sb" style="margin:14px 0 8px">Анимации</p><div class="r2"><div class="fl"><small>Появление</small><b>Подъём</b></div><div class="fl"><small>Кнопки</small><b>Подъём</b></div></div></div></div></div>
+  <div class="ac"><div class="ch"><span>Картинки</span><em>2 места</em>@dn</div></div>
+  <div class="a ft acts"><div>@plus Добавить раздел</div><div>@ai Проверить</div><div>@ans Пересобрать</div></div></div>
+ <div class="a pn" id="p3"><div class="hd"><i id="bk" style="display:flex">@bk</i><span>Редактирование блока</span>@side</div>
+  <div class="ac"><div class="ch"><span>Текст</span></div><div style="padding:0 20px 20px 14px;font-size:16px;line-height:1.5"><b style="font-size:20px;font-weight:600">Ещё больше вебинаров</b><p style="margin:8px 0">Расписание встреч и записи прошлых эфиров</p><p class="ln" id="lk" style="min-height:48px"></p></div></div>
+  <div class="ac"><div class="ch"><span>Макет</span><em>Врезка</em>@dn</div></div><div class="ac"><div class="ch"><span>Цвет</span><em>Как у страницы</em>@dn</div></div><div class="ac"><div class="ch"><span>Картинки</span><em>1 место</em>@dn</div></div></div>
+ <div class="a" id="s1"><div class="in"><div class="lg"><img src="logo.png" alt="">Гриди</div><p>Расскажите о мероприятии: вставьте всё, что есть — бриф, письмо, программу</p><div id="ta"></div><div class="cta" id="dr">Собрать черновик</div></div></div>
+ <div class="a" id="pill">@ai<span></span><b>Отменить</b></div>
+ <div class="a" id="rp"></div><svg class="a" id="cu" viewBox="0 0 24 24"><path d="M5 2.500l14.500 11.300-6.600.8 3.700 6.900-3 1.500-3.600-7L5.300 20.500z" fill="#111" stroke="#fff" stroke-width="1.500" stroke-linejoin="round"/></svg>
+</div>
+<div class="a" id="end"><div class="lg"><img src="logo.png" alt="Логотип Гриди">Гриди</div><h1>Страница из текста<br>за минуты</h1><button id="mk" hidden>Создать страницу</button></div>
+</div></div>
+<div id="ct"><button id="pl">Старт</button><div id="cs" role="group" aria-label="Шаги"></div><button id="cx" hidden>Закрыть</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),D=77;
+const I={home:'<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',side:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 10l-2 2 2 2"/>',bk:'<path d="M15 5l-7 7 7 7"/>',ai:'<path d="M12 4l1.700 5.300L19 11l-5.300 1.700L12 18l-1.700-5.300L5 11l5.300-1.700z"/>',plus:'<path d="M12 5v14M5 12h14"/>',ok:'<path d="M6 12.500l4 4 8-9"/>',share:'<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',zip:'<path d="M5 4h14v16H5z"/><path d="M12 4v8M10 6h4M10 9h4"/>',ans:'<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',dn:'<path d="M6 9l6 6 6-6"/>'};
+/* иконки вместо меток @имя в разметке */
+$('st').querySelectorAll('*').forEach(e=>[...e.childNodes].forEach(n=>{if(n.nodeType===3&&/@[a-z]+/.test(n.data)){const s=document.createElement('template');s.innerHTML=n.data.replace(/@([a-z]+)/g,(m,k)=>I[k]?`<svg class="i ${k==='dn'?'v':''}" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`:m);n.replaceWith(s.content)}}));
+$('sw').innerHTML=['#7a7a7a','#df3a3a','#d8622a','#a87a28','#5f8a2a','#3d8f3a','#3a8288','#397cc4','#3f6ff0','#a04bef','#c93fb8'].map(c=>`<i style="background:${c}"></i>`).join('');
+const MAT='Вебинар «Нейросети в работе: с чего начать»\n28 января, 12:00, онлайн. Участие бесплатное, нужна регистрация.\n\nПрограмма вебинара\nЗадачи: что можно передать нейросети\nИнструменты: как выбрать подходящий\nПрактика: собираем помощника прямо на встрече\nВнедрение: как начать в своей команде\n\nСпикер — Игорь Ким, эксперт по внедрению нейросетей.\n\nЕщё больше вебинаров: расписание встреч и записи прошлых эфиров.';
+const CAP=[[0,'Вставляем всё, что есть'],[9.5,'Главное Гриди находит сама'],[16.5,'Не знаете, что написать, — ИИ предложит'],[27,'Вопросы именно про это событие'],[34.500,'Собирает путь гостя и макеты'],[39,'Страница готова'],[50,'Видно, где гость застрянет'],[60.500,'Стиль меняется в один клик'],[67,'Можно согласовывать'],[99,'']];
+const CH=[[0,'Текст'],[9.5,'Вопросы'],[34.5,'Сборка'],[50,'Правки'],[60.5,'Стиль'],[67,'Согласование']];
+/* клики: время, цель */
+const CU=[[1.2,'ta'],[5.6,'dr',1],[17,'a1',1],[19,'c1',1],[27.6,'q1',1],[33.4,'go',1],[40.5,'f3'],[50.6,'f2',1],[52.6,'is',1],[54,'lk',1],[59.4,'bk',1],[61.2,'a3',1],[62.8,'s9',1],[64.6,'s7',1],[66.8,'hide',1],[72.4,'f3',1]];
+const cl=x=>Math.max(0,Math.min(1,x)),ez=x=>x<.5?4*x*x*x:1-(-2*x+2)**3/2,k=(t,a,d=.5)=>ez(cl((t-a)/d)),b=(t,a,z,d=.5)=>k(t,a,d)-k(t,z,d),mx=(a,z,p)=>a+(z-a)*p;
+const col=(a,z,p)=>{const h=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16)),A=h(a),Z=h(z);return `rgb(${A.map((v,i)=>Math.round(mx(v,Z[i],p)))})`};
+const op=(e,v)=>{e=$(e);e.style.opacity=v;e.style.visibility=v>.001?'visible':'hidden'};
+const typ=(e,s,t,a,d,ph='')=>{const n=Math.round(s.length*cl((t-a)/d));e.textContent=s.slice(0,n);if(!n&&ph)e.innerHTML=`<i>${ph}</i>`};
+const acc=(id,o)=>{const e=$(id),bd=e.querySelector('.bd');bd.style.height=bd.firstElementChild.offsetHeight*o+'px';e.querySelector('.v').style.transform=`rotate(${180*o}deg)`};
+const tick=(id,v)=>{const e=$(id).querySelector('.ok');e.style.opacity=v;e.style.transform=`scale(${mx(.4,1,v)})`};
+const dt=t=>'.'.repeat(1+Math.floor(t*2.500)%3);
+const fields=[...$('a0').querySelectorAll('.fl b')],q0=39;
+function draw(t){
+  const c=CAP.filter(x=>x[0]<=t).pop(),ci=CAP.indexOf(c),h=$('ct1');h.textContent=c[1];const ca=k(t,c[0],.4);h.style.opacity=ca;h.style.transform=`translateY(${(1-ca)*16}px)`;
+  $('x').style.opacity=Math.max(b(t,6.2,9,.3),b(t,34.6,38.6,.3));
+  /* старт */
+  op('s1',1-k(t,6.1,.5));$('ta').textContent=t>2?MAT:'';$('ta').style.opacity=1;$('dr').style.transform=`scale(${1-.03*b(t,5.5,5.7,.12)})`;
+  /* модель */
+  const ld=Math.max(b(t,6.3,9,.35),b(t,34.3,38.7,.35));op('pill',ld);$('pill').style.top=mx(830,690,ld)+'px';
+  $('pill').querySelector('span').textContent=(t<20?'Разбираю материалы':t<35.6?'Строю путь гостя':`Пишу текст в шаблоны: ${Math.min(6,1+Math.floor((t-35.6)*2.4))} из 6`)+dt(t);
+  $('pill').querySelector('svg').style.transform=`rotate(${t*140}deg)`;
+  /* черновик */
+  const pi=k(t,9.2,.7)-k(t,34,.7),wl=mx(200,453,pi),ww=mx(1040,907,pi);Object.assign($('wf').style,{left:wl+'px',width:ww+'px',top:'92px'});op('wf',k(t,6.4,.5)-k(t,38.9,.5));
+  $('wf').querySelectorAll('i,u').forEach((e,n)=>e.style.opacity=ld>.1?.55+.45*Math.sin(t*4-n*.5):1);
+  /* вопросы */
+  $('p1').style.transform=`translateX(${mx(-375,0,pi)}px)`;op('p1',pi>.001?1:0);
+  acc('a0',1-k(t,17,.5));fields.forEach((e,n)=>{const v=k(t,10.200+n*.7,.4);e.style.opacity=v;e.style.display='inline-block';e.style.transform=`translateY(${(1-v)*6}px)`});tick('a0',k(t,13.900,.3));
+  acc('a1',k(t,17,.5)-k(t,27.6,.5));typ($('t1'),'Руководителям и специалистам, которые хотят передать рутину нейросетям и не знают, с какой задачи начать',t,20.800,2.600,'Напишите ответ гостю');tick('a1',k(t,23.6,.3));
+  $('c1').querySelector('span').textContent=t>19.1&&t<20.8?dt(t):t<20.8?'Предложить ответ':'Дописать';
+  const nq=k(t,27.6,.5);acc('a2',nq);const a2=$('a2');a2.style.height=nq<1?(a2.scrollHeight*nq)+'px':'';a2.style.borderBottomWidth=nq?'1px':0;typ($('t2'),'Нет, начнём с основ и покажем всё на примере',t,28.900,2.400,'Напишите ответ гостю');tick('a2',k(t,31.5,.3));
+  const q1=$('q1');q1.style.height=42*(1-nq)+'px';q1.style.padding=`${10*(1-nq)}px 14px`;q1.style.opacity=1-nq;
+  $('sc').style.transform=`translateY(0px)`;$('go').style.transform=`scale(${1-.03*b(t,33.3,33.5,.12)})`;
+  /* страница */
+  const e=k(t,50.7,.8)-k(t,66.9,.8),s=mx(1,.6965,e),L=mx(0,405,e),T=mx(0,84,e),vh=(810-T);
+  Object.assign($('vp').style,{left:L+'px',top:T+'px',width:1440*s+'px',height:vh+'px',borderRadius:`${10*e}px ${10*e}px 0 0`});op('vp',k(t,q0,.6));
+  const H=$('pg').offsetHeight,bn=$('bn').offsetTop,full=H-810,sb=bn-(vh/s-$('bn').offsetHeight)/2;
+  let y=full*(k(t,41.400,6)-k(t,48,1.600));y+=sb*(k(t,52.700,1.2)-k(t,60,1.2));y+=full*(k(t,68,3)-k(t,71.200,1));
+  $('pg').style.transform=`scale(${s}) translateY(${-y}px)`;$('sel').style.opacity=b(t,52.9,59.4,.4);
+  const v1=k(t,62.9,.5),v2=k(t,64.7,.5),pgs=$('pg').style,m=(a,z,w)=>v2?col(z,w,v2):col(a,z,v1);
+  pgs.setProperty('--d',m('#ffffff','#2b1259','#10204f'));pgs.setProperty('--dt',m('#080808','#ffffff','#ffffff'));pgs.setProperty('--l',m('#ebebeb','#eee3ff','#d4e9fd'));
+  $('pg').querySelectorAll('.d .bt').forEach(x=>{x.style.background=m('#080808','#ffffff','#ffffff');x.style.color=m('#ffffff','#2b1259','#10204f')});
+  [...$('sw').children].forEach((x,n)=>x.className=n===(t>64.6?7:t>62.8?9:0)?'on':'');
+  /* кнопки поверх страницы */
+  const fp=k(t,39.6,.5)*(1-e)*(1-k(t,75,.3));op('f1',Math.max(fp,t<39?b(t,34.500,38.9,.3):0));op('f2',fp);op('f3',Math.max(k(t,39.6,.5),0));$('f2').querySelector('.n').style.display=t>60?'none':'grid';
+  op('mn',k(t,72.500,.3));$('mn').style.transform=`translateY(${(1-k(t,72.5,.3))*-10}px)`;
+  /* панели правок */
+  $('p2').style.transform=`translateX(${mx(-375,0,e)}px)`;op('p2',e>.001?1:0);const fx=k(t,60,.5),is=$('is');is.style.height=is.firstElementChild.offsetHeight*(1-fx)+'px';is.style.filter=`brightness(${1-.05*b(t,52.3,53,.2)})`;
+  acc('a3',k(t,61.2,.5));const p3=b(t,52.7,59.5,.5);$('p3').style.transform=`translateX(${mx(-375,0,p3)}px)`;op('p3',p3>.001?1:0);
+  const lk=cl((t-54.800)/2.200);$('lk').textContent='Открыть расписание | '+'https://events.example/schedule'.slice(0,Math.round(31*lk))+(t>54.1&&lk<1&&t%1<.6?'▏':'');
+  /* финал */
+  op('end',k(t,74.6,.7));h.style.opacity=ca*(1-k(t,74.6,.4));
+}
+const sel=id=>id[0]==='s'&&/^s\d$/.test(id)?$('sw').children[+id[1]]:id==='a1'||id==='a3'?$(id).querySelector('.ch'):$(id);
+let pos=[];
+const plan=()=>{const st=$('w').getBoundingClientRect(),sc=st.width/1440;pos=CU.map(([t,id])=>{draw(t-.02);const r=sel(id).getBoundingClientRect(),w=id==='lk'||id==='a1'||id==='a3'?.45:.55;return [(r.left-st.left)/sc+r.width/sc*w,(r.top-st.top)/sc+Math.min(r.height/sc*.6,id==='ta'?160:id==='lk'?34:99)]})};
+const cur=t=>{let i=CU.findIndex(c=>c[0]>t);if(i<0)i=CU.length;const p=pos[i-1]||[1100,700],n=pos[i]||p,z=CU[i]?CU[i][0]:t+1,m=k(t,z-1,.95),x=mx(p[0],n[0],m),y=mx(p[1],n[1],m);let r=0;const c=CU[i-1];if(c&&c[2])r=cl((t-c[0])/.5);
+  const hide=ez(cl(Math.min((t-41.200)/.3,(49.700-t)/.3)));$('cu').style.transform=`translate(${x-6}px,${y-3}px) scale(${r&&r<.4?.88:1})`;$('cu').style.opacity=t>74.6?0:1-Math.max(0,hide);$('rp').style.transform=`translate(${p[0]}px,${p[1]}px) scale(${.3+r})`;$('rp').style.opacity=r&&r<1?1-r:0};
+/* на узком экране — камера: показывает ту часть окна, где идёт действие */
+const CAM=[[0,380,30,680,660],[6.2,340,70,760,740],[9.3,0,0,373,810],[34.2,340,70,760,740],[39,0,0,760,810],[50.8,0,0,373,810],[62.300,0,0,860,810],[67,0,0,760,810],[71.5,700,0,740,810],[74.5,370,130,700,560]];
+const fit=()=>{const r=$('fit'),W=r.clientWidth,H=r.clientHeight;let c=[0,0,1440,810];
+  if(W<760){const i=CAM.findIndex(x=>x[0]>T),n=(i<0?CAM.length:i)-1,p=CAM[Math.max(0,n-1)],z=CAM[n],m=n?k(T,z[0],.7):1;c=[1,2,3,4].map(j=>mx(p[j],z[j],m))}
+  const pd=W<760?0:24,s=Math.min((W-pd*2)/c[2],H/c[3]);$('st').style.transform=`translate(${(W-c[2]*s)/2-c[0]*s}px,${(H-c[3]*s)/2-c[1]*s}px) scale(${s})`};
+const IN=/[?&]in\b/.test(location.search),say=m=>parent.postMessage({gridiDemo:m},'*');
+let T=0,on=!matchMedia('(prefers-reduced-motion:reduce)').matches,last=0;
+$('cs').innerHTML=CH.map(c=>`<button data-t="${c[0]}"><i><b></b></i><span>${c[1]}</span></button>`).join('');
+const show=()=>{draw(T);cur(T);fit();[...$('cs').children].forEach((x,n)=>{const a=CH[n][0],z=CH[n+1]?CH[n+1][0]:D;x.querySelector('b').style.transform=`scaleX(${cl((T-a)/(z-a))})`;const c=T>=a&&(T<z||z===D);x.classList.toggle('on',c);c?x.setAttribute('aria-current','step'):x.removeAttribute('aria-current')})};
+const lab=()=>$('pl').textContent=T>=D?'Сначала':on?'Пауза':T?'Продолжить':'Старт';
+const loop=n=>{const d=Math.min(.1,(n-last)/1000);last=n;if(on){T=Math.min(D,T+d);if(T>=D)on=false;show();lab()}requestAnimationFrame(loop)};
+const tog=()=>{if(T>=D){T=0;on=true}else on=!on;show();lab()};
+$('pl').onclick=tog;$('st').onclick=tog;$('cs').onclick=e=>{const x=e.target.closest('button');if(x){T=+x.dataset.t;on=true;show();lab()}};
+if(IN){$('cx').hidden=$('mk').hidden=false;$('cx').onclick=()=>say('close');$('mk').onclick=e=>{e.stopPropagation();say('new')}}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&IN)return say('close');if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();tog()}});
+new ResizeObserver(fit).observe($('fit'));fit();plan();show();lab();
+document.fonts.ready.then(()=>{plan();show()});
+window.seek=t=>{on=false;T=t;show();lab()};requestAnimationFrame(n=>{last=n;loop(n)});
+}
+</script></body></html>

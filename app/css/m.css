@@ -523,7 +523,7 @@ body.picking .nb:not(.sel){opacity:.45}
 .cb.sel .bn{top:-11px;z-index:9;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .ex:has(.fixall) .ex-b{padding-bottom:260px}
 
-/* 20.10 вечер: иконки SDDS (заливкой), табы, градация выгрузки */
+/* 20.10 вечер: иконки (заливкой), табы, градация выгрузки */
 svg.sd{stroke:none}
 svg.sd path{fill:currentColor}
 
@@ -1202,7 +1202,7 @@ body.picking .cvp .cb:not(.sel):hover{opacity:.6}
 .sh.dd{pointer-events:auto!important}
 body:has(.sh-wrap.on:not(.dkw)) .bbar{display:none}
 .sh.tbig .sh-in{display:flex;flex-direction:column;height:100%}.sh.tbig .sh-b{flex:1;display:flex;flex-direction:column;min-height:0}.sh.tbig .rte{flex:1;overflow:auto;font-size:16px}
-/* выпадающие окна блока — ближе к sdds Dropdown: компактный список, спокойные отступы, строка 36–40px с иконкой или картинкой слева */
+/* выпадающие окна блока — компактный список, спокойные отступы, строка 36–40px с иконкой или картинкой слева */
 .sh.dd{padding:0!important;border-radius:16px!important;box-shadow:0 0 0 1px rgba(8,8,8,.06),0 8px 24px rgba(8,8,8,.12)!important;background:var(--card)!important}
 .sh.dd:not(.cat){width:min(300px,calc(100vw - 16px))!important}
 .sh.dd.cat{width:min(420px,calc(100vw - 16px))!important}
@@ -1343,7 +1343,7 @@ body.shell #eMain{position:relative}
 .hm-ban span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.hm-ban b{font-size:15px}.hm-ban small{font-size:13px;line-height:18px;opacity:.85}
 @media(max-width:600px){.hm-ban{flex-wrap:wrap}.hm-ban .pill{width:100%}}
 
-/* ===== редактор: панель слева + страница справа (слой sdds: 48 / 12, лейблы внутри полей) ===== */
+/* ===== редактор: панель слева + страница справа (48 / 12, лейблы внутри полей) ===== */
 body.gx,body.ghb{--gx-t1:#080808;--gx-t2:rgba(8,8,8,.56);--gx-t3:rgba(8,8,8,.32);--gx-f1:rgba(8,8,8,.06);--gx-f2:rgba(8,8,8,.12);--gx-ln:rgba(8,8,8,.1);--gx-neg:#f31b31;--gx-warn:#f3a912;--gx-pos:#21a038;--gx-fc:#1a8ff1}
 body.gx #app{flex-direction:row!important}
 .gx-p{width:380px;flex:none;background:#fff;border-right:1px solid var(--gx-ln);display:flex;flex-direction:column;min-height:0;height:100%;color:var(--gx-t1);position:relative;z-index:5}
@@ -1794,3 +1794,13 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gx-n2 b{font-size:16px;line-height:20px;font-weight:500} .gx-n2 small{font-size:13px;line-height:16px;color:var(--gx-t2)}
 [data-pc^="a-"]>.gx-ch{height:auto;min-height:60px;padding-top:10px;padding-bottom:10px} [data-pc^="a-"]>.gx-ch b{line-height:20px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 [data-pc^="a-"].on>.gx-ch b{-webkit-line-clamp:none}
+
+/* обучающий баннер и демо-ролик поверх главной */
+.gh-demo{position:relative;display:flex;align-items:center;gap:20px;padding:12px;margin:0 0 24px;border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.05)}
+.gh-demo img{width:240px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none;display:block}
+.gh-demo div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:4px 44px 4px 0}
+.gh-demo b{font-size:17px;line-height:22px;font-weight:600} .gh-demo small{font-size:14px;line-height:20px;color:var(--gx-t2)} .gh-demo .gh-bb{margin-top:10px}
+.gh-dx{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--gx-t2);display:grid;place-items:center;cursor:pointer}.gh-dx:hover{background:var(--gx-f1);color:var(--gx-t1)}.gh-dx svg{width:20px;height:20px}
+@media (max-width:600px){ .gh-demo{flex-direction:column;align-items:stretch;gap:12px} .gh-demo img{width:100%} .gh-demo div{padding:0 4px 4px;align-items:stretch} .gh-demo .gh-bb{width:100%;justify-content:center} .gh-dx{top:16px;right:16px;background:#fff;color:var(--gx-t1)} }
+.dmo{position:fixed;inset:0;z-index:1000;background:#141414}.dmo iframe{display:block;width:100%;height:100%;border:0}
+.dmo-on,.dmo-on body{overflow:hidden}
