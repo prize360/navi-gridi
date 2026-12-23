@@ -78,12 +78,6 @@ G.exportParts = page => {
     if (o.length === 4) o.push('На странице нет картинок.');
     return o.join('\n');
   };
-  /* wireframe для согласования */
-  parts.wire = () => `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${G.esc(page.name)} — wireframe</title>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{margin:0;background:#f1f3f1;font-family:Onest,system-ui,sans-serif}.bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;background:#fff;border-bottom:1px solid #dfe3df;font-size:14px;z-index:2}.bar button{font:inherit;padding:8px 14px;border-radius:9px;border:0;background:#1d2421;color:#fff;cursor:pointer}.sheet{max-width:1200px;margin:24px auto;box-shadow:0 1px 0 #dfe3df}.tag{font-size:11px;color:#6b7470;padding:6px 48px 0;background:#fff}@media print{.bar{display:none}.sheet{margin:0;box-shadow:none}body{background:#fff}.wf{break-inside:avoid}}${G.WIRE_CSS}</style></head>
-<body><div class="bar"><span><b>${G.esc(page.name)}</b> · ${G.esc(sc.name)} · ${new Date().toLocaleDateString('ru-RU')}</span><button onclick="print()">Сохранить в PDF</button></div>
-<div class="sheet wf-page">${rows.map(r => `<div class="tag">${r.i}. ${G.esc(r.role)}${r.t ? ' · ' + G.esc(r.t.name) : ''}</div>${G.wireBlock(r.t, r.v, G.wireImgs(r.b, r.t))}`).join('')}</div></body></html>`;
   /* шаблоны, которых не хватает */
   parts.missing = () => {
     const m = G.missing(page), o = [`# Недостающие шаблоны: ${page.name}`, '', 'Для этих блоков в админке нет подходящего шаблона. Ниже — что нужно собрать: тип, элементы, поля и лимиты по реальному тексту (+10%).', ''];
@@ -141,7 +135,8 @@ G.doExport = async page => {
   files.push({path: 'page.json', data: JSON.stringify({...admin, gridi: proj.gridi, library: proj.library, scenario: proj.scenario, templates: proj.templates, page: proj.page}, null, 2)});
   files.push({path: 'graphics/graphics.md', data: P.graphics()});
   for (const im of P.images()) files.push({path: im.path, data: im.blob});
-  files.push({path: 'wireframe.html', data: P.wire()});
+  /* итоговая страница — как в превью: одним файлом, открывается двойным кликом */
+  files.push({path: 'page.html', data: await G.pageFile(page)});
   if (page.intake && page.intake.D) files.push({path: 'seo.json', data: JSON.stringify(G.seoOf(page), null, 2)});
   if (G.missing(page).length) files.push({path: 'missing-templates.md', data: P.missing()});
   if (!window.JSZip) { files.filter(f => typeof f.data === 'string').forEach(f => G.download(`${P.name}-${f.path.replace('/', '-')}`, f.data)); G.ui.toast('Архиватор не загрузился — файлы скачаны по одному'); return; }

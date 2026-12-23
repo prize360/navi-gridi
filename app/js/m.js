@@ -1301,7 +1301,7 @@ const editor = () => {
     if (d.sh === 'fix') { GX.share = ''; GX.pv = false; A.sel = null; GX.grp = 'path'; return gxDraw(); }
     if (d.sh === 'any') { GX.share = 'fmt'; return gxFloats(); }
     if (d.sh === 'pdf') { GX.share = ''; gxFloats(); return pdfOpen(p); }
-    if (d.sh === 'zip') { if (stuck) return toast('Архив соберётся, когда гость не будет застревать: ' + r.blk[0].text.toLowerCase()); GX.share = ''; gxFloats(); return G.doExport(p).catch(err => toast(err.message)); } };
+    if (d.sh === 'zip') { if (stuck) return toast('Архив соберётся, когда гость не будет застревать: ' + r.blk[0].text.toLowerCase()); GX.share = ''; gxFloats(); toast('Собираю архив…'); return G.doExport(p).catch(err => toast(err.message)); } };
   if (!window.__gxDoc) { window.__gxDoc = 1; document.addEventListener('click', ev => { if ((GX.dev || GX.share) && !ev.target.closest('.gx-fl-r')) { GX.dev = false; GX.share = ''; gxFloats(); } });
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.body.classList.contains('gx') && !document.querySelector('.sh-wrap') && !ev.target.matches('input,textarea,[contenteditable]')) { if (A.sel) { A.sel = null; gxCanvasBind(); gxPanel(); } } }); }
 };
@@ -1422,6 +1422,38 @@ ${saf ? '@page{size:A4;margin:0}' : ''}</style></head><body><div class="pdf-b"><
   /* печать — когда загрузились стили, шрифты и картинки, но не дольше 6 секунд */
   const load = x => new Promise(r => { x.onload = x.onerror = r; }), css2 = [...d.querySelectorAll('link[rel=stylesheet]')].filter(x => !x.sheet).map(load);
   Promise.race([Promise.all(css2).then(() => d.fonts && d.fonts.ready).then(() => Promise.all([...d.images].filter(x => !x.complete).map(load))), new Promise(r => setTimeout(r, 6000))]).then(() => w.setTimeout(go, 300)); };
+/* итоговая страница файлом (в архив): разметка превью, только нужные ей стили, картинки внутри, кнопки — ссылками, анимации — как у гостя */
+const asData = async u => { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000), r = await fetch(u, {signal: c.signal}); if (!r.ok) throw 0; const bl = await r.blob(); clearTimeout(t);
+  return await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(bl); }); } catch (err) { return u; } };
+const usedCss = doc => { const keys = [], hit = sel => { const s = sel.replace(/::[\w-]+(\([^)]*\))?|:(hover|active|focus-visible|focus-within|focus|visited|checked|disabled)\b/g, ''); try { return !!doc.querySelector(s.replace(/(^|[\s>+~,(])(?=$|[\s>+~,)])/g, '$1*')) || !!doc.querySelector(s); } catch (err) { return true; } };
+  const walk = rs => [...rs].map(r => { if (r.selectorText != null) return hit(r.selectorText) ? r.cssText : ''; if (r.type === 7) { keys.push(r); return ''; }
+    if (r.cssRules) { const x = walk(r.cssRules); return x ? r.cssText.slice(0, r.cssText.indexOf('{')) + '{' + x + '}' : ''; } return r.cssText; }).filter(Boolean).join('\n');
+  let raw = ''; const css = [...document.styleSheets].map(s => { try { return walk(s.cssRules); } catch (err) { if (s.href && !/fonts\.googleapis/.test(s.href)) raw += `<link rel="stylesheet" href="${e(s.href)}">`; return ''; } }).join('\n');
+  return {raw, css: css + '\n' + keys.filter(k => css.includes(k.name)).map(k => k.cssText).join('\n')}; };
+G.pageFile = async p => { const doc = new DOMParser().parseFromString(`<!doctype html><html lang="ru"><head></head><body>${sheetHTML(p, true)}</body></html>`, 'text/html'), seo = p.intake && p.intake.D ? G.seoOf(p) : null, cv = doc.querySelector('.cvp');
+  /* в превью кнопка — не ссылка; в файле ведёт туда, куда указал автор */
+  p.blocks.forEach(b => { const el = doc.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return; const L = [...b.text.matchAll(/^(?:\[[^\]]*\]\s*|-\s*)?(.*?)\s*\|\s*((?:https?:\/\/|#|mailto:|tel:|\/)\S+)\s*$/gm)];
+    el.querySelectorAll('.wf-btn').forEach(x => { const m = L.find(l => l[1].split(' — ').pop().trim() === x.textContent.trim()) ; if (!m) return; const a = doc.createElement('a'); a.className = x.className; a.href = m[2]; a.innerHTML = x.innerHTML; a.style.textDecoration = 'none'; x.replaceWith(a); }); });
+  await Promise.all([...doc.images].map(async x => { x.removeAttribute('loading'); const u = x.getAttribute('src') || ''; if (/^https?:/.test(u)) x.src = await asData(u); }));
+  const {raw, css} = usedCss(doc), fonts = [...document.querySelectorAll('link[href*="fonts.googleapis.com/css"]')].map(x => x.outerHTML).join('');
+  return `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(seo ? seo.title : p.name)}</title>${seo ? `<meta name="description" content="${e(seo.description)}"><meta name="robots" content="${e(seo.robots)}">` : ''}
+${fonts}${raw}
+<style>
+${css.replace(/<\/style/gi, '<\\/style')}
+html,body{margin:0;padding:0;height:auto;min-height:0;overflow:visible;background:#fff;user-select:auto;-webkit-user-select:auto}html{overflow-x:clip}
+.cvw{padding:0}.cv.cvp{width:100%!important;border-radius:0;box-shadow:none;overflow:visible}.cb::before,.cb::after{display:none!important}.cb summary,.cb a{cursor:pointer}
+</style></head><body>
+${cv ? cv.parentElement.outerHTML : ''}
+<script>
+/* появление блоков и параллакс — по мере прокрутки */
+(function () { var cv = document.querySelector('.cvp'); if (!cv || !window.IntersectionObserver || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  var EL = '${ANI_EL}'; cv.classList.add('lk-armed');
+  var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (!x.isIntersecting) return; var t = x.target; t.classList.add('lk-in'); io.unobserve(t); setTimeout(function () { t.classList.add('lk-still'); }, 1800); }); }, {rootMargin: '0px 0px -8% 0px'});
+  cv.querySelectorAll('[data-anim]').forEach(function (s) { s.querySelectorAll(EL).forEach(function (el, i) { el.style.setProperty('--i', s.dataset.ord === 'together' ? 0 : Math.min(i, 5)); }); io.observe(s); });
+  var P = cv.querySelectorAll('[data-plx=on] [data-img] img'); if (!P.length) return;
+  var f = function () { P.forEach(function (im) { var r = im.parentElement.getBoundingClientRect(); im.style.scale = '1.15'; im.style.translate = '0 ' + ((r.top + r.height / 2 - innerHeight / 2) * -.15).toFixed(1) + 'px'; }); }; addEventListener('scroll', f, {passive: true}); addEventListener('resize', f); f(); })();
+<\/script></body></html>`; };
 let GOFF = null;
 /* один режим — страница как у гостя. Шестерёнка у блока при наведении (снаружи листа, если есть место) выбирает блок; остальные бледнеют */
 /* без прыжков скролла: перед перерисовкой запоминаем, где стоит выбранный (или верхний видимый) раздел, и возвращаем его на то же место.

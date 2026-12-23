@@ -114,7 +114,7 @@ G.wireBlock = (t, v, imgs = {}) => {
   return `<section class="wf wf-f-${fam}">${head}${inner}</section>`;
 };
 
-/* стили схемы: в приложении и в выгрузке wireframe.html */
+/* стили схемы: в приложении и в выгрузке page.html */
 G.WIRE_CSS = `
 /* стиль шаблонов админки — названия переменных как токены дизайн-системы, значения — по макету «Шаблоны» */
 .wf-page{container-type:inline-size;--surface-solid-primary:#f4f4f4;--surface-solid-card:#fff;--surface-solid-tertiary:#e6e6e6;--text-primary:#080808;--text-secondary:#737373;--outline-solid-primary:#e0e0e0;--border-radius-s:8px;--border-radius-l:16px;--wf-media:#c4c4c4;--wf-ink:var(--text-primary);--wf-mute:var(--text-secondary);--wf-line:var(--outline-solid-primary);--wf-fill:var(--surface-solid-primary);--wf-acc:var(--text-primary);font:14px/1.45 "Onest",system-ui,sans-serif;color:var(--wf-ink);background:var(--surface-solid-card)}
