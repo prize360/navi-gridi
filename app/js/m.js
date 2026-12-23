@@ -1300,7 +1300,7 @@ const editor = () => {
     if (d.f === 'share') { GX.dev = false; GX.share = GX.share ? '' : stuck ? 'warn' : 'fmt'; return gxFloats(); }
     if (d.sh === 'fix') { GX.share = ''; GX.pv = false; A.sel = null; GX.grp = 'path'; return gxDraw(); }
     if (d.sh === 'any') { GX.share = 'fmt'; return gxFloats(); }
-    if (d.sh === 'pdf') { GX.share = ''; gxFloats(); return G.openWire(p, true); }
+    if (d.sh === 'pdf') { GX.share = ''; gxFloats(); return pdfOpen(p); }
     if (d.sh === 'zip') { if (stuck) return toast('Архив соберётся, когда гость не будет застревать: ' + r.blk[0].text.toLowerCase()); GX.share = ''; gxFloats(); return G.doExport(p).catch(err => toast(err.message)); } };
   if (!window.__gxDoc) { window.__gxDoc = 1; document.addEventListener('click', ev => { if ((GX.dev || GX.share) && !ev.target.closest('.gx-fl-r')) { GX.dev = false; GX.share = ''; gxFloats(); } });
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.body.classList.contains('gx') && !document.querySelector('.sh-wrap') && !ev.target.matches('input,textarea,[contenteditable]')) { if (A.sel) { A.sel = null; gxCanvasBind(); gxPanel(); } } }); }
@@ -1397,6 +1397,31 @@ const replayAnim = b => requestAnimationFrame(() => { const M = document.getElem
 const sheetHTML = (p, guest) => `<div class="cvw"><div class="cv cvp guest${guest ? '' : ' live'}">${p.blocks.filter(b => !guest || (b.role !== 'unparsed' && !G.isEmpty(b))).map((b, i) => guest
   ? `<div class="cb${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${blockHTML(b, p)}</div>`
   : `<div class="cb ${A.sel === b.id ? 'sel' : ''}${lookCls(b, p)}" data-id="${e(b.id)}" ${lookAttr(b, p)}>${bn(b, i)}${blockHTML(b, p)}</div>`).join('')}</div></div>`;
+/* PDF — страница как в превью: те же разделы, цвета, картинки и шрифты, без анимаций; ответы в вопросах раскрыты.
+   Chrome и другие — одной длинной страницей по размеру макета; Safari размер листа из стилей не соблюдает — там A4, разделы по возможности не режутся */
+const PDF_W = 1280;
+const pdfOpen = p => { const w = window.open('', '_blank'); if (!w) return toast('Браузер не дал открыть окно — разрешите всплывающие окна для Гриди');
+  const saf = /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+  const css = [...document.querySelectorAll('link[rel=stylesheet],style')].map(x => x.outerHTML).join('');
+  w.document.open(); w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><base href="${e(document.baseURI)}"><title>${e(p.name)}</title>${css}<style>
+html,body{margin:0!important;padding:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
+*{print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important;animation:none!important;transition:none!important}
+.pdf-s,.pdf-s .cvw{padding:0!important;margin:0 auto} .pdf-s{width:${PDF_W}px} .pdf-s .cv.cvp{width:100%!important;zoom:1!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important}
+.pdf-s .cb::before,.pdf-s .cb::after{display:none!important} .pdf-s summary{list-style:none}
+.pdf-b{position:sticky;top:0;z-index:99;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:#080808;color:#fff;font:500 15px/20px Onest,system-ui,sans-serif}
+.pdf-b button{height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#080808;font:600 15px/1 Onest,system-ui,sans-serif;cursor:pointer;flex:none}
+@media print{.pdf-b{display:none!important}${saf ? '.pdf-s{zoom:.58}.pdf-s .cb{break-inside:avoid}.pdf-s .cb.lk{box-shadow:0 0 0 100vmax var(--lk-bg);clip-path:inset(0 -100vmax)}' : ''}}
+${saf ? '@page{size:A4;margin:0}' : ''}</style></head><body><div class="pdf-b"><span>В окне печати выберите «Сохранить как PDF»</span><button id="pdfGo">Сохранить PDF</button></div><div class="pdf-s">${sheetHTML(p, true)}</div></body></html>`); w.document.close();
+  const d = w.document; d.querySelectorAll('details').forEach(x => { x.open = true; });
+  d.querySelectorAll('img').forEach(x => { x.loading = 'eager'; });
+  const go = () => { if (w.closed) return; if (!saf) { const h = Math.ceil(d.querySelector('.pdf-s').getBoundingClientRect().height) + 1; let st = d.getElementById('pdfPg'); if (!st) { st = d.createElement('style'); st.id = 'pdfPg'; d.head.append(st); }
+      /* предел листа PDF — 200 дюймов; страница длиннее делится на листы, раздел не режется */
+      st.textContent = `@page{size:${PDF_W}px ${Math.min(h, 19000)}px;margin:0}${h > 19000 ? '.pdf-s .cb{break-inside:avoid}' : ''}`; }
+    w.focus(); w.print(); };
+  d.getElementById('pdfGo').onclick = go;
+  /* печать — когда загрузились стили, шрифты и картинки, но не дольше 6 секунд */
+  const load = x => new Promise(r => { x.onload = x.onerror = r; }), css2 = [...d.querySelectorAll('link[rel=stylesheet]')].filter(x => !x.sheet).map(load);
+  Promise.race([Promise.all(css2).then(() => d.fonts && d.fonts.ready).then(() => Promise.all([...d.images].filter(x => !x.complete).map(load))), new Promise(r => setTimeout(r, 6000))]).then(() => w.setTimeout(go, 300)); };
 let GOFF = null;
 /* один режим — страница как у гостя. Шестерёнка у блока при наведении (снаружи листа, если есть место) выбирает блок; остальные бледнеют */
 /* без прыжков скролла: перед перерисовкой запоминаем, где стоит выбранный (или верхний видимый) раздел, и возвращаем его на то же место.

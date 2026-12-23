@@ -149,7 +149,6 @@ G.doExport = async page => {
   files.forEach(f => dir.file(f.path, f.data));
   G.download(`${P.name}.zip`, await z.generateAsync({type: 'blob'}));
 };
-G.openWire = (page, print) => { const w = window.open('', '_blank'); if (!w) { G.download(slug(page.name) + '-wireframe.html', G.exportParts(page).wire(), 'text/html;charset=utf-8'); return; } w.document.write(G.exportParts(page).wire()); w.document.close(); if (print) w.setTimeout(() => w.print(), 600); };
 /* итоги пилота: что человек сделал в Гриди за время пилота — без ключа и картинок */
 G.pilotExport = async withTexts => {
   if (!window.JSZip) { G.ui.toast('Не загрузилась библиотека архивов — проверьте интернет.'); return; }
