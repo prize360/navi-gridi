@@ -30,7 +30,7 @@ G.ls = {
 
 /* ---------- библиотека: встроенные файлы + локальные правки ---------- */
 const BUILT = {templates: [], scenarios: [], prompts: [], icons: [], images: []};
-let BUILT_SETTINGS = {version: '—', krea: []};
+let BUILT_SETTINGS = {version: '—'};
 G.library = {
   add(kind, arr) { const B = BUILT[kind] = BUILT[kind] || [], have = new Set(B.map(o => o.id)); B.push(...arr.filter(o => !have.has(o.id)).map(o => ({...o}))); if (G.lib) G.lib.bump(); },
   settings(o) { BUILT_SETTINGS = {...BUILT_SETTINGS, ...o}; },
@@ -76,7 +76,7 @@ G.lib = {
   resetAll(kind) { this.saveLocal(kind, {items: {}, removed: []}); G.lib.bump(); },
   changes(kind) { const l = this.local(kind); return Object.keys(l.items).length + l.removed.length; },
   isBuiltIn(kind, id) { return BUILT[kind].some(o => o.id === id); },
-  settings() { const loc = G.ls.get('settings', {}); return {...BUILT_SETTINGS, ...loc, krea: (BUILT_SETTINGS.krea || []).map(k => ({...k, url: (loc.kreaUrls || {})[k.size] || k.url}))}; },
+  settings() { const loc = G.ls.get('settings', {}); return {...BUILT_SETTINGS, ...loc}; },
   version() { return BUILT_SETTINGS.version; },
 
 

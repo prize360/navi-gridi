@@ -9,7 +9,7 @@ const slug = s => String(s || 'page').toLowerCase().split('').map(c => TRL[c] ??
 const ext = data => (String(data).match(/^data:image\/(\w+)/) || [, 'png'])[1].replace('jpeg', 'jpg');
 const dataBlob = d => { const [h, b] = d.split(','); const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], {type: h.slice(5).split(';')[0]}); };
 
-/* слоты картинок блока: ключ, соотношение, размер, текст для Krea, alt */
+/* слоты картинок блока: ключ, соотношение, размер, текст для картинки, alt */
 G.imageSlots = (b, page) => {
   const t = G.tpl(b.tpl); if (!t || !t.media || ['icon'].includes(t.media.kind)) return [];
   const v = G.values(b, page) || {top: {}, items: []}, s = G.src(b), out = [];
@@ -18,7 +18,7 @@ G.imageSlots = (b, page) => {
   const size = t.media.size || '';
   if (t.media.per && t.items) (v.items || []).forEach((it, i) => out.push({key: 'i' + i, n: i + 1, ratio: t.media.ratio || '1:1', kind: t.media.kind, size, text: textOf(it) || s.images[i] || '', alt: titleOf(it) || s.images[i] || titleOf(v.top) || ''}));
   else out.push({key: 'main', n: 0, ratio: t.media.ratio || '1:1', kind: t.media.kind, size, text: textOf(v.top) || s.lead.slice(0, 300), alt: s.images[0] || titleOf(v.top) || s.title || ''});
-  out.forEach(o => { const im = b.images[o.key] || {}; o.data = im.data || (im.lib ? G.imgUrl(im.lib, o.ratio, o.size, o.kind) : ''); o.lib = im.lib || ''; o.alt = im.alt || o.alt; o.krea = t.krea && t.krea.url ? {name: 'Krea app шаблона', size: o.size, url: t.krea.url} : (G.lib.settings().krea || []).find(k => k.size === o.size) || null; if (t.krea && t.krea.prompt) o.text = t.krea.prompt + (o.text ? '\n\n' + o.text : ''); });
+  out.forEach(o => { const im = b.images[o.key] || {}; o.data = im.data || (im.lib ? G.imgUrl(im.lib, o.ratio, o.size, o.kind) : ''); o.lib = im.lib || ''; o.alt = im.alt || o.alt; });
   return out;
 };
 
@@ -67,10 +67,10 @@ G.exportParts = page => {
   }, null, 2);
   /* ТЗ на графику */
   parts.graphics = () => {
-    const o = [`# Графика: ${page.name}`, '', 'Картинка — в Krea app своего размера, на вход текст из блока. Готовую загрузите в Гриди на слот или передайте файлом с этим именем.', ''];
+    const o = [`# Графика: ${page.name}`, '', 'Что должно быть на картинке — в строке «Текст для генерации». Готовую загрузите в Гриди в блок или передайте файлом с этим именем.', ''];
     for (const r of rows) for (const im of r.imgs) {
       o.push(`## ${r.i}. ${r.role}${im.n ? ', элемент ' + im.n : ''}`, `- Шаблон: ${r.t.name}`, `- Соотношение: ${im.ratio}${im.size ? ', размер ' + im.size : ''}${im.kind === 'photo' ? ', фото/аватар' : ''}`,
-        `- Krea app: ${(() => { const a = im.krea && G.parseKrea(im.krea.url); return !a ? '—' : a.url || (a.id ? 'API app ' + a.id : a.raw); })()}`, `- Текст для генерации: ${im.text || '—'}`, `- Файл: ${fileOf(r, im) || `images/${String(r.i).padStart(2, '0')}-${im.key}.png`}`, `- alt: ${im.alt || '—'}`, '');
+        `- Текст для генерации: ${im.text || '—'}`, `- Файл: ${fileOf(r, im) || `images/${String(r.i).padStart(2, '0')}-${im.key}.png`}`, `- alt: ${im.alt || '—'}`, '');
     }
     /* иконки: выбранные или подобранные — названия из библиотеки иконок */
     const ic = rows.filter(r => r.t && r.t.media && r.t.media.kind === 'icon');
