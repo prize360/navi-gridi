@@ -1787,3 +1787,10 @@ body.ghb #app{max-width:none!important;padding:0!important}
 .gh-new.sp1 small{max-width:180px!important}
 @media (max-width:600px){ .gh-new.sp3,.gh-new.sp2{grid-column:span 2} }
 .gx-drafting input,.gx-drafting textarea{opacity:.45;cursor:progress}
+
+/* путь пользователя: заголовок блока и что гость в нём делает; вопросы — целиком, до двух строк */
+.gx-row{height:60px} .gx-nm{height:60px}
+.gx-n2{display:flex;flex-direction:column;gap:2px} .gx-n2 b,.gx-n2 small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gx-n2 b{font-size:16px;line-height:20px;font-weight:500} .gx-n2 small{font-size:13px;line-height:16px;color:var(--gx-t2)}
+[data-pc^="a-"]>.gx-ch{height:auto;min-height:60px;padding-top:10px;padding-bottom:10px} [data-pc^="a-"]>.gx-ch b{line-height:20px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+[data-pc^="a-"].on>.gx-ch b{-webkit-line-clamp:none}

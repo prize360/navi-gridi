@@ -233,11 +233,15 @@ const roleName0 = b => { const n = G.roleOf(sc(), b.role).name || b.role; return
 const CJMN = {for_whom: 'Решает, подходит ли', value: 'Понимает, зачем идти', program: 'Смотрит программу', speakers: 'Узнаёт спикеров', price_includes: 'Понимает цену', place_how: 'Узнаёт, как добраться', partners: 'Видит организаторов', proof: 'Читает отзывы', faq: 'Находит ответы', next: 'Узнаёт, что ещё полезного', own: 'Находит ответ'};
 const CTAN = a => /трансляц|запис|смотреть/i.test(a || '') ? 'Смотрит трансляцию' : /заявк/i.test(a || '') ? 'Оставляет заявку' : 'Регистрируется';
 const headOf = b => { const h = String(b.text || '').split('\n').find(l => /^\[h[12]\]/.test(l.trim())); return h ? h.replace(/^\s*\[h[12]\]\s*/, '').trim() : ''; };
-const roleName = b => { const p = A.page, D = p && p.intake && p.intake.D;
-  if (D) { if (b.role === 'hero') return 'Узнаёт, что и когда'; if (G.isCta(b)) return CTAN(D.facts.action); if (b.verbatim) return CJMN.next;
-    const as = (b.aids || []).map(id => D.answers.find(a => a.id === id)).filter(Boolean);
-    if (as.length > 1) return CJMN.faq; if (as.length === 1) return CJMN[as[0].k] || as[0].q; }
-  const h = headOf(b); return h ? (h.length > 28 ? h.slice(0, 27) + '…' : h) : roleName0(b); };
+/* что гость делает в блоке — по роли блока: блок из нескольких ответов не превращается в «Находит ответы» */
+const STEPN = {audience: CJMN.for_whom, benefits: CJMN.value, why: CJMN.value, about: 'Узнаёт, что это', program: CJMN.program, schedule: 'Выбирает дату', how: 'Узнаёт, как всё проходит', speakers: CJMN.speakers, pricing: CJMN.price_includes, location: CJMN.place_how, partners: CJMN.partners, proof: CJMN.proof, numbers: 'Видит масштаб', faq: CJMN.faq};
+const stepName = b => { const p = A.page, D = p && p.intake && p.intake.D;
+  if (b.role === 'hero') return 'Узнаёт, что и когда'; if (G.isCta(b)) return CTAN(D ? D.facts.action : b.text); if (b.verbatim) return CJMN.next;
+  if (STEPN[b.role]) return STEPN[b.role];
+  const as = D ? (b.aids || []).map(id => D.answers.find(a => a.id === id)).filter(Boolean) : []; return as.length === 1 && as[0].k !== 'own' && CJMN[as[0].k] || ''; };
+/* имя блока — его заголовок на странице: по нему блок узнают в списке, замечаниях и сообщениях */
+const blockName = b => headOf(b) || stepName(b) || roleName0(b);
+const roleName = b => { const h = blockName(b); return h.length > 40 ? h.slice(0, 39).trimEnd() + '…' : h; };
 /* замечание блока — в его названии рядом с номером и ролью; видно, когда блок выделен */
 const blockNote = () => '';
 /* подсказки модели и рекомендации по блоку — плашкой прямо под блоком, в обоих режимах: видно без выбора блока */
@@ -533,6 +537,8 @@ const pkAsks = () => { const D = PK.D, has = q => D.answers.some(a => a.q.toLowe
   return Object.entries(QOF).filter(([k]) => k !== 'faq' && k !== 'next' && fit(k) && !D.answers.some(a => a.k === k)).map(([k, q]) => ({q, k, base: 1})).sort((x, y) => (KSTAGE[x.k] ?? 8) - (KSTAGE[y.k] ?? 8)).slice(0, 4); };
 /* главы вопросов — от третьего лица: что нужно гостю, а не «вопрос анкеты» */
 const K3 = {value: 'Зачем идти гостю', program: 'Что будет в программе', speakers: 'Кто выступает', place_how: 'Как гостю добраться и пройти', for_whom: 'Кому подойдёт', price_includes: 'Сколько стоит участие', faq: 'Что ещё спросит гость', partners: 'Кто партнёры', proof: 'Что говорят участники', next: 'Что дальше'};
+/* название вопроса одно и то же в списке предложенных и в аккордеоне: конкретный вопрос — как есть, общий вопрос этапа — от третьего лица */
+const qName = a => { const q = String(a.q || '').trim(); return a.k !== 'own' && K3[a.k] && (!q || q === QOF[a.k]) ? K3[a.k] : q; };
 /* набросок до сборки: первый экран и целевое действие — то, что уже известно; середина — пара строк-заглушек. Без цвета и картинок */
 const pkWire = (f, D, run) => { const L = (w, k = '') => `<i class="${k}" style="width:${Math.round(w)}%"></i>`, len = x => String(x || '').length;
   /* середина — одна заглушка: ответы набросок не меняют, только «Главное» */
@@ -545,7 +551,7 @@ const pkWire = (f, D, run) => { const L = (w, k = '') => `<i class="${k}" style=
 const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkProblems() : pkProblems().filter(x => x[0] === 'rec' || /запутается/.test(x[1])), asks = pkAsks();
   const F = (k, label, ph, wide) => `<label class="${wide ? 'wide' : ''} ${S.tried && P.some(x => x[2] === 'f-' + k) ? 'bad' : ''}" id="f-${k}">${label}<span class="pk-fi"><input class="in" data-fk="${k}" value="${e(f[k])}" placeholder="Например: ${ph}"${k === 'link' ? ' inputmode="url"' : ''}>${pkCal(k, f)}</span></label>`;
   /* ввод до сборки — та же панель, что у редактора: Главное, вопросы гостя главами, чипы новых вопросов; справа — набросок страницы */
-  const rb = !!(S.re && S.page), open = S.open || 'main', G3 = a => a.k === 'own' ? '' : K3[a.k] || a.q;
+  const rb = !!(S.re && S.page), open = S.open || 'main', G3 = qName;
   const fOk = ['what', 'when', 'action'].every(k => String(f[k] || '').trim()), fBad = P.filter(x => x[0] === 'err').length;
   const chap = (id, title, stat, body, hx) => `<section class="gx-c${open === id ? ' on' : ''}${open === id && hx ? ' hx' : ''}" data-pc="${id}"><button class="gx-ch" data-pch="${id}" aria-expanded="${open === id}"><b>${title}</b>${stat}${gxIc.cv}</button>${open === id && hx ? hx : ''}${open === id ? `<div class="gx-cb">${body}</div>` : ''}</section>`;
   const FL = (k, label, wide) => `<label class="gx-f${S.tried && P.some(x => x[2] === 'f-' + k) ? ' bad' : ''}" id="f-${k}"><span>${label}</span><input data-fk="${k}" value="${e(f[k] || '')}" placeholder=" "${k === 'link' ? ' inputmode="url"' : ''} autocomplete="off"></label>`;
@@ -562,9 +568,9 @@ const pkAnswers = H => { const S = PK, D = S.D, f = D.facts, P = S.tried ? pkPro
   $app.innerHTML = `<aside class="gx-p pk-p" id="gxP" aria-label="Вопросы"><div class="gx-top">${rb ? `<button class="gx-ib" id="cBack" aria-label="Отменить и вернуться" title="Отменить">${gxIc.back}</button><h1>Вопросы и пересборка</h1><button class="gx-ib" id="cX" aria-label="Скрыть панель" title="Скрыть панель — посмотреть страницу">${gxIc.side}</button>`
       : `<button class="gx-ib" id="cBack" aria-label="Все страницы" title="Все страницы">${gxIc.home}</button><h1>${e(f.what || 'Новая страница')}</h1>`}</div>
     <div class="gx-acc">${chap('main', 'Главное', fBad && S.tried ? gxStat(0, fBad, 1) : gxStat(fOk), main)}
-      ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || a.q || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i), gxHx('del', i, 'Убрать вопрос', gxIc.del))).join('')}
+      ${D.answers.map((a, i) => chap('a-' + a.id, e(G3(a) || 'Свой вопрос'), gxStat(pkLines(a).length), ans(a, i), gxHx('del', i, 'Убрать вопрос', gxIc.del))).join('')}
       ${left.length ? chap('left', 'Не вошло', `<span class="gx-n">${left.length}</span>`, D.left.map((x, i) => x.done ? '' : `<div class="gx-iss ck" data-lin="${i}" role="button" tabindex="0" title="Вернуть вопросом"><i></i><span><b>${x.reason === 'internal' ? 'Внутреннее.' : x.reason === 'extra' ? 'Гостю не нужно.' : 'Не нашлось места.'}</b> ${e(String(x.text || (x.a && pkLines(x.a).join(' ')) || '').slice(0, 160))}</span><button class="gx-x" data-lout="${i}" aria-label="Убрать" title="Убрать">✕</button></div>`).join('')) : ''}
-      <div class="pk-asks">${asks.length ? `<div class="pk-ql">${asks.map((a, i) => `<button class="pk-q" data-ask="${i}">${svgI(gxIc.plus)}<span>${e(a.base && K3[a.k] ? K3[a.k] : a.q)}</span></button>`).join('')}</div>` : ''}
+      <div class="pk-asks">${asks.length ? `<div class="pk-ql">${asks.map((a, i) => `<button class="pk-q" data-ask="${i}">${svgI(gxIc.plus)}<span>${e(qName(a))}</span></button>`).join('')}</div>` : ''}
         <div class="pk-qb"><button class="gx-chip sm" id="pkMore" ${D.noMore ? 'disabled' : ''}>${D.noMore ? 'Больше вопросов нет' : gxIc.ai + 'Ещё вопросы'}</button><button class="gx-chip sm" id="pkFree">${svgI(gxIc.plus)}Пустой блок</button></div></div>
       <p class="hint err" id="pkErr"></p></div>
     <div class="gx-ft"><button class="gx-go" id="pkBuild">${rb ? 'Пересобрать страницу' : 'Собрать страницу'}</button></div></aside>
@@ -1140,7 +1146,7 @@ const gxMain = el => { const p = A.page, D = p.intake && p.intake.D;
 /* «Путь пользователя»: разделы (порядок — перетаскиванием, первый экран и запись закреплены), под ними — вопросы гостя */
 const gxPath = (el, Q) => { const p = A.page;
   el.innerHTML = `<div class="gx-list">${p.blocks.map(b => { const has = Q.filter(x => x.block === b);
-    return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span>${e(roleName(b))}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`;
+    return `<div class="gx-row" data-id="${e(b.id)}"><span class="gx-dg" draggable="true" title="Перетащите, чтобы поменять порядок" aria-label="Перетащить «${e(roleName(b))}»">${gxIc.drag}</span><button class="gx-nm" data-open="${e(b.id)}" aria-label="Настройки раздела «${e(roleName(b))}»"><span class="gx-n2"><b title="${e(blockName(b))}">${e(blockName(b))}</b>${headOf(b) && stepName(b) ? `<small>${e(stepName(b))}</small>` : ''}</span>${has.length ? `<i class="gx-dot${has.some(x => x.lv === 'stuck') ? ' st' : ''}"></i>` : ''}<span class="gx-go2">${gxIc.nx}</span></button></div>`; }).join('')}<i class="gx-drop" hidden></i></div>`;
   /* перетаскивание: за ручку; пока тащишь — синяя полоска там, куда встанет раздел; порядок меняется, когда отпустил */
   const L = el.querySelector('.gx-list'), bar = L.querySelector('.gx-drop'); let from = -1, to = -1;
   const rows = () => [...L.querySelectorAll('.gx-row')];
