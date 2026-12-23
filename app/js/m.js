@@ -345,7 +345,7 @@ const DEMO = [...document.scripts].some(x => /app\/js\/m\.js/.test(x.src));
 const demoOpen = () => {
   if (document.querySelector('.dmo')) return;
   const back = document.activeElement, d = document.createElement('div'); d.className = 'dmo'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Демо: как работает Гриди');
-  d.innerHTML = '<iframe src="app/demo/index.html?in" title="Демо: как работает Гриди"></iframe>';
+  d.innerHTML = '<iframe src="app/demo/index.html?in=2" aria-label="Демо: как работает Гриди"></iframe>';
   const fr = d.firstChild, shut = () => { d.remove(); $app.inert = false; document.documentElement.classList.remove('dmo-on'); removeEventListener('message', on); document.removeEventListener('keydown', esc); };
   const close = () => { shut(); const x = back && back.isConnected ? back : $app.querySelector('#hDemo'); if (x) x.focus(); };
   const on = ev => { if (ev.source !== fr.contentWindow || !ev.data) return; if (ev.data.gridiDemo === 'close') close(); else if (ev.data.gridiDemo === 'new') { shut(); const n = $app.querySelector('#hNew'); if (n) n.click(); } };
