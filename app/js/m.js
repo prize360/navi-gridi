@@ -1209,6 +1209,15 @@ const OTHER_V = ['cards', 'list', 'chess', 'numbers', 'text', 'accent', 'faq'];
 const otherViews = (b, p, have) => { if (b.role === 'hero' || G.isCta(b)) return []; const S = G.starterSet && G.starterSet();
   const all = G.tpls().filter(t => (!t.component || ['accordion', 'article-text'].includes(t.id)) && G.isLive(t) && (!S || S.has(t.id)) && !['Первый экран', 'Регистрация', 'Видео'].includes(G.typeOf(t)));
   return OTHER_V.filter(v => !have.has(v)).map(v => all.filter(t => G.viewOf(t) === v).map(t => { try { return {t, ...G.score(b, t, p)}; } catch (err) { return {t, tier: 9, score: 0}; } }).sort((a, c) => (a.tier || 0) - (c.tier || 0) || (c.score || 0) - (a.score || 0))[0]).filter(Boolean); };
+/* примерка макета: рисуем блок с другим шаблоном и тут же возвращаем данные блока на место */
+let peekT = null, peekId = null, peekWas = null; /* настоящее содержимое блока на время примерки */
+const tplPeek = (b, id) => { clearTimeout(peekT); peekT = setTimeout(() => { const cur = G.tpl(b.tpl), t0 = id && G.tpl(id); if (!t0 || (cur && G.famOf(t0) === G.famOf(cur))) id = null; if (id === peekId) return; peekId = id;
+  const el = $app.querySelector(`.cb[data-id="${b.id}"]`); if (!el) return;
+  if (!id) { if (peekWas && peekWas.el === el) keepView(() => el.replaceChildren(...peekWas.nodes)); peekWas = null; return; }
+  if (!peekWas || peekWas.el !== el) peekWas = {el, nodes: [...el.childNodes]};
+  const was = {tpl: b.tpl, tplLock: b.tplLock, tplHold: b.tplHold, values: b.values, role: b.role};
+  { const t = G.variant(b, t0, A.page) || t0; b.tpl = t.id; b.tplLock = true; b.values = null; if (G.viewOf(t) === 'faq') b.role = 'faq'; else if (b.role === 'faq') b.role = 'block'; }
+  try { keepView(() => { el.innerHTML = bn(b, A.page.blocks.indexOf(b)) + blockHTML(b, A.page); }); } finally { Object.assign(b, was); } }, id ? 70 : 40); };
 const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv = ranked.filter(r => G.isLive(r.t)); if (lv.length) ranked = lv; ranked = ranked.filter(r => (r.tier || 0) <= 2).length ? ranked.filter(r => (r.tier || 0) <= 2 && !(G.tpl(r.t.id) || {}).component) : ranked;
   /* плитки по виду: карточки, список, шахматка… Порядок запоминаем, пока открыт этот раздел: выбор шаблона плитки не переставляет */
   /* плитка = макет: варианты по числу пунктов, кнопкам и стороне не показываем — их подбирает код под текст */
@@ -1219,8 +1228,14 @@ const gxTpl = (b, el) => { const p = A.page; let ranked = G.rank(b, p); const lv
   const order = [...new Set(top.map(r => G.viewOf(r.t)))], tile = r => `<button class="gx-tile${G.famOf(r.t) === G.famOf(G.tpl(b.tpl)) ? ' on' : ''}" data-tp="${e(r.t.id)}" title="${e(tplLabel(r.t).name)}"><span class="gx-sk">${tplSketch(r.t)}</span></button>`;
   el.innerHTML = order.map(v => `${order.length > 1 || oth.length ? `<p class="gx-sub">${e(G.VIEWS[v] || v)}</p>` : ''}<div class="gx-tiles">${top.filter(r => G.viewOf(r.t) === v).map(tile).join('')}</div>`).join('')
     + (oth.length ? `<p class="gx-sub">Другие виды</p><div class="gx-tiles">${oth.map(tile).join('')}</div>` : '');
+  /* навели (или перешли клавишей Tab) — блок на странице сразу показывает этот макет; сам блок не меняется и модель не вызывается. Увели — возвращается как было */
+  const tile1 = ev => { const x = ev.target.closest && ev.target.closest('[data-tp]'); return x && el.contains(x) ? x : null; };
+  el.onpointerover = ev => { if (ev.pointerType === 'touch') return; const x = tile1(ev); if (x) tplPeek(b, x.dataset.tp); };
+  el.onpointerleave = () => tplPeek(b, null);
+  el.onfocusin = ev => { const x = tile1(ev); if (x && x.matches(':focus-visible')) tplPeek(b, x.dataset.tp); };
+  el.onfocusout = ev => { if (!el.contains(ev.relatedTarget)) tplPeek(b, null); };
   /* выбор шаблона другого вида меняет и роль: аккордеон — блок вопросов; текст под новый шаблон раскладывает модель */
-  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { const t0 = G.tpl(x.dataset.tp), t = G.variant(b, t0, p) || t0; b.tpl = t.id; b.tplLock = true; b.values = null;
+  el.onclick = ev => { const x = ev.target.closest('[data-tp]'); if (x) { clearTimeout(peekT); peekId = null; peekWas = null; const t0 = G.tpl(x.dataset.tp), t = G.variant(b, t0, p) || t0; b.tpl = t.id; b.tplLock = true; b.values = null;
       if (t && G.viewOf(t) === 'faq' && b.role !== 'faq') b.role = 'faq'; else if (t && G.viewOf(t) !== 'faq' && b.role === 'faq') b.role = 'block';
       save(); redrawBlock(b); gxTpl(b, el); fitToTpl(b, true); return; }
     if (ev.target.closest('[data-tpr]')) { b.tplLock = false; repick(b); save(); redrawBlock(b); gxTpl(b, el); } }; };
